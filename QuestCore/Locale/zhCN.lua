@@ -465,9 +465,10 @@ L.ROUTE_TIP_SRC_LOOT = "Loot"
 L.ROUTE_TIP_SRC_VENDOR = "Vendor"
 
 -- Pages Mon histoire et Disponibles (modele commun)
+L.PAGES_TITLE_ALL = "任务，按区域"
 L.PAGES_TITLE_AVAIL = "现在可接的任务"
 L.PAGES_HELP_AVAIL = "此角色现在可以接任务的区域：你所在的区域，然后按大陆，最近的优先。"
-L.PAGES_HELP_STORY = "此角色的所有任务，按区域：你所在的区域，然后按大陆，最近的优先。"
+L.PAGES_HELP_STORY = "“%s”和“%s”显示相同的行；在“%s”中，现在能做的以全彩显示。"
 L.PAGES_HELP_COUNT = "每个区域：现在可接的任务、预计路程，以及已交任务占总数的进度条。"
 L.PAGES_HELP_CLICK = "点击任务：在地图上查看、导航前往，或创建整个任务链的路线。"
 L.PAGES_TO_TAKE = "%d 个可接"

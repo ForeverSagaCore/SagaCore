@@ -581,9 +581,10 @@ L.ROUTE_TIP_SRC_LOOT = "Butin"
 L.ROUTE_TIP_SRC_VENDOR = "Marchand"
 
 -- Pages Mon histoire et Disponibles (modele commun)
+L.PAGES_TITLE_ALL = "Quêtes, zone par zone"
 L.PAGES_TITLE_AVAIL = "Quêtes à prendre maintenant"
 L.PAGES_HELP_AVAIL = "Les zones où ce personnage peut prendre une quête maintenant : la vôtre, puis par continent, la plus proche d'abord."
-L.PAGES_HELP_STORY = "Toutes les quêtes de ce personnage, zone par zone : la vôtre, puis par continent, la plus proche d'abord."
+L.PAGES_HELP_STORY = "Les mêmes lignes sur %s et %s ; sur %s, ce qui se fait maintenant est en pleine couleur."
 L.PAGES_HELP_COUNT = "Sur chaque zone : quêtes à prendre maintenant, trajet estimé, et la barre des quêtes rendues sur le total."
 L.PAGES_HELP_CLICK = "Cliquez une quête : la voir sur la carte, être guidé jusqu'à elle, ou créer l'itinéraire de toute sa suite."
 L.PAGES_TO_TAKE = "%d à prendre"

@@ -245,6 +245,8 @@ local function Poser(contenu, index, y, options)
             px = px + b:GetWidth() + 6
         end
     end
+    -- Ligne attenuee (Disponibles : ce qui ne se fait pas maintenant).
+    l:SetAlpha(options.attenue and 0.4 or 1)
     l:SetScript("OnClick", options.auClic)
     l:EnableMouse(options.auClic ~= nil or options.survol ~= nil)
     local hl = l:GetHighlightTexture()
@@ -981,6 +983,16 @@ local function Compteur(z)
     return (n > 0 and "|cffffd100" or "|cff8c8c8c") .. texte .. "|r"
 end
 
+-- Disponibles : le meme rendu que Mon histoire, ligne pour ligne ; seul ce
+-- qui se fait maintenant (a prendre, a rendre, en cours, objet a ramasser)
+-- reste en pleine couleur, le reste est attenue.
+local evidence = false
+local FAISABLE = { prendre = true, rendre = true, cours = true, objet = true }
+local function ZoneFaisable(z)
+    for _, q in ipairs(z.quetes or {}) do if FAISABLE[q.etat] then return true end end
+    return false
+end
+
 -- Ce que dit la ligne d'une quete, a droite, et sa couleur.
 local GRIS = { 0.6, 0.6, 0.6 }
 local function TexteEtat(p, q)
@@ -1034,7 +1046,8 @@ local function LigneQuetePage(contenu, p, index, y, q, retrait)
     local ouverte = etat.ouvertes[cleOuverte] == true
     local droite, couleurDroite = TexteEtat(p, q)
     local rr, gg, bb = NS.ref.CouleurDeNiveau(q.niveau, p.niveau)
-    local options = { retrait = retrait, texte = string.format("[%d] %s", q.niveau, NS.ref.NomDeQuete(id, p)),
+    local attenue = evidence and not FAISABLE[q.etat]
+    local options = { retrait = retrait, attenue = attenue, texte = string.format("[%d] %s", q.niveau, NS.ref.NomDeQuete(id, p)),
         couleur = { rr, gg, bb }, droite = droite, couleurDroite = couleurDroite, decalageDroite = 28,
         survol = SurvolEtape(p, id),
         auClic = function()
@@ -1073,11 +1086,11 @@ local function LigneQuetePage(contenu, p, index, y, q, retrait)
     local connu = NS.pages.Lieu(id, p) ~= nil or (NS.donjons.DeQuete and NS.donjons.DeQuete(id) ~= nil)
     if origine then
         index = index + 1
-        y = Poser(contenu, index, y, { retrait = sous, texte = origine, couleur = { 0.85, 0.85, 0.85 } })
+        y = Poser(contenu, index, y, { retrait = sous, attenue = attenue, texte = origine, couleur = { 0.85, 0.85, 0.85 } })
     end
     if not connu and q.etat ~= "rendre" and q.etat ~= "cours" then
         index = index + 1
-        y = Poser(contenu, index, y, { retrait = sous, texte = L.PAGES_NOWHERE, couleur = GRIS })
+        y = Poser(contenu, index, y, { retrait = sous, attenue = attenue, texte = L.PAGES_NOWHERE, couleur = GRIS })
     end
     -- Les actions : voir, guider (cette quete seule, annulable par le meme
     -- bouton), toute la suite en itineraire.
@@ -1107,7 +1120,7 @@ local function LigneQuetePage(contenu, p, index, y, q, retrait)
         end })
     end
     index = index + 1
-    y = Poser(contenu, index, y + 2, { retrait = sous, boutons = boutons }) + 4
+    y = Poser(contenu, index, y + 2, { retrait = sous, attenue = attenue, boutons = boutons }) + 4
     return index, y
 end
 
@@ -1123,7 +1136,8 @@ local function LigneDeZone(contenu, p, index, y, z, retrait)
         index = index + 1
         return index, Poser(contenu, index, y, { retrait = retrait + 18, texte = L.PAGES_HERE_EMPTY, couleur = GRIS })
     end
-    y = Poser(contenu, index, y, { retrait = retrait, depliable = true, deplie = ouverte,
+    local attenue = evidence and not ZoneFaisable(z)
+    y = Poser(contenu, index, y, { retrait = retrait, depliable = true, deplie = ouverte, attenue = attenue,
         texte = NiveauColore(z.niveau, p.niveau) .. z.nom
             .. (z.donjon and ("  |cff8c8c8c(" .. L.PAGES_DUNGEON .. ")|r") or "") .. "   " .. Compteur(z) .. ici,
         couleur = { 1, 1, 1 },
@@ -1142,7 +1156,7 @@ local function LigneDeZone(contenu, p, index, y, z, retrait)
     if #restantes > 0 and p.cle == NS.ClePersonnage() then
         local aire, nomZ = z.aire, z.nom
         index = index + 1
-        y = Poser(contenu, index, y + 2, { retrait = dedans, boutons = { { L.STORY_ZONE_ROUTE, function()
+        y = Poser(contenu, index, y + 2, { retrait = dedans, attenue = attenue, boutons = { { L.STORY_ZONE_ROUTE, function()
             local cleP = NS.ClePersonnage()
             local pc = cleP and NS.parcours.CreerZone(cleP, p, aire, nomZ, restantes)
             if pc then
@@ -1155,7 +1169,8 @@ local function LigneDeZone(contenu, p, index, y, z, retrait)
     end
     if #z.quetes == 0 then
         index = index + 1
-        y = Poser(contenu, index, y, { retrait = dedans, texte = L.STORY_ZONE_DONE, couleur = { 0.31, 0.82, 0.41 } })
+        y = Poser(contenu, index, y, { retrait = dedans, attenue = attenue, texte = L.STORY_ZONE_DONE,
+            couleur = { 0.31, 0.82, 0.41 } })
     end
     for _, q in ipairs(z.quetes) do
         if not q.gris then index, y = LigneQuetePage(contenu, p, index, y, q, dedans) end
@@ -1163,8 +1178,11 @@ local function LigneDeZone(contenu, p, index, y, z, retrait)
     if (z.grises or 0) > 0 then
         local cleG = "pg" .. z.cle
         local grisOuvert = etat.ouvertes[cleG] == true
+        local grisFaisable = false
+        for _, q in ipairs(z.quetes) do if q.gris and FAISABLE[q.etat] then grisFaisable = true end end
         index = index + 1
         y = Poser(contenu, index, y, { retrait = dedans, depliable = true, deplie = grisOuvert,
+            attenue = evidence and not grisFaisable,
             texte = string.format(L.PAGES_GRAY, z.grises), couleur = GRIS,
             auClic = function() etat.ouvertes[cleG] = not grisOuvert or nil fen.Rendre() end })
         if grisOuvert then
@@ -1196,21 +1214,19 @@ local function RendrePageDeQuetes(contenu, p, index, y, page)
         NS.base.NoterIncident("pages", m)
         return index, y
     end
-    local histoire = page == "histoire"
+    -- Les deux pages : le meme rendu ; Disponibles met en evidence le faisable.
+    evidence = page == "disponibles"
     index = index + 1
-    if histoire then
-        -- Quetes qu'on ne peut plus prendre : comptees ou non (le reglage).
-        y = Titre(contenu, index, y, L.NAV_STORY, {
-            { NS.histoire.AvecRetirees() and L.STORY_HIDE_RETIRED or L.STORY_SHOW_RETIRED, function()
-                NS.histoire.PoserAvecRetirees(not NS.histoire.AvecRetirees())
-                fen.Rendre()
-            end },
-        })
-    else
-        y = Titre(contenu, index, y, L.PAGES_TITLE_AVAIL)
-    end
+    -- Quetes qu'on ne peut plus prendre : comptees ou non (le reglage).
+    y = Titre(contenu, index, y, L.PAGES_TITLE_ALL, {
+        { NS.histoire.AvecRetirees() and L.STORY_HIDE_RETIRED or L.STORY_SHOW_RETIRED, function()
+            NS.histoire.PoserAvecRetirees(not NS.histoire.AvecRetirees())
+            fen.Rendre()
+        end },
+    })
     -- Ce que montre la page, et comment lire une ligne.
-    for _, texte in ipairs({ histoire and L.PAGES_HELP_STORY or L.PAGES_HELP_AVAIL, L.PAGES_HELP_COUNT, L.PAGES_HELP_CLICK }) do
+    local aide = string.format(L.PAGES_HELP_STORY, L.NAV_STORY, L.NAV_AVAILABLE, L.NAV_AVAILABLE)
+    for _, texte in ipairs({ aide, L.PAGES_HELP_COUNT, L.PAGES_HELP_CLICK }) do
         index = index + 1
         y = Poser(contenu, index, y, { retrait = 18, texte = texte, police = "GameFontDisableSmall", couleur = GRIS })
     end
@@ -1220,16 +1236,11 @@ local function RendrePageDeQuetes(contenu, p, index, y, page)
     for rang, c in ipairs(m.continents) do
         local maintenant, plusTard, derriere = {}, {}, {}
         for _, z in ipairs(c.zones) do
-            if histoire then
-                if z.palier == 1 then table.insert(maintenant, z)
-                elseif z.palier == 2 then table.insert(plusTard, z)
-                else table.insert(derriere, z) end
-            elseif z.aPrendre > 0 then
-                table.insert(maintenant, z)
-            end
+            if z.palier == 1 then table.insert(maintenant, z)
+            elseif z.palier == 2 then table.insert(plusTard, z)
+            else table.insert(derriere, z) end
         end
-        local montre = histoire or #maintenant > 0 or c.ici
-        if montre then
+        do
             local cleC = "pcont" .. tostring(c.carte or 0)
             local ouvert = etat.ouvertes[cleC]
             if ouvert == nil then ouvert = c.ici or (rang == 1 and not m.ici) end
@@ -1244,7 +1255,7 @@ local function RendrePageDeQuetes(contenu, p, index, y, page)
                     y = Poser(contenu, index, y, { retrait = 18, texte = L.PAGES_NONE_HERE, couleur = GRIS })
                 end
                 for _, z in ipairs(maintenant) do index, y = LigneDeZone(contenu, p, index, y, z, 18) end
-                if histoire then
+                do
                     index, y = Groupe(contenu, p, index, y, "ptard" .. tostring(c.carte or 0),
                         string.format(L.PAGES_LATER_ZONES, #plusTard), plusTard)
                     index, y = Groupe(contenu, p, index, y, "pderr" .. tostring(c.carte or 0),
@@ -1270,9 +1281,10 @@ local function DeplierQuete(p, id)
     for _, q in ipairs(z.quetes) do
         if q.id == id and q.gris then etat.ouvertes["pg" .. z.cle] = true end
     end
-    if z.ici or z.aPrendre > 0 then return "disponibles" end
-    etat.ouvertes[(z.palier == 2 and "ptard" or "pderr") .. tostring(z.continent or 0)] = true
-    return "histoire"
+    if not z.ici and z.palier ~= 1 then
+        etat.ouvertes[(z.palier == 2 and "ptard" or "pderr") .. tostring(z.continent or 0)] = true
+    end
+    return "disponibles"
 end
 
 -- ---------------------------------------------------------------------------
