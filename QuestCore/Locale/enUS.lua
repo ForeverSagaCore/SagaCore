@@ -580,9 +580,10 @@ L.ROUTE_TIP_SRC_LOOT = "Loot"
 L.ROUTE_TIP_SRC_VENDOR = "Vendor"
 
 -- Pages Mon histoire et Disponibles (modele commun)
+L.PAGES_TITLE_ALL = "Quests, zone by zone"
 L.PAGES_TITLE_AVAIL = "Quests to pick up now"
 L.PAGES_HELP_AVAIL = "Zones where this character can pick up a quest now : yours, then by continent, nearest first."
-L.PAGES_HELP_STORY = "Every quest of this character, zone by zone : yours, then by continent, nearest first."
+L.PAGES_HELP_STORY = "The same lines on %s and %s ; on %s, what can be done now is in full colour."
 L.PAGES_HELP_COUNT = "On each zone : quests to pick up now, estimated travel, and the bar of quests turned in out of the total."
 L.PAGES_HELP_CLICK = "Click a quest : see it on the map, be guided to it, or create the route of its whole chain."
 L.PAGES_TO_TAKE = "%d to pick up"

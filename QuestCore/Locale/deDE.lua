@@ -465,9 +465,10 @@ L.ROUTE_TIP_SRC_LOOT = "Loot"
 L.ROUTE_TIP_SRC_VENDOR = "Vendor"
 
 -- Pages Mon histoire et Disponibles (modele commun)
+L.PAGES_TITLE_ALL = "Quests, Gebiet für Gebiet"
 L.PAGES_TITLE_AVAIL = "Jetzt annehmbare Quests"
 L.PAGES_HELP_AVAIL = "Gebiete, in denen dieser Charakter jetzt eine Quest annehmen kann: deins, dann nach Kontinent, das nächste zuerst."
-L.PAGES_HELP_STORY = "Alle Quests dieses Charakters, Gebiet für Gebiet: deins, dann nach Kontinent, das nächste zuerst."
+L.PAGES_HELP_STORY = "Dieselben Zeilen in %s und %s; in %s ist das jetzt Machbare voll farbig."
 L.PAGES_HELP_COUNT = "Pro Gebiet: jetzt annehmbare Quests, geschätzte Reisezeit und Balken der abgegebenen Quests."
 L.PAGES_HELP_CLICK = "Quest anklicken: auf der Karte zeigen, dorthin führen lassen oder die Route der ganzen Reihe erstellen."
 L.PAGES_TO_TAKE = "%d annehmbar"

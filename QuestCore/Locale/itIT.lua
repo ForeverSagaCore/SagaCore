@@ -465,9 +465,10 @@ L.ROUTE_TIP_SRC_LOOT = "Loot"
 L.ROUTE_TIP_SRC_VENDOR = "Vendor"
 
 -- Pages Mon histoire et Disponibles (modele commun)
+L.PAGES_TITLE_ALL = "Missioni, zona per zona"
 L.PAGES_TITLE_AVAIL = "Missioni da prendere ora"
 L.PAGES_HELP_AVAIL = "Zone dove questo personaggio può prendere una missione ora: la tua, poi per continente, la più vicina prima."
-L.PAGES_HELP_STORY = "Tutte le missioni di questo personaggio, zona per zona: la tua, poi per continente, la più vicina prima."
+L.PAGES_HELP_STORY = "Le stesse righe in %s e %s; in %s, ciò che si può fare ora è a colori pieni."
 L.PAGES_HELP_COUNT = "Su ogni zona: missioni da prendere ora, tragitto stimato e la barra delle missioni consegnate sul totale."
 L.PAGES_HELP_CLICK = "Clicca una missione: vederla sulla mappa, esservi guidato o creare il percorso di tutta la sua serie."
 L.PAGES_TO_TAKE = "%d da prendere"
