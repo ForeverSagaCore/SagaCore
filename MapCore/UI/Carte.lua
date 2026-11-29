@@ -586,6 +586,72 @@ local function PoserServices(idCarte)
     end
 end
 
+-- ---------------------------------------------------------------------------
+-- Objectifs du jeu : les points d'interet que le jeu pose sur la carte (bases
+-- et drapeaux d'un champ de bataille, tours, cimetieres...), avec l'icone et
+-- le nom que donne le jeu. Lecture seule (C_AreaPoiInfo), relus quand le jeu
+-- signale un changement (AREA_POIS_UPDATED).
+-- ---------------------------------------------------------------------------
+local function PinObjectif(rang)
+    vue.objectifs = vue.objectifs or {}
+    local b = vue.objectifs[rang]
+    if b then return b end
+    b = CreateFrame("Frame", nil, vue.toile)
+    b:SetSize(20, 20)
+    b:EnableMouse(true)
+    b.icone = b:CreateTexture(nil, "OVERLAY")
+    b.icone:SetAllPoints()
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(self.nom or "", 1, 0.82, 0)
+        if self.detail and self.detail ~= "" then GameTooltip:AddLine(self.detail, 1, 1, 1, true) end
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    vue.objectifs[rang] = b
+    return b
+end
+
+local function PoserObjectifs(idCarte)
+    for _, b in ipairs(vue.objectifs or {}) do b:Hide() end
+    vue.nObjectifs = 0
+    local api = _G.C_AreaPoiInfo
+    if not (api and api.GetAreaPOIForMap and api.GetAreaPOIInfo and idCarte) then return end
+    local ok, ids = pcall(api.GetAreaPOIForMap, idCarte)
+    if not ok or type(ids) ~= "table" then return end
+    for _, id in ipairs(ids) do
+        local okI, info = pcall(api.GetAreaPOIInfo, idCarte, id)
+        local pos = okI and type(info) == "table" and info.position
+        if pos and pos.GetXY then
+            local x, y = pos:GetXY()
+            if x and y and x >= 0 and x <= 1 and y >= 0 and y <= 1 then
+                vue.nObjectifs = vue.nObjectifs + 1
+                local b = PinObjectif(vue.nObjectifs)
+                local pose = false
+                if info.atlasName and b.icone.SetAtlas then
+                    pose = pcall(b.icone.SetAtlas, b.icone, info.atlasName) and b.icone:GetAtlas() ~= nil
+                end
+                if not pose and info.textureIndex and _G.GetPOITextureCoords then
+                    local okC, g, d, h, bas = pcall(_G.GetPOITextureCoords, info.textureIndex)
+                    if okC and g then
+                        b.icone:SetTexture("Interface\\Minimap\\POIIcons")
+                        b.icone:SetTexCoord(g, d, h, bas)
+                        pose = true
+                    end
+                end
+                if pose then
+                    b.nom, b.detail = info.name, info.description
+                    b.ax, b.ay = x, y
+                    b:SetFrameLevel(vue.toile:GetFrameLevel() + 2)
+                    b:Show()
+                else
+                    vue.nObjectifs = vue.nObjectifs - 1
+                end
+            end
+        end
+    end
+end
+
 -- Les services visibles de cette carte, pour la liste des plus proches.
 function page.ServicesVisibles(idCarte)
     local liste = {}
@@ -711,6 +777,7 @@ local function Disposer()
     for i = 1, (vue.nPersos or 0) do Prendre(vue.persos[i]) end
     if vue.clignote and vue.clignote:IsShown() then Prendre(vue.clignote) end
     for i = 1, (vue.nServices or 0) do Prendre(vue.services[i]) end
+    for i = 1, (vue.nObjectifs or 0) do Prendre(vue.objectifs[i]) end
     for i = 1, (vue.nMiens or 0) do Prendre(vue.miens[i]) end
     for i = 1, (vue.nPlan or 0) do Prendre(vue.pinsPlan[i]) end
     -- Recalcule seulement si le zoom ou les reperes changent (pas en glissant).
@@ -2603,6 +2670,8 @@ function page.Rendre(parent, basDroite, menuParent, menuHaut, mere)
         vue.enService = 0
         for _, b in ipairs(vue.services or {}) do b:Hide() end
         vue.nServices = 0
+        for _, b in ipairs(vue.objectifs or {}) do b:Hide() end
+        vue.nObjectifs = 0
         if calque then calque.fleche:Hide() for _, t in ipairs(calque.points or {}) do t:Hide() end end
         vue.vide:SetText(L.NO_MAP)
         vue.vide:Show()
@@ -2617,6 +2686,7 @@ function page.Rendre(parent, basDroite, menuParent, menuHaut, mere)
     local okR, souciR = pcall(PoserReperes, idCarte)
     if not okR then NS.base.NoterIncident("reperes", souciR) end
     pcall(PoserServices, idCarte)
+    pcall(PoserObjectifs, idCarte)
     pcall(page.PoserClignote, idCarte)
     Disposer()
 end
@@ -2774,4 +2844,15 @@ do
               function(v) Reglages().reveler = v pcall(page.Rendre) end },
         }
     end }
+end
+
+
+-- Les objectifs changent (base prise, drapeau...) : la carte se redessine si
+-- elle est ouverte.
+do
+    local veille = CreateFrame("Frame")
+    veille:RegisterEvent("AREA_POIS_UPDATED")
+    veille:SetScript("OnEvent", function()
+        if vue and vue:IsShown() and page.Rendre and vue.idCarte then pcall(page.Rendre) end
+    end)
 end
