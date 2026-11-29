@@ -244,14 +244,11 @@ end
 local function EtatDe(p, id, dispo, avecRetirees)
     local q = p.quetes and p.quetes[id]
     if q then return (q.complete == true) and "rendre" or "cours" end
+    -- Prenable maintenant (disponibles.Liste) : a prendre, quel que soit son niveau.
+    if dispo[id] then return "prendre" end
     local retiree = NS.histoire.Retiree(id) or (NS.ref.Retiree and NS.ref.Retiree(id))
     if retiree then return avecRetirees and "retiree" or nil end
     if Fermee(p, id) then return nil end
-    local d = dispo[id]
-    if d then
-        if NS.disponibles.PlusTard(p, d) then return "haute" end
-        return "prendre"
-    end
     local requis = tonumber(Lire("QuestDB", id, "requiredLevel")) or 0
     if p.niveau and requis > p.niveau then return "haute" end
     if not NS.parcours.PrerequisRemplis(p, id) then return "bloquee", Manque(p, id) end
@@ -261,7 +258,7 @@ local function EtatDe(p, id, dispo, avecRetirees)
 end
 
 -- L'ordre des quetes dans une zone : ce qui se fait maintenant d'abord.
-local RANG = { rendre = 1, cours = 2, prendre = 3, objet = 4, bloquee = 5, haute = 6, indispo = 7, retiree = 8 }
+local RANG = { faite = 0, rendre = 1, cours = 2, prendre = 3, objet = 4, bloquee = 5, haute = 6, indispo = 7, retiree = 8 }
 
 -- Partie qui suit le jeu : gardee tant que rien ne change (niveau, quetes
 -- faites, journal, suivi bas niveau, reglage des retirees).
@@ -292,7 +289,7 @@ local function Calculer(p)
     local liste = {}
     for _, f in pairs(Fixe(p)) do
         local z = { cle = f.cle, carte = f.carte, aire = f.aire, niveau = f.niveau, quetes = {}, faites = 0, total = 0,
-            aPrendre = 0, journal = 0, grises = 0, autres = 0 }
+            aPrendre = 0, journal = 0, grises = 0, autres = 0, disponibles = 0, faitesIds = {} }
         z.nom = NomDeZone(z)
         -- Donjon : une instance qui a une entree dehors (pas un champ de bataille).
         z.donjon = f.carte ~= nil and NS.carte.EntreeDInstance ~= nil and NS.carte.EntreeDInstance(f.carte) ~= nil
@@ -300,18 +297,28 @@ local function Calculer(p)
         for _, id in ipairs(f.ids) do
             if p.faites and p.faites[id] then
                 z.faites, z.total = z.faites + 1, z.total + 1
+                table.insert(z.faitesIds, { id = id, etat = "faite", niveau = tonumber(Lire("QuestDB", id, "questLevel")) or 0 })
             else
                 local etat, pre = EtatDe(p, id, dispo, avecRetirees)
                 if etat then
                     local niveau = tonumber(Lire("QuestDB", id, "questLevel")) or 0
                     local enJournal = etat == "rendre" or etat == "cours"
                     local gris = (not bas) and (not enJournal) and niveau > 0 and Grise(niveau, p.niveau)
-                    table.insert(z.quetes, { id = id, etat = etat, pre = pre, niveau = niveau, gris = gris })
+                    -- Disponible : prenable maintenant, ou lancee par un objet a ramasser.
+                    local disponible = etat == "prendre" or etat == "objet"
+                    -- A portee : dans le journal, ou au plus niveau + 3 (quete et niveau requis).
+                    local requis = tonumber(Lire("QuestDB", id, "requiredLevel")) or 0
+                    local portee = enJournal or ((etat == "prendre" or etat == "objet" or etat == "bloquee" or etat == "haute")
+                        and niveau <= (p.niveau or 0) + NS.disponibles.ECART_PLUS_TARD
+                        and requis <= (p.niveau or 0) + NS.disponibles.ECART_PLUS_TARD)
+                    table.insert(z.quetes, { id = id, etat = etat, pre = pre, niveau = niveau, gris = gris,
+                        disponible = disponible, portee = portee })
                     z.total = z.total + 1
+                    if disponible then z.disponibles = z.disponibles + 1 end
                     if enJournal then z.journal = z.journal + 1
                     elseif gris then z.grises = z.grises + 1
-                    elseif etat == "prendre" then z.aPrendre = z.aPrendre + 1
-                    elseif etat ~= "retiree" then z.autres = z.autres + 1 end
+                    elseif etat == "prendre" and portee then z.aPrendre = z.aPrendre + 1
+                    elseif portee then z.autres = z.autres + 1 end
                 end
             end
         end
@@ -322,6 +329,13 @@ local function Calculer(p)
                 if a.niveau ~= b.niveau then return a.niveau < b.niveau end
                 return a.id < b.id
             end)
+            table.sort(z.faitesIds, function(a, b)
+                if a.niveau ~= b.niveau then return a.niveau < b.niveau end
+                return a.id < b.id
+            end)
+            -- Mon histoire : les zones ou il a deja rendu des quetes, et celles
+            -- a sa portee (une quete a portee, pas grise, ou dans le journal).
+            z.dansHistoire = z.faites > 0 or z.journal > 0 or z.aPrendre > 0 or z.autres > 0
             z.palier = ((z.aPrendre > 0 or z.journal > 0) and 1) or (z.autres > 0 and 2) or 3
             table.insert(liste, z)
         end
@@ -461,8 +475,8 @@ function pages.Modele(p)
         return a.nom < b.nom
     end)
     for _, c in ipairs(res.continents) do
+        -- Par trajet : une zone lointaine ne passe jamais devant une proche.
         table.sort(c.zones, function(a, b)
-            if a.palier ~= b.palier then return a.palier < b.palier end
             local ta, tb = a.temps or math.huge, b.temps or math.huge
             if ta ~= tb then return ta < tb end
             if a.niveau ~= b.niveau then return a.niveau < b.niveau end
