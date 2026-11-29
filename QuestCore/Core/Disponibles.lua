@@ -688,7 +688,12 @@ function dispo.ExporterCompagnon()
     local zones = {}
     for _, z in ipairs(dispo.Zones(p, false)) do
         if #zones >= COMPAGNON_ZONES then break end
-        if (tonumber(z.zone) or 0) > 0 and type(z.nom) == "string" and z.nom ~= "" and z.nom ~= NS.L.ZONE_OTHER then
+        -- Seulement de vraies zones de jeu (ni donjon, ni champ de bataille,
+        -- ni capitale), a la hauteur du personnage : des quetes de son niveau.
+        local zoneDeJeu = not (NS.donjons and NS.donjons.PasUneZoneDeJeu and NS.donjons.PasUneZoneDeJeu(z.zone))
+        local aSonNiveau = (tonumber(z.niveauMin) or 0) <= (tonumber(p.niveau) or 0) + 2
+            and (tonumber(z.niveauMax) or 0) >= (tonumber(p.niveau) or 0) - 3
+        if zoneDeJeu and aSonNiveau and (tonumber(z.zone) or 0) > 0 and type(z.nom) == "string" and z.nom ~= "" and z.nom ~= NS.L.ZONE_OTHER then
             table.insert(zones, { id = z.zone, nom = z.nom, niveauMin = z.niveauMin, niveauMax = z.niveauMax,
                 quetes = #z.ids, pct = z.pct, ici = z.ici or nil })
         end

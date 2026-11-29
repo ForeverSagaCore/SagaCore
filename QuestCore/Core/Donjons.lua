@@ -145,6 +145,19 @@ end
 
 function donjons.Disponible() return TableDeLaBase() ~= nil end
 
+-- Une zone qui n'est pas une zone de jeu a parcourir : donjon ou raid de la
+-- base, champ de bataille, ou capitale. Sert a ne proposer que de vraies
+-- zones quand il s'agit d'en vider une.
+local CHAMPS_DE_BATAILLE = { [2597] = true, [3277] = true, [3358] = true, [3820] = true }
+local CAPITALES = { [1519] = true, [1537] = true, [1657] = true, [1637] = true, [1638] = true, [1497] = true }
+function donjons.PasUneZoneDeJeu(zone)
+    zone = tonumber(zone)
+    if not zone then return true end
+    if CHAMPS_DE_BATAILLE[zone] or CAPITALES[zone] then return true end
+    local t = TableDeLaBase()
+    return t ~= nil and t[zone] ~= nil
+end
+
 -- Le donjon d'une quete (une quete qui se fait dans l'instance), ou nil.
 function donjons.DeQuete(id)
     Index()
