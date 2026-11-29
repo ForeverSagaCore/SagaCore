@@ -245,7 +245,12 @@ local function PointsDInteret(f, carte)
     for _, id in ipairs(ok and type(ids) == "table" and ids or {}) do
         local okI, poi = pcall(info, carte, id)
         local x, y
-        if okI and type(poi) == "table" then x, y = XY(poi.position) end
+        -- La position du jeu si elle est lisible, sinon celle des fichiers
+        -- du client (le jeu la rend secrete en champ de bataille).
+        if okI and type(poi) == "table" then
+            x, y = XY(poi.position)
+            if not x and NS.PositionPoi then x, y = NS.PositionPoi(carte, id) end
+        end
         if x then
             rang = rang + 1
             local t = f.poi[rang]
