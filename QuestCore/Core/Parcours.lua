@@ -183,6 +183,18 @@ local function RaceAdmise(p, id)
     return bit.band(masque, 2 ^ (p.race - 1)) ~= 0
 end
 
+parcours.RaceAdmise = RaceAdmise
+
+-- La classe du personnage est-elle admise (masque de la base) ?
+local CLASSES = { WARRIOR = 1, PALADIN = 2, HUNTER = 3, ROGUE = 4, PRIEST = 5, DEATHKNIGHT = 6, SHAMAN = 7,
+    MAGE = 8, WARLOCK = 9, MONK = 10, DRUID = 11 }
+function parcours.ClasseAdmise(p, id)
+    local masque = tonumber(Lire("QuestDB", id, "requiredClasses"))
+    local rang = p and CLASSES[p.classe]
+    if not masque or masque == 0 or not rang or not bit or not bit.band then return true end
+    return bit.band(masque, 2 ^ (rang - 1)) ~= 0
+end
+
 local function Faite(p, id) return p and p.faites and p.faites[id] == true end
 local function EnCours(p, id) return p and p.quetes and p.quetes[id] ~= nil end
 

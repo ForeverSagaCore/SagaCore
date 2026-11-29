@@ -291,8 +291,43 @@ PointsDePrise = function(id, p)
         for _, pnj in ipairs(debut[1] or {}) do Apparitions("NpcDB", pnj, ajouter) end
         for _, objet in ipairs(debut[2] or {}) do Apparitions("ObjectDB", objet, ajouter) end
     end
+    -- Aucun donneur : une quete lancee par un objet a ramasser. Ses lieux
+    -- sont ceux des monstres (ou objets du monde) qui le donnent.
+    if #points == 0 and carte.PointsDObjetDeDepart then
+        for _, pt in ipairs(carte.PointsDObjetDeDepart(id)) do
+            pt.titre = titre
+            table.insert(points, pt)
+        end
+    end
     return points
 end
+
+-- Une quete lancee par un objet (startedBy[3]) : la ou cet objet se trouve,
+-- sur les monstres qui le donnent ou dans les objets du monde qui le
+-- contiennent. Points "prendre" marques `farm`, avec le nom de l'objet :
+-- ce sont les lieux de prise d'une quete sans donneur (PointsDePrise).
+function carte.PointsDObjetDeDepart(id)
+    local points, vus = {}, {}
+    local debut = Lire("QuestDB", id, "startedBy")
+    for _, objet in ipairs(type(debut) == "table" and type(debut[3]) == "table" and debut[3] or {}) do
+        local nomObjet = Lire("ItemDB", objet, "name")
+        local function ajouter(idCarte, x, y, nom)
+            local cle = idCarte .. ":" .. math.floor(x / CELLULE) .. ":" .. math.floor(y / CELLULE)
+            if vus[cle] or #points >= MAX_PAR_OBJECTIF then return end
+            vus[cle] = true
+            table.insert(points, { carte = idCarte, x = x / 100, y = y / 100, genre = "prendre", quete = id,
+                quoi = nom, icone = "butin", farm = true, objet = objet, nomObjet = nomObjet })
+        end
+        for _, pnj in ipairs(Lire("ItemDB", objet, "npcDrops") or {}) do Apparitions("NpcDB", pnj, ajouter) end
+        for _, o in ipairs(Lire("ItemDB", objet, "objectDrops") or {}) do Apparitions("ObjectDB", o, ajouter) end
+    end
+    return points
+end
+
+-- Ou se rend une quete, et ou se font ses objectifs, qu'elle soit prise ou
+-- non (la base seule) : pour savoir si une etape ramene dans une zone.
+function carte.PointsDeRendu(id) return PointsDeQuete(id, { complete = true }) end
+function carte.PointsDObjectifs(id) return PointsDeQuete(id, { objectifs = {} }) end
 
 -- Points de toutes les quetes du personnage connecte, gardes jusqu'au
 -- prochain releve du journal.

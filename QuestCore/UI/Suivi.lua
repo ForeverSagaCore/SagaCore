@@ -1627,7 +1627,19 @@ local function RendrePlan(moi, pc, index, y)
     local S = NS.suite or _G.CoreSuite
     local e = S and S.EtatGuidage and S.EtatGuidage()
     local etapes = type(e) == "table" and e.etapes or nil
-    if not (etapes and etapes[1]) then return index, y end
+    if not (etapes and etapes[1]) then
+        -- Rien a viser (zone finie pour l'instant) : le dire, ligne par ligne.
+        local detail = type(e) == "table" and type(e.detail) == "string" and e.detail or nil
+        if not detail then return index, y end
+        local k = 0
+        for ligne in string.gmatch(detail, "[^\n]+") do
+            k = k + 1
+            index = index + 1
+            y = Poser(index, y, ligne, { uneLigne = true, couleur = k == 1 and { 1, 0.82, 0 } or { 0.7, 0.7, 0.7 },
+                police = k == 1 and "GameFontNormal" or "GameFontNormalSmall", petit = k > 1 }) + (k == 1 and 4 or 2)
+        end
+        return index, y + 6
+    end
     local rangs = {}
     for k, id in ipairs(pc.etapes or {}) do rangs[id] = k end
     for k = 1, math.min(3, #etapes) do
@@ -1858,6 +1870,15 @@ RendreVueParcours = function(moi, index, y)
                                 if suivi.PasserEtape then suivi.PasserEtape(idP, idQ) end
                                 suivi.Rendre()
                             end })
+                        end
+                        -- Itineraire de zone : pourquoi elle ne se fait pas
+                        -- maintenant (niveau, prerequis, retiree...), en une ligne.
+                        local pourquoi = carteZone and NS.guidage.PourquoiPasMaintenant
+                            and NS.guidage.PourquoiPasMaintenant(moi, t.id, carteZone, dansLeTrajet, pc.zone)
+                        if pourquoi then
+                            index = index + 1
+                            y = Poser(index, y, pourquoi, { uneLigne = true, retrait = 22, couleur = { 0.5, 0.5, 0.55 },
+                                police = "GameFontHighlightSmall", petit = true }) + 4
                         end
                     end
                 end
