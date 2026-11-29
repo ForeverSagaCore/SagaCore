@@ -935,8 +935,16 @@ local function RendreParcours(contenu, p, index, y, filtre)
 end
 
 -- ---------------------------------------------------------------------------
--- Mon histoire : zone par zone, tout ce que ce personnage peut y faire, ce
--- qu'il a fait et ce qui reste.
+-- Mon histoire et Disponibles : un seul modele (Core/Pages.lua), les memes
+-- zones dans le meme ordre, la meme ligne de zone, la meme ligne de quete et
+-- les memes actions.
+--   Disponibles  la zone ou l'on est, puis par continent les zones ou une
+--                quete est a prendre maintenant ;
+--   Mon histoire les memes, plus, replies sous chaque continent, "Plus tard"
+--                (rien a prendre maintenant) et "Derriere vous" (fini ou gris).
+-- Une zone : "N a prendre . 12 min" et la barre des quetes rendues. Depliee :
+-- chaque quete restante et son etat, les grises repliees en bas. Une quete
+-- depliee : voir sur la carte, guider, toute la suite.
 -- ---------------------------------------------------------------------------
 
 -- "[12] " a la couleur de difficulte du jeu pour ce personnage.
@@ -946,130 +954,325 @@ local function NiveauColore(niveau, niveauPerso)
     return string.format("|cff%02x%02x%02x[%d]|r ", math.floor(r * 255), math.floor(g * 255), math.floor(b * 255), niveau)
 end
 
-local function RendreHistoire(contenu, p, index, y)
-    local ok, liste, faites, total = pcall(NS.histoire.Bilan, p, etat.histoireToutes)
+-- Un texte coupe a `n` caracteres (UTF-8), pour tenir sur une ligne.
+local function Couper(texte, n)
+    texte = tostring(texte or "")
+    local compte, fin = 0, #texte
+    for i = 1, #texte do
+        local o = texte:byte(i)
+        if o < 128 or o >= 192 then
+            compte = compte + 1
+            if compte > n then fin = i - 1 break end
+        end
+    end
+    if fin < #texte then return texte:sub(1, fin) .. "..." end
+    return texte
+end
+
+local function Minutes(secondes)
+    return string.format(L.PAGES_MINUTES, math.max(1, math.ceil((secondes or 0) / 60)))
+end
+
+-- Le compteur d'une zone, le meme sur les deux pages.
+local function Compteur(z)
+    local n = z.aPrendre or 0
+    local texte = string.format(L.PAGES_TO_TAKE, n)
+    if z.temps then texte = texte .. " · " .. Minutes(z.temps) end
+    return (n > 0 and "|cffffd100" or "|cff8c8c8c") .. texte .. "|r"
+end
+
+-- Ce que dit la ligne d'une quete, a droite, et sa couleur.
+local GRIS = { 0.6, 0.6, 0.6 }
+local function TexteEtat(p, q)
+    local e = q.etat
+    if e == "rendre" then return L.STORY_TURN_IN, { 0.31, 0.82, 0.41 } end
+    if e == "cours" then
+        return string.format(L.STORY_ACTIVE_PCT, NS.suivi.Avancement(p.quetes and p.quetes[q.id]) or 0), { 1, 0.82, 0 }
+    end
+    if e == "prendre" then return L.STORY_TO_TAKE, { 1, 0.82, 0 } end
+    if e == "bloquee" then
+        if q.pre then return string.format(L.PAGES_AFTER, Couper(NS.ref.NomDeQuete(q.pre, p), 30)), GRIS end
+        return L.PAGES_UNAVAILABLE, GRIS
+    end
+    if e == "objet" then
+        local _, pnj, conteneur = NS.pages.SourceDObjet(q.id)
+        if pnj then return string.format(L.PAGES_ITEM_ON, Couper(pnj, 28)), { 0.85, 0.85, 0.85 } end
+        if conteneur then return string.format(L.PAGES_ITEM_IN, Couper(conteneur, 28)), { 0.85, 0.85, 0.85 } end
+        return L.PAGES_ITEM_UNKNOWN, GRIS
+    end
+    if e == "haute" then
+        local requis = tonumber(NS.ref.Lire("QuestDB", q.id, "requiredLevel")) or 0
+        if p.niveau and requis > p.niveau then return string.format(L.ROUTE_LEVEL, requis), GRIS end
+        return L.PAGES_TOO_HIGH, GRIS
+    end
+    if e == "retiree" then return L.STORY_RETIRED, GRIS end
+    return L.PAGES_UNAVAILABLE, GRIS
+end
+
+-- Voir une quete sur la carte : son donneur (ou l'entree de son donjon), ou
+-- pour une quete lancee par un objet, le monstre le plus proche qui le
+-- donne. Jamais sans effet : rien de connu, on le dit.
+local function Localiser(id, p)
+    local D = NS.donjons
+    if (D.LieuDuDonneur(id) ~= nil) or (D.DeQuete and D.DeQuete(id) and not NS.pages.Lieu(id, p)) then
+        fen.VoirQuete(id, p)
+        return
+    end
+    local lieu = NS.pages.Lieu(id, p)
+    if lieu and NS.pageCarte and NS.pageCarte.MontrerQuete then
+        NS.pageCarte.MontrerQuete(id, lieu.carte, lieu.x, lieu.y, NS.ref.NomDeQuete(id, p), lieu.nom, true)
+        fen.OuvrirCarte()
+        return
+    end
+    NS.Dire(L.PAGES_NOWHERE)
+end
+
+-- Une ligne de quete, et depliee : d'ou elle vient et ses actions.
+local function LigneQuetePage(contenu, p, index, y, q, retrait)
+    local id = q.id
+    local cleOuverte = "pq" .. id
+    local ouverte = etat.ouvertes[cleOuverte] == true
+    local droite, couleurDroite = TexteEtat(p, q)
+    local rr, gg, bb = NS.ref.CouleurDeNiveau(q.niveau, p.niveau)
+    local options = { retrait = retrait, texte = string.format("[%d] %s", q.niveau, NS.ref.NomDeQuete(id, p)),
+        couleur = { rr, gg, bb }, droite = droite, couleurDroite = couleurDroite, decalageDroite = 28,
+        survol = SurvolEtape(p, id),
+        auClic = function()
+            etat.ouvertes[cleOuverte] = not etat.ouvertes[cleOuverte] or nil
+            fen.Rendre()
+        end }
+    -- Le rond du journal pour les quetes prises, le ! pour celles a prendre,
+    -- l'icone de l'objet pour celles qu'un objet lance ; les autres gardent
+    -- la meme marge (textes alignes).
+    if q.etat == "rendre" or q.etat == "cours" then
+        options.etatQuete = q.etat == "rendre"
+    elseif q.etat == "prendre" then
+        options.icone = "Interface\\GossipFrame\\AvailableQuestIcon"
+    elseif q.etat == "objet" then
+        options.icone = NS.ref.IconeDObjet((NS.pages.SourceDObjet(id)))
+    else
+        options.retrait = retrait + 20
+    end
+    index = index + 1
+    y = Poser(contenu, index, y, options)
+    if not ouverte then return index, y end
+    local sous = retrait + 20
+    -- D'ou elle vient : l'objet qui la lance, ou celui qui la donne.
+    local objet, pnj, conteneur = NS.pages.SourceDObjet(id)
+    local origine
+    if objet and #NS.ref.Donneurs(id) <= 1 and not NS.donjons.LieuDuDonneur(id) then
+        local nomObjet = NS.ref.NomDObjet(objet)
+        origine = pnj and string.format(L.PAGES_ITEM_FROM, nomObjet, pnj)
+            or conteneur and string.format(L.PAGES_ITEM_FROM, nomObjet, conteneur)
+            or string.format(L.PAGES_ITEM_START, nomObjet)
+    else
+        local donneurs = NS.ref.Donneurs(id)
+        origine = donneurs[1] and string.format(L.DUNGEON_GIVER, donneurs[1]) or nil
+    end
+    if q.etat == "rendre" or q.etat == "cours" then origine = nil end
+    local connu = NS.pages.Lieu(id, p) ~= nil or (NS.donjons.DeQuete and NS.donjons.DeQuete(id) ~= nil)
+    if origine then
+        index = index + 1
+        y = Poser(contenu, index, y, { retrait = sous, texte = origine, couleur = { 0.85, 0.85, 0.85 } })
+    end
+    if not connu and q.etat ~= "rendre" and q.etat ~= "cours" then
+        index = index + 1
+        y = Poser(contenu, index, y, { retrait = sous, texte = L.PAGES_NOWHERE, couleur = GRIS })
+    end
+    -- Les actions : voir, guider (cette quete seule, annulable par le meme
+    -- bouton), toute la suite en itineraire.
+    local boutons = {}
+    local enJournal = q.etat == "rendre" or q.etat == "cours"
+    table.insert(boutons, { L.DUNGEON_LOCATE_GIVER, function() Localiser(id, p) end, connu or enJournal })
+    if p.cle == NS.ClePersonnage() then
+        local params = { ids = { id } }
+        local actif = NS.guidage.EstActif("quetes", params)
+        local guidable = enJournal or ((q.etat == "prendre" or q.etat == "objet")
+            and #(NS.carte.PointsPour(id, p) or {}) > 0)
+        table.insert(boutons, { actif and L.GUIDE_STOP or L.GUIDE_START, function()
+            NS.guidage.Basculer("quetes", { ids = { id } })
+            fen.Rendre()
+        end, actif or guidable })
+    end
+    local suite = NS.parcours.Suite(p, id)
+    if #suite > 1 then
+        local cleP = p.cle
+        table.insert(boutons, { string.format(L.ROUTE_MAKE_CHAIN, #suite), function()
+            local pc = NS.parcours.CreerSuite(cleP, p, id)
+            if pc then
+                etat.page = "parcours"
+                etat.ouvertes["pc" .. pc.id] = true
+            end
+            ParcoursChange()
+        end })
+    end
+    index = index + 1
+    y = Poser(contenu, index, y + 2, { retrait = sous, boutons = boutons }) + 4
+    return index, y
+end
+
+-- Une zone : sa ligne, et depliee, ses quetes (les grises repliees en bas).
+local function LigneDeZone(contenu, p, index, y, z, retrait)
+    local cleOuverte = "pz" .. z.cle
+    local ouverte = etat.ouvertes[cleOuverte]
+    if ouverte == nil then ouverte = z.ici == true end
+    local ici = z.ici and ("   |cff4fd16a" .. L.STORY_HERE .. "|r") or ""
+    index = index + 1
+    if z.vide then
+        y = Poser(contenu, index, y, { retrait = retrait, texte = z.nom .. ici, couleur = { 1, 1, 1 } })
+        index = index + 1
+        return index, Poser(contenu, index, y, { retrait = retrait + 18, texte = L.PAGES_HERE_EMPTY, couleur = GRIS })
+    end
+    y = Poser(contenu, index, y, { retrait = retrait, depliable = true, deplie = ouverte,
+        texte = NiveauColore(z.niveau, p.niveau) .. z.nom
+            .. (z.donjon and ("  |cff8c8c8c(" .. L.PAGES_DUNGEON .. ")|r") or "") .. "   " .. Compteur(z) .. ici,
+        couleur = { 1, 1, 1 },
+        barre = z.total > 0 and (z.faites / z.total) or 0,
+        texteBarre = string.format(L.STORY_BAR, z.faites, z.total, z.total > 0 and math.floor(z.faites * 100 / z.total) or 0),
+        auClic = function()
+            etat.ouvertes[cleOuverte] = not ouverte
+            fen.Rendre()
+        end })
+    if not ouverte then return index, y end
+    local dedans = retrait + 18
+    -- Toute la zone en un itineraire (il rejoint les itineraires, sans
+    -- arreter le guidage en cours).
+    local restantes = {}
+    for _, q in ipairs(z.quetes) do if q.etat ~= "retiree" then table.insert(restantes, q.id) end end
+    if #restantes > 0 and p.cle == NS.ClePersonnage() then
+        local aire, nomZ = z.aire, z.nom
+        index = index + 1
+        y = Poser(contenu, index, y + 2, { retrait = dedans, boutons = { { L.STORY_ZONE_ROUTE, function()
+            local cleP = NS.ClePersonnage()
+            local pc = cleP and NS.parcours.CreerZone(cleP, p, aire, nomZ, restantes)
+            if pc then
+                NS.Dire(string.format(L.STORY_ZONE_ROUTE_DONE, pc.nom))
+                etat.page = "parcours"
+                etat.ouvertes["pc" .. pc.id] = true
+                ParcoursChange()
+            end
+        end } } }) + 2
+    end
+    if #z.quetes == 0 then
+        index = index + 1
+        y = Poser(contenu, index, y, { retrait = dedans, texte = L.STORY_ZONE_DONE, couleur = { 0.31, 0.82, 0.41 } })
+    end
+    for _, q in ipairs(z.quetes) do
+        if not q.gris then index, y = LigneQuetePage(contenu, p, index, y, q, dedans) end
+    end
+    if (z.grises or 0) > 0 then
+        local cleG = "pg" .. z.cle
+        local grisOuvert = etat.ouvertes[cleG] == true
+        index = index + 1
+        y = Poser(contenu, index, y, { retrait = dedans, depliable = true, deplie = grisOuvert,
+            texte = string.format(L.PAGES_GRAY, z.grises), couleur = GRIS,
+            auClic = function() etat.ouvertes[cleG] = not grisOuvert or nil fen.Rendre() end })
+        if grisOuvert then
+            for _, q in ipairs(z.quetes) do
+                if q.gris then index, y = LigneQuetePage(contenu, p, index, y, q, dedans + 18) end
+            end
+        end
+    end
+    return index, y + 4
+end
+
+-- Un groupe replie dans un continent (Plus tard, Derriere vous).
+local function Groupe(contenu, p, index, y, cle, texte, zones)
+    if #zones == 0 then return index, y end
+    local ouvert = etat.ouvertes[cle] == true
+    index = index + 1
+    y = Poser(contenu, index, y + 2, { retrait = 18, depliable = true, deplie = ouvert, texte = texte,
+        police = "GameFontNormalSmall", couleur = GRIS,
+        auClic = function() etat.ouvertes[cle] = not ouvert or nil fen.Rendre() end })
+    if ouvert then
+        for _, z in ipairs(zones) do index, y = LigneDeZone(contenu, p, index, y, z, 36) end
+    end
+    return index, y
+end
+
+local function RendrePageDeQuetes(contenu, p, index, y, page)
+    local ok, m = pcall(NS.pages.Modele, p)
     if not ok then
-        NS.base.NoterIncident("histoire", liste)
+        NS.base.NoterIncident("pages", m)
         return index, y
     end
-    local pct = total > 0 and math.floor(faites * 100 / total) or 0
-    local zoneIci = NS.Appeler(NS.Lecture("GetRealZoneText"))
+    local histoire = page == "histoire"
     index = index + 1
-    y = Titre(contenu, index, y, L.NAV_STORY, {
-        { etat.histoireToutes and L.STORY_ONLY_STARTED or L.STORY_ALL_ZONES, function()
-            etat.histoireToutes = not etat.histoireToutes
-            fen.Rendre()
-        end },
-        -- Quetes qu'on ne peut plus prendre : comptees ou non dans les pourcentages.
-        { NS.histoire.AvecRetirees() and L.STORY_HIDE_RETIRED or L.STORY_SHOW_RETIRED, function()
-            NS.histoire.PoserAvecRetirees(not NS.histoire.AvecRetirees())
-            fen.Rendre()
-        end },
-    })
-    index = index + 1
-    -- Meme alignement que les noms de zones (apres le +).
-    y = Poser(contenu, index, y + 2, { retrait = 18, texte = L.STORY_ALL,
-        couleur = { 1, 1, 1 }, barre = total > 0 and (faites / total) or 0,
-        texteBarre = string.format(L.STORY_BAR, faites, total, pct) }) + 6
-    if #liste == 0 then
-        index = index + 1
-        y = Poser(contenu, index, y, { retrait = RETRAIT, texte = L.STORY_NONE, couleur = { 0.6, 0.6, 0.6 } })
-        return index, y
-    end
-    for _, z in ipairs(liste) do
-        local cleOuverte = "zone" .. z.zone
-        local ouverte = etat.ouvertes[cleOuverte] == true
-        local fini = z.faites >= z.total
-        local ici = zoneIci and (z.nom == zoneIci)
-        index = index + 1
-        y = Poser(contenu, index, y, { retrait = 0, depliable = true, deplie = ouverte,
-            -- Niveau de la zone a la couleur du jeu selon le personnage (gris,
-            -- vert, jaune, orange, rouge), comme dans le menu de MapCore.
-            texte = NiveauColore(z.niveau, p.niveau) .. z.nom
-                .. (ici and ("   |cff4fd16a" .. L.STORY_HERE .. "|r") or ""), police = "GameFontHighlightSmall",
-            surligne = ici,
-            couleur = { 1, 1, 1 },
-            barre = z.total > 0 and (z.faites / z.total) or 0,
-            texteBarre = string.format(L.STORY_BAR, z.faites, z.total, z.pct),
-            auClic = function()
-                etat.ouvertes[cleOuverte] = not etat.ouvertes[cleOuverte] or nil
+    if histoire then
+        -- Quetes qu'on ne peut plus prendre : comptees ou non (le reglage).
+        y = Titre(contenu, index, y, L.NAV_STORY, {
+            { NS.histoire.AvecRetirees() and L.STORY_HIDE_RETIRED or L.STORY_SHOW_RETIRED, function()
+                NS.histoire.PoserAvecRetirees(not NS.histoire.AvecRetirees())
                 fen.Rendre()
-            end })
-        if ouverte then
-            -- Experience encore a prendre dans la zone.
-            local xp = NS.histoire.XPRestante(p, z)
-            if xp > 0 then
-                index = index + 1
-                y = Poser(contenu, index, y, { retrait = RETRAIT * 2, texte = string.format(L.STORY_ZONE_XP,
-                    NS.ref.NombreLisible(xp), #z.restantes), couleur = { 1, 0.82, 0 } })
+            end },
+        })
+    else
+        y = Titre(contenu, index, y, L.PAGES_TITLE_AVAIL)
+    end
+    -- Ce que montre la page, et comment lire une ligne.
+    for _, texte in ipairs({ histoire and L.PAGES_HELP_STORY or L.PAGES_HELP_AVAIL, L.PAGES_HELP_COUNT, L.PAGES_HELP_CLICK }) do
+        index = index + 1
+        y = Poser(contenu, index, y, { retrait = 18, texte = texte, police = "GameFontDisableSmall", couleur = GRIS })
+    end
+    y = y + 8
+    -- La zone ou l'on est, toujours en tete, meme vide.
+    if m.ici then index, y = LigneDeZone(contenu, p, index, y, m.ici, 0) y = y + 6 end
+    for rang, c in ipairs(m.continents) do
+        local maintenant, plusTard, derriere = {}, {}, {}
+        for _, z in ipairs(c.zones) do
+            if histoire then
+                if z.palier == 1 then table.insert(maintenant, z)
+                elseif z.palier == 2 then table.insert(plusTard, z)
+                else table.insert(derriere, z) end
+            elseif z.aPrendre > 0 then
+                table.insert(maintenant, z)
             end
-            -- Toute la zone en un itineraire, dans l'ordre : il rejoint les
-            -- itineraires sans arreter le guidage en cours.
-            if #z.restantes > 0 then
-                local zoneId, nomZ, ids = z.zone, z.nom, z.restantes
-                index = index + 1
-                y = Poser(contenu, index, y + 2, { retrait = RETRAIT * 2, boutons = {
-                    { L.STORY_ZONE_ROUTE, function()
-                        local cleP = NS.ClePersonnage()
-                        local pc = cleP and NS.parcours.CreerZone(cleP, p, zoneId, nomZ, ids)
-                        if pc then
-                            -- Comme pour une suite : la page Itineraires s'ouvre
-                            -- sur le nouvel itineraire, avec son bouton pour le
-                            -- guider tout de suite.
-                            NS.Dire(string.format(L.STORY_ZONE_ROUTE_DONE, pc.nom))
-                            etat.page = "parcours"
-                            etat.ouvertes["pc" .. pc.id] = true
-                            if ParcoursChange then ParcoursChange() else fen.Rendre() end
-                        end
-                    end },
-                } }) + 2
-            end
-            -- Ce qui reste, par niveau.
-            local restantes = {}
-            for _, id in ipairs(z.restantes) do
-                table.insert(restantes, { id = id, niveau = tonumber(NS.ref.Lire("QuestDB", id, "questLevel")) or 0 })
-            end
-            table.sort(restantes, function(a, b)
-                if a.niveau ~= b.niveau then return a.niveau < b.niveau end
-                return a.id < b.id
-            end)
-            if #restantes == 0 then
-                index = index + 1
-                y = Poser(contenu, index, y, { retrait = RETRAIT * 2, texte = L.STORY_ZONE_DONE,
-                    couleur = { 0.31, 0.82, 0.41 } })
-            end
-            for _, r in ipairs(restantes) do
-                local q = p.quetes and p.quetes[r.id]
-                local e = NS.parcours.EtatEtape(p, r.id)
-                local droite, couleurDroite
-                if e == "rendre" then
-                    droite, couleurDroite = L.STORY_TURN_IN, { 0.31, 0.82, 0.41 }
-                elseif e == "cours" then
-                    droite = string.format(L.STORY_ACTIVE_PCT, NS.suivi.Avancement(q) or 0)
-                    couleurDroite = { 1, 0.82, 0 }
-                elseif e == "prendre" then
-                    droite, couleurDroite = L.STORY_TO_TAKE, { 1, 1, 1 }
-                else
-                    local niveau = tonumber(NS.ref.Lire("QuestDB", r.id, "requiredLevel")) or 0
-                    if NS.histoire.Retiree(r.id) then
-                        droite, couleurDroite = L.STORY_RETIRED, { 0.6, 0.6, 0.6 }
-                    elseif p.niveau and niveau > p.niveau then
-                        droite, couleurDroite = string.format(L.ROUTE_LEVEL, niveau), { 0.6, 0.6, 0.6 }
-                    end
+        end
+        local montre = histoire or #maintenant > 0 or c.ici
+        if montre then
+            local cleC = "pcont" .. tostring(c.carte or 0)
+            local ouvert = etat.ouvertes[cleC]
+            if ouvert == nil then ouvert = c.ici or (rang == 1 and not m.ici) end
+            index = index + 1
+            y = Poser(contenu, index, y + 6, { retrait = 0, depliable = true, deplie = ouvert, filet = true,
+                police = "GameFontNormal", couleur = { 1, 0.82, 0 },
+                texte = c.nom .. "   |cff8c8c8c" .. string.format(L.PAGES_TO_TAKE, c.aPrendre) .. "|r",
+                auClic = function() etat.ouvertes[cleC] = not ouvert fen.Rendre() end }) + 2
+            if ouvert then
+                if #maintenant == 0 then
+                    index = index + 1
+                    y = Poser(contenu, index, y, { retrait = 18, texte = L.PAGES_NONE_HERE, couleur = GRIS })
                 end
-                local rr, gg, bb = NS.ref.CouleurDeNiveau(r.niveau, p.niveau)
-                index = index + 1
-                y = Poser(contenu, index, y, { retrait = RETRAIT * 2,
-                    etatQuete = (e == "rendre") and true or ((e == "cours") and false or nil),
-                    icone = (e == "prendre") and "Interface\\GossipFrame\\AvailableQuestIcon" or nil,
-                    texte = string.format("[%d] %s", r.niveau, NS.ref.NomDeQuete(r.id, p)),
-                    couleur = { rr, gg, bb },
-                    droite = droite, couleurDroite = couleurDroite, decalageDroite = 28,
-                    survol = SurvolEtape(p, r.id) })
+                for _, z in ipairs(maintenant) do index, y = LigneDeZone(contenu, p, index, y, z, 18) end
+                if histoire then
+                    index, y = Groupe(contenu, p, index, y, "ptard" .. tostring(c.carte or 0),
+                        string.format(L.PAGES_LATER_ZONES, #plusTard), plusTard)
+                    index, y = Groupe(contenu, p, index, y, "pderr" .. tostring(c.carte or 0),
+                        string.format(L.PAGES_BEHIND_ZONES, #derriere), derriere)
+                end
             end
         end
     end
     return index, y
+end
+
+local function RendreHistoire(contenu, p, index, y) return RendrePageDeQuetes(contenu, p, index, y, "histoire") end
+local function RendreDisponibles(contenu, p, index, y) return RendrePageDeQuetes(contenu, p, index, y, "disponibles") end
+
+-- Ouvre une quete dans la page qui la montre : sa zone, son continent, son
+-- groupe et ses grises depliees (clic sur un ! de la carte, page Niveau).
+local function DeplierQuete(p, id)
+    local z = NS.pages.ZoneDeQuete(p, id)
+    if not z then return "disponibles" end
+    etat.ouvertes["pz" .. z.cle] = true
+    etat.ouvertes["pcont" .. tostring(z.continent or 0)] = true
+    etat.ouvertes["pq" .. id] = true
+    for _, q in ipairs(z.quetes) do
+        if q.id == id and q.gris then etat.ouvertes["pg" .. z.cle] = true end
+    end
+    if z.ici or z.aPrendre > 0 then return "disponibles" end
+    etat.ouvertes[(z.palier == 2 and "ptard" or "pderr") .. tostring(z.continent or 0)] = true
+    return "histoire"
 end
 
 -- ---------------------------------------------------------------------------
@@ -1367,168 +1570,6 @@ local function RendreDonjons(contenu, p, index, y)
     return index, y
 end
 
--- ---------------------------------------------------------------------------
--- Quetes disponibles : ce que le personnage peut prendre maintenant, par
--- zone (la sienne d'abord), sans les quetes grises.
--- ---------------------------------------------------------------------------
-
-local function RendreDisponibles(contenu, p, index, y)
-    local ok, zones = pcall(NS.disponibles.Zones, p, etat.disposGrises)
-    if not ok then NS.base.NoterIncident("disponibles", zones) return index, y end
-    local total, grises = 0, 0
-    for _, z in ipairs(zones) do
-        total = total + #z.ids
-        for _, d in ipairs(z.ids) do if d.gris then grises = grises + 1 end end
-    end
-    local titre = etat.disposGrises and string.format(L.AVAIL_TITLE_ALL_GRAY, total, #zones, grises)
-        or string.format(L.AVAIL_TITLE_ALL, total, #zones)
-    index = index + 1
-    y = Titre(contenu, index, y, titre, {
-        { etat.disposGrises and L.AVAIL_HIDE_GRAY or L.AVAIL_SHOW_GRAY, function()
-            etat.disposGrises = not etat.disposGrises
-            fen.Rendre()
-        end },
-    })
-    -- Ce que montre la page, en une phrase.
-    index = index + 1
-    y = Poser(contenu, index, y, { retrait = RETRAIT, texte = L.AVAIL_HELP, police = "GameFontDisableSmall",
-        couleur = { 0.6, 0.6, 0.6 } }) + 4
-    -- La zone ou l'on est, toujours en tete, meme sans rien a y prendre :
-    -- on sait ou l'on est, et pourquoi elle est vide (quetes grises cachees,
-    -- ou plus rien de prenable pour l'instant).
-    local auMoinsIci = false
-    for _, z in ipairs(zones) do if z.ici then auMoinsIci = true end end
-    local nomIci = NS.Appeler(NS.Lecture("GetRealZoneText"))
-    if not auMoinsIci and type(nomIci) == "string" and nomIci ~= "" then
-        local grisesIci = 0
-        if not etat.disposGrises then
-            local okT, toutes = pcall(NS.disponibles.Zones, p, true)
-            for _, z in ipairs(okT and toutes or {}) do if z.ici then grisesIci = #z.ids end end
-        end
-        index = index + 1
-        y = Poser(contenu, index, y, { retrait = 0, texte = nomIci .. "   |cff4fd16a" .. L.STORY_HERE .. "|r",
-            police = "GameFontNormalSmall", couleur = { 1, 0.82, 0 }, surligne = true })
-        index = index + 1
-        if grisesIci > 0 then
-            y = Poser(contenu, index, y, { retrait = RETRAIT, couleur = { 0.6, 0.6, 0.6 },
-                texte = string.format(L.AVAIL_HERE_GRAY, grisesIci),
-                auClic = function() etat.disposGrises = true fen.Rendre() end })
-        else
-            y = Poser(contenu, index, y, { retrait = RETRAIT, texte = L.AVAIL_HERE_NONE, couleur = { 0.6, 0.6, 0.6 } })
-        end
-        y = y + 4
-    end
-    if total == 0 then
-        index = index + 1
-        y = Poser(contenu, index, y, { retrait = RETRAIT, texte = L.AVAIL_NONE, couleur = { 0.6, 0.6, 0.6 } })
-        return index, y
-    end
-    -- Les quetes disponibles maintenant (pour griser les autres etapes d'une suite).
-    local dispo = {}
-    for _, z in ipairs(zones) do for _, d in ipairs(z.ids) do if not d.gris then dispo[d.id] = true end end end
-    for _, z in ipairs(zones) do
-        local cleZone = "dz" .. z.nom
-        -- Par zone : la part deja faite, l'XP de ce qui reste et ce qu'elle
-        -- apporte pour le niveau suivant (recompenses de quetes seulement).
-        local part = NS.disponibles.PartDuSuivant(p, z.xp)
-        local droite = z.xp > 0 and (part >= 1 and ("|cff4fd16a" .. L.AVAIL_ZONE_NEXT .. "|r")
-            or string.format(L.AVAIL_ZONE_PART, NS.ref.NombreLisible(z.xp), math.floor(part * 100 + 0.5))) or nil
-        local fermee = etat.ouvertes[cleZone] == false or (etat.ouvertes[cleZone] == nil and not z.ici)
-        index = index + 1
-        y = Poser(contenu, index, y, { retrait = 0, depliable = true, deplie = not fermee,
-            texte = z.nom .. " (" .. #z.ids .. ")   |cff8c8c8c" .. string.format(L.AVAIL_ZONE_DONE, z.pct) .. "|r"
-                .. (z.ici and ("   |cff4fd16a" .. L.STORY_HERE .. "|r") or ""),
-            police = "GameFontNormalSmall", couleur = { 1, 0.82, 0 }, surligne = z.ici,
-            droite = droite, couleurDroite = { 1, 0.82, 0 },
-            auClic = function()
-                -- Ouverte : on la ferme ; fermee : on l'ouvre.
-                if fermee then etat.ouvertes[cleZone] = true else etat.ouvertes[cleZone] = false end
-                fen.Rendre()
-            end })
-        if not fermee then
-            for _, d in ipairs(z.ids) do
-                local id = d.id
-                local rr, gg, bb = NS.ref.CouleurDeNiveau(d.niveau, p.niveau)
-                local donneurs = NS.ref.Donneurs(id)
-                local ouverte = etat.dispoOuverte == id
-                index = index + 1
-                y = Poser(contenu, index, y, { retrait = RETRAIT,
-                    icone = "Interface\\GossipFrame\\AvailableQuestIcon",
-                    texte = string.format("[%d] %s", d.niveau, NS.ref.NomDeQuete(id, p)), couleur = { rr, gg, bb },
-                    droite = donneurs[1], couleurDroite = { 0.75, 0.75, 0.75 },
-                    survol = SurvolEtape(p, id),
-                    auClic = function()
-                        etat.dispoOuverte = (etat.dispoOuverte ~= id) and id or nil
-                        fen.Rendre()
-                    end })
-                if ouverte then
-                    local suite = NS.parcours.Suite(p, id)
-                    local cleP = p.cle
-                    -- Quete d'une suite : toutes ses etapes, dans l'ordre. Celle-ci
-                    -- en or, celles qu'on peut prendre maintenant a leur couleur,
-                    -- les autres grisees.
-                    if #suite > 1 then
-                        index = index + 1
-                        y = Poser(contenu, index, y + 2, { retrait = RETRAIT * 2 + 18,
-                            texte = string.format(L.AVAIL_CHAIN, #suite), couleur = { 1, 0.82, 0 } })
-                        for rang, e in ipairs(suite) do
-                            local nivE = tonumber(NS.ref.Lire("QuestDB", e, "questLevel")) or 0
-                            local couleur
-                            if e == id then couleur = { 1, 0.82, 0 }
-                            elseif dispo[e] then couleur = { NS.ref.CouleurDeNiveau(nivE, p.niveau) }
-                            else couleur = { 0.5, 0.5, 0.5 } end
-                            index = index + 1
-                            y = Poser(contenu, index, y, { retrait = RETRAIT * 2 + 30,
-                                texte = string.format("%d. [%d] %s", rang, nivE, NS.ref.NomDeQuete(e, p)),
-                                couleur = couleur, survol = SurvolEtape(p, e) })
-                        end
-                    end
-                    local boutons = {}
-                    if #suite > 1 then
-                        table.insert(boutons, { string.format(L.ROUTE_MAKE_CHAIN, #suite), function()
-                            local pc = NS.parcours.CreerSuite(cleP, p, id)
-                            if pc then
-                                etat.page = "parcours"
-                                etat.ouvertes["pc" .. pc.id] = true
-                            end
-                            ParcoursChange()
-                        end, true })
-                    end
-                    table.insert(boutons, { L.ROUTE_NEW, function()
-                            NS.parcours.CreerSelection(cleP, p, id)
-                            etat.page = "parcours"
-                            ParcoursChange()
-                        end })
-                    table.insert(boutons, { L.DUNGEON_LOCATE_GIVER, function() fen.VoirQuete(id, p) end,
-                            NS.donjons.LieuDuDonneur(id) ~= nil })
-                    index = index + 1
-                    y = Poser(contenu, index, y + 2, { retrait = RETRAIT * 2 + 18, boutons = boutons }) + 2
-                end
-            end
-        end
-    end
-    -- Plus tard : les quetes au-dessus de votre niveau, repliees en bas.
-    local tard = NS.disponibles.ListePlusTard(p)
-    if #tard > 0 then
-        local ouvert = etat.ouvertes.dispoTard == true
-        y = y + ESPACE_SECTION
-        index = index + 1
-        y = Poser(contenu, index, y, { retrait = 0, depliable = true, deplie = ouvert,
-            texte = string.format(L.AVAIL_LATER, #tard), police = "GameFontNormalSmall", couleur = { 0.6, 0.6, 0.6 },
-            auClic = function() etat.ouvertes.dispoTard = not ouvert fen.Rendre() end })
-        if ouvert then
-            for _, d in ipairs(tard) do
-                local nomZone = (d.zone > 0 and NS.Appeler(NS.Lecture("C_Map.GetAreaInfo"), d.zone)) or L.ZONE_OTHER
-                index = index + 1
-                y = Poser(contenu, index, y, { retrait = RETRAIT, icone = "Interface\\GossipFrame\\AvailableQuestIcon",
-                    texte = string.format("[%d] %s", d.niveau, NS.ref.NomDeQuete(d.id, p)), couleur = { 0.6, 0.6, 0.6 },
-                    droite = nomZone, couleurDroite = { 0.6, 0.6, 0.6 }, survol = SurvolEtape(p, d.id) })
-            end
-        end
-    end
-    return index, y
-end
-
 local MarquerMenu
 local PoserOnglet, MarquerSelection
 
@@ -1689,7 +1730,7 @@ local function RendreObjectifNiveau(contenu, p, index, y)
             droite = string.format(L.LEVEL_STEP_QUESTS, e.quetes), couleurDroite = { 1, 1, 1 },
             auClic = function()
                 -- La premiere zone dans Disponibles, ouverte.
-                etat.ouvertes["dz" .. premiere.nom] = true
+                if NS.pages.CleDAire then etat.ouvertes["pz" .. NS.pages.CleDAire(premiere.zone)] = true end
                 etat.page = "disponibles"
                 fen.Rendre()
             end })
@@ -2458,11 +2499,9 @@ function fen.Cadre() return cadre end
 function fen.OuvrirDisponible(id)
     if not cadre then Construire() end
     ChoisirPerso(NS.ClePersonnage() or etat.cle)
-    etat.page = "disponibles"
-    etat.dispoOuverte = id
-    local niveau = NS.ref.Lire("QuestDB", id, "zoneOrSort")
-    local nom = niveau and NS.Appeler(NS.Lecture("C_Map.GetAreaInfo"), niveau)
-    if nom then etat.ouvertes["dz" .. nom] = true end
+    local p = NS.base.PersoParCle(etat.cle)
+    local ok, page = pcall(DeplierQuete, p, id)
+    etat.page = (ok and p and page) or "disponibles"
     if cadre:IsShown() then fen.Rendre() else cadre:Show() end
 end
 
