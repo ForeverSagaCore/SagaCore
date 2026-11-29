@@ -82,34 +82,75 @@ end
 local function CleDePoint(id, x, y)
     return tostring(id) .. ":" .. math.floor((x or 0) * 1000) .. ":" .. math.floor((y or 0) * 1000)
 end
+-- Un lieu ou l'on cherche l'objet qui lance une quete : visite, on passe au
+-- suivant (comme un objectif a plusieurs lieux), jusqu'a ce qu'elle soit prise.
+local function CleDeFarm(id, x, y) return "f" .. CleDePoint(id, x, y) end
 
-local function PointDeQuete(id, moi, continent, jx, jy, utilises)
+-- Une carte, ou l'une de ses sous-cartes (grotte, quartier) : dans `racine` ?
+local function DansLaCarte(carte, racine)
+    local info = NS.Lecture("C_Map.GetMapInfo")
+    for _ = 1, 6 do
+        if not carte then return false end
+        if carte == racine then return true end
+        local i = info and NS.Appeler(info, carte)
+        if type(i) ~= "table" then return false end
+        carte = i.parentMapID
+    end
+    return false
+end
+
+-- `zoneSeule` (carte d'une zone) : seuls les lieux de cette zone sont vises
+-- (finir la zone : jamais un donneur ou un objectif d'a cote). `avecObjets` :
+-- une quete lancee par un objet se prend la ou il se trouve (finir la zone).
+local function PointDeQuete(id, moi, continent, jx, jy, utilises, zoneSeule, avecObjets, reprise)
     local meilleur, lieu
     local ok, points = pcall(NS.carte.PointsPour, id, moi)
+    points = ok and type(points) == "table" and points or {}
     local q = moi.quetes and moi.quetes[id]
     local voulu = (q and q.complete == true) and "rendre" or (q and "objectif") or "prendre"
+    -- Pas encore prise et lancee par un objet : ses lieux (monstres qui le
+    -- donnent) ne sont vises que pour finir une zone.
+    if not q and not avecObjets then
+        local sans = {}
+        for _, pt in ipairs(points) do if not pt.farm then table.insert(sans, pt) end end
+        points = sans
+    end
     local enCours = q ~= nil and q.complete ~= true
     local D = NS.donjons
     local donjon = D and D.DeQuete and D.DeQuete(id)
     local EstInstance = NS.carte.EstInstance
     local entreesVues, entrees = {}, {}
-    for _, pt in ipairs(ok and points or {}) do
-        if EstInstance and pt.carte and EstInstance(pt.carte) then
+    local farmVu = false
+    for _, pt in ipairs(points) do
+        if zoneSeule and pt.carte and not DansLaCarte(pt.carte, zoneSeule) then
+            -- Hors de la zone : pas vise.
+        elseif EstInstance and pt.carte and EstInstance(pt.carte) then
             local e = NS.carte.EntreeDInstance and NS.carte.EntreeDInstance(pt.carte)
             if e and not entreesVues[e] then entreesVues[e] = true table.insert(entrees, e) end
         elseif pt.genre == voulu and not (enCours and donjon and pt.parReceveur) then
             local x, y = NS.carte.Reporter(pt, continent)
-            local deja = voulu == "objectif" and utilises and x and utilises[CleDePoint(id, x, y)]
+            local deja = x and utilises and ((voulu == "objectif" and utilises[CleDePoint(id, x, y)])
+                or (pt.farm and utilises[CleDeFarm(id, x, y)]))
+            if deja and pt.farm then farmVu = true end
             if x and not deja then
                 local d = (x - jx) ^ 2 + (y - jy) ^ 2
                 if not meilleur or d < meilleur then
                     meilleur, lieu = d, { x = x, y = y, qui = pt.quoi, objectif = voulu == "objectif" or nil,
-                        butin = (voulu == "objectif" and pt.icone == "butin") or nil }
+                        butin = (voulu == "objectif" and pt.icone == "butin") or nil,
+                        farm = pt.farm or nil, nomObjet = pt.nomObjet }
                 end
             end
         end
     end
     if lieu then return lieu end
+    -- Tous les lieux de l'objet de depart vus : on refait le tour.
+    if farmVu and not reprise and utilises then
+        local prefixe = "f" .. tostring(id) .. ":"
+        for cle in pairs(utilises) do
+            if string.sub(cle, 1, #prefixe) == prefixe then utilises[cle] = nil end
+        end
+        return PointDeQuete(id, moi, continent, jx, jy, utilises, zoneSeule, avecObjets, true)
+    end
     -- La base ne sait pas ou se font ses objectifs (quete propre au serveur,
     -- par exemple) : le point que le jeu lui-meme montre sur sa carte.
     if q then
@@ -165,6 +206,9 @@ local function Qui(id, moi, lieu)
     local quoi
     if lieu.entree then
         quoi = string.format(L.GUIDE_ENTER_DUNGEON, lieu.entree)
+    elseif lieu.farm and not q then
+        -- Lancee par un objet : le trouver sur ceux qui le donnent.
+        quoi = string.format(L.GUIDE_LOOT_STARTER, lieu.qui or "?")
     elseif q and q.complete == true then
         quoi = string.format(L.GUIDE_DO_TURNIN, lieu.qui or "?")
     elseif q then
@@ -212,11 +256,13 @@ end
 
 -- La premiere quete qui a un lieu sur un autre continent : son point, en
 -- coordonnees de ce continent, avec "Aller a : zone (continent)".
-Ailleurs = function(ids, moi)
+Ailleurs = function(ids, moi, avecObjets)
     for _, id in ipairs(ids) do
         local cartes = {}
         local ok, points = pcall(NS.carte.PointsPour, id, moi)
-        for _, pt in ipairs(ok and points or {}) do if pt.carte then table.insert(cartes, pt.carte) end end
+        for _, pt in ipairs(ok and points or {}) do
+            if pt.carte and (avecObjets or not pt.farm) then table.insert(cartes, pt.carte) end
+        end
         local d = NS.donjons and NS.donjons.DeQuete and NS.donjons.DeQuete(id)
         for _, e in ipairs(d and d.entrees or {}) do table.insert(cartes, e.carte) end
         for _, pt in ipairs(ok and points or {}) do
@@ -225,7 +271,7 @@ Ailleurs = function(ids, moi)
         end
         for _, carte in ipairs(cartes) do
             local continent = ContinentDe(carte)
-            local lieu = continent and PointDeQuete(id, moi, continent, 0.5, 0.5)
+            local lieu = continent and PointDeQuete(id, moi, continent, 0.5, 0.5, nil, nil, avecObjets)
             if lieu then
                 local zone, nomC = NomCarte(carte), NomCarte(continent)
                 local ou = zone and (nomC and string.format("%s (%s)", zone, nomC) or zone) or nomC
@@ -345,9 +391,6 @@ local PLAN = {
     -- a RESIDU de leur valeur : partir loin pour une seule action coute le
     -- retour vers tout le reste.
     RESIDU = 0.5, RESIDU_N = 4,
-    -- Itineraire de zone : un rendu hors de la zone attend que la zone soit
-    -- finie (il est fait en la quittant), meme s'il debloque une suite.
-    F_HORS_ZONE = 0.02,
 }
 
 -- Yards par unite de la carte du continent, en x et en y.
@@ -868,7 +911,6 @@ local function Contexte(moi, points, compte)
 end
 
 local function ValeurAction(pt, ctx)
-    if pt.horsZone and ctx.zoneActive then return PLAN.F_HORS_ZONE end
     local b = Poids(pt.xp, ctx.xpRef)
     if pt.genre == "rendre" then
         local v = PLAN.V_RENDRE * b
@@ -1147,28 +1189,10 @@ end
 local function OrdreDItineraire(points, ici, moi, continent, etat, compte)
     local ctx = Contexte(moi, points, compte)
     ctx.sx, ctx.sy = Echelle(continent)
-    -- Itineraire de zone : les rendus hors de la zone attendent qu'elle soit
-    -- finie, tant qu'il y reste quelque chose a faire.
-    if type(compte) == "table" and compte.carteZone then
-        for _, pt in ipairs(points) do
-            if pt.genre == "rendre" then
-                local okH, hors = pcall(guidage.RenduHorsZone, moi, pt.id, compte.carteZone)
-                pt.horsZone = okH and hors ~= nil or nil
-            end
-            if not pt.horsZone then ctx.zoneActive = true end
-        end
-    end
-    -- Tant qu'il reste a faire dans la zone, les rendus hors de la zone ne
-    -- concourent pas du tout (une quete grise de la zone rapporte peu d'XP :
-    -- une simple decote laissait gagner un long trajet). Ils viennent apres.
-    local dehors = {}
-    if ctx.zoneActive then
-        local dedans = {}
-        for _, pt in ipairs(points) do
-            if pt.horsZone then table.insert(dehors, pt) else table.insert(dedans, pt) end
-        end
-        points = dedans
-    end
+    -- Finir une zone : l'XP ne compte pas, toutes les etapes valent pareil
+    -- (seul le temps les departage). Ce qui est vise a deja ete choisi par
+    -- phase (EtapesDeZone) : rien hors de la zone tant qu'il y reste a faire.
+    if type(compte) == "table" and compte.carteZone then ctx.xpRef = nil end
     local okG, grille = pcall(ServicesDuContinent, continent, ctx.sx, ctx.sy)
     ctx.grille = okG and grille or nil
     local okV, vols = pcall(VolsDuContinent, moi, continent)
@@ -1196,24 +1220,9 @@ local function OrdreDItineraire(points, ici, moi, continent, etat, compte)
     if #reste > 0 then
         for _, pt in ipairs(S().Lieux.Chaine(reste, ordre[#ordre])) do table.insert(ordre, pt) end
     end
-    if #dehors > 0 then
-        for _, pt in ipairs(S().Lieux.Chaine(dehors, ordre[#ordre])) do table.insert(ordre, pt) end
-    end
     return ordre
 end
 
--- Une carte, ou l'une de ses sous-cartes (grotte, quartier) : dans `racine` ?
-local function DansLaCarte(carte, racine)
-    local info = NS.Lecture("C_Map.GetMapInfo")
-    for _ = 1, 6 do
-        if not carte then return false end
-        if carte == racine then return true end
-        local i = info and NS.Appeler(info, carte)
-        if type(i) ~= "table" then return false end
-        carte = i.parentMapID
-    end
-    return false
-end
 -- Le rendu d'une quete finie se fait hors de la carte `carteZone` : rend le
 -- nom de la carte ou il se fait (et si ce rendu debloque une suite), sinon nil.
 function guidage.RenduHorsZone(moi, id, carteZone)
@@ -1235,6 +1244,146 @@ function guidage.RenduHorsZone(moi, id, carteZone)
         if not (moi.faites and moi.faites[sId]) then suite = true end
     end
     return (type(info) == "table" and info.name) or "?", suite
+end
+
+-- ---------------------------------------------------------------------------
+-- Finir une zone (itineraire de zone)
+-- ---------------------------------------------------------------------------
+-- Chaque etape pas faite est rangee, d'apres l'etat seul, dans une categorie :
+--   "ici"       elle se fait dans la zone maintenant : rendre, objectif, donneur
+--               ou objet de depart (a trouver sur les monstres) dans la zone ;
+--   "debloque"  ce qu'il y a a faire est hors de la zone, mais ramene dans la
+--               zone (la quete s'y fait ou s'y rend, ou son rendu ouvre une
+--               etape de l'itineraire ou une quete donnee dans la zone) ;
+--   "dehors"    hors de la zone, sans rien y ouvrir : en la quittant ;
+--   "bloquee"   pas faisable maintenant, avec la raison (code et texte court).
+-- Le guidage ne vise que la premiere categorie non vide (ici, puis debloque,
+-- puis dehors) : une seule quete faisable dans la zone passe avant tout
+-- trajet ailleurs. Rien n'est jamais appele qui agisse.
+
+-- Les points sont-ils dans la zone, ailleurs ? (deux booleens)
+local function DedansDehors(points, carteZone, sansReceveur)
+    local dedans, dehors = false, false
+    for _, pt in ipairs(type(points) == "table" and points or {}) do
+        if pt.carte and not (sansReceveur and pt.parReceveur) then
+            if DansLaCarte(pt.carte, carteZone) then dedans = true else dehors = true end
+        end
+    end
+    return dedans, dehors
+end
+
+-- Les zones (cartes de type zone) ou tombent les points hors de `carteZone`.
+local function ZonesHors(points, carteZone)
+    local res = {}
+    local Li = S() and S().Lieux
+    for _, pt in ipairs(points) do
+        if pt.carte and not DansLaCarte(pt.carte, carteZone) then
+            res[(Li and Li.ZoneDe and Li.ZoneDe(pt.carte)) or pt.carte] = true
+        end
+    end
+    return res
+end
+
+local function Points(f, id, moi)
+    local ok, pts = pcall(f, id, moi)
+    return ok and type(pts) == "table" and pts or {}
+end
+
+-- La ou une quete pas encore prise se prend : donneurs, et objet de depart.
+local function LieuxDePrise(id, moi)
+    local prise, objet = {}, {}
+    for _, pt in ipairs(Points(NS.carte.PointsPour, id, moi)) do table.insert(pt.farm and objet or prise, pt) end
+    return prise, objet
+end
+
+-- Le rendu de `id` ouvre-t-il une etape de la zone : une etape de
+-- l'itineraire pas faite, ou une quete de la zone (zone de la base) ? Une
+-- suite qui se fait ailleurs ne compte pas, meme si elle se prend aussi ici.
+local function OuvreDansLaZone(moi, id, dansIti, zone)
+    local ok, suites = pcall(NS.ref.Suites, id)
+    for _, s in ipairs(ok and suites or {}) do
+        if not (moi.faites and moi.faites[s]) then
+            if dansIti and dansIti[s] then return true end
+            if zone and tonumber(NS.ref.Lire("QuestDB", s, "zoneOrSort")) == zone then return true end
+        end
+    end
+    return false
+end
+
+-- Le premier prerequis pas fait d'une quete (son id), ou nil.
+local function PrerequisManquant(moi, id)
+    local groupe, une = NS.ref.Prerequis(id)
+    local function Fait(x) return moi.faites and moi.faites[x] == true end
+    for _, x in ipairs(groupe or {}) do if not Fait(x) then return x end end
+    if une and #une > 0 then
+        for _, x in ipairs(une) do if Fait(x) then return nil end end
+        return une[1]
+    end
+    return nil
+end
+
+-- Categorie, code et texte (une ligne) d'une etape ; nil si elle est faite.
+-- Puis, bloquee : le niveau qui la debloquera (s'il y en a un) ; hors de la
+-- zone : les zones ou elle se fait ({ [carte] = true }).
+-- `dansIti` : { [quete] = true } des etapes de l'itineraire ; `zone` : la
+-- zone de la base (AreaID) de l'itineraire.
+function guidage.EtapeDeZone(moi, id, carteZone, dansIti, zone)
+    if type(moi) ~= "table" or not id or not carteZone then return nil end
+    if moi.faites and moi.faites[id] then return nil end
+    local q = moi.quetes and moi.quetes[id]
+    if q then
+        if q.complete == -1 then return "bloquee", "echouee", L.ZONE_WHY_FAILED end
+        local pts = Points(NS.carte.PointsPour, id, moi)
+        local dedans, dehors = DedansDehors(pts, carteZone)
+        -- Sans lieu connu : le jeu montre le sien, la ou l'on est.
+        if dedans or not dehors then return "ici", q.complete == true and "rendre" or "cours" end
+        local ou = ZonesHors(pts, carteZone)
+        if q.complete == true then
+            if OuvreDansLaZone(moi, id, dansIti, zone) then return "debloque", "rendre", nil, nil, ou end
+            return "dehors", "rendre", nil, nil, ou
+        end
+        if DedansDehors(Points(NS.carte.PointsDeRendu, id), carteZone) or OuvreDansLaZone(moi, id, dansIti, zone) then
+            return "debloque", "cours", nil, nil, ou
+        end
+        return "dehors", "cours", nil, nil, ou
+    end
+    local P = NS.parcours
+    if NS.ref.Retiree and NS.ref.Retiree(id) then return "bloquee", "retiree", L.ZONE_WHY_RETIRED end
+    if (P.RaceAdmise and not P.RaceAdmise(moi, id)) or (P.ClasseAdmise and not P.ClasseAdmise(moi, id)) then
+        return "bloquee", "camp", L.ZONE_WHY_NOT_FOR_YOU
+    end
+    local requis = tonumber(NS.ref.Lire("QuestDB", id, "requiredLevel")) or 0
+    if moi.niveau and requis > moi.niveau then return "bloquee", "niveau", string.format(L.ZONE_WHY_LEVEL, requis), requis end
+    local manque = PrerequisManquant(moi, id)
+    if manque then return "bloquee", "apres", string.format(L.ZONE_WHY_AFTER, Titre(manque, moi)) end
+    if not P.Prenable(moi, id) then return "bloquee", "attente", L.ZONE_WHY_UNKNOWN end
+    -- Bien au-dessus du niveau : plus tard (meme ecart que « plus tard » ailleurs).
+    local niveauQ = tonumber(NS.ref.Lire("QuestDB", id, "questLevel")) or 0
+    local ecart = NS.disponibles and NS.disponibles.ECART_PLUS_TARD or 3
+    if moi.niveau and niveauQ > moi.niveau + ecart then
+        return "bloquee", "haute", string.format(L.ZONE_WHY_HIGH, niveauQ), niveauQ - ecart
+    end
+    local prise, objet = LieuxDePrise(id, moi)
+    if #prise == 0 and #objet == 0 then return "bloquee", "inconnu", L.ZONE_WHY_UNKNOWN end
+    local code = (#prise == 0) and "objet" or "prendre"
+    if DedansDehors(prise, carteZone) or DedansDehors(objet, carteZone) then return "ici", code end
+    -- Se prend hors de la zone : y aller seulement si elle y ramene.
+    local texte = code == "objet" and L.ZONE_WHY_ITEM_OUTSIDE or nil
+    local ou = ZonesHors(code == "objet" and objet or prise, carteZone)
+    if DedansDehors(Points(NS.carte.PointsDeRendu, id), carteZone)
+        or DedansDehors(Points(NS.carte.PointsDObjectifs, id), carteZone, true)
+        or OuvreDansLaZone(moi, id, dansIti, zone) then
+        return "debloque", code, texte, nil, ou
+    end
+    return "dehors", code, texte, nil, ou
+end
+
+-- Pour le suivi : pourquoi une etape d'un itineraire de zone ne se fait pas
+-- maintenant (une ligne), ou nil si elle se fait.
+function guidage.PourquoiPasMaintenant(moi, id, carteZone, dansIti, zone)
+    local ok, cat, _, texte = pcall(guidage.EtapeDeZone, moi, id, carteZone, dansIti, zone)
+    if ok and (cat == "bloquee" or cat == "debloque" or cat == "dehors") then return texte end
+    return nil
 end
 
 -- Pour les essais hors du jeu.
@@ -1268,12 +1417,21 @@ local function EtapesDeQuetes(ids, moi, etat, compte, suite)
     etat.utilises = type(etat.utilises) == "table" and etat.utilises or {}
     -- Une quete finie (ou sortie du journal) libere ses points visites.
     for cleU in pairs(etat.utilises) do
-        local idU = tonumber(cleU:match("^(%d+):"))
-        local qU = idU and moi.quetes and moi.quetes[idU]
-        if not qU or qU.complete == true then etat.utilises[cleU] = nil end
+        local idF = tonumber(cleU:match("^f(%d+):"))
+        if idF then
+            -- Lieux de l'objet de depart : liberes quand la quete est prise.
+            if (moi.quetes and moi.quetes[idF]) or (moi.faites and moi.faites[idF]) then etat.utilises[cleU] = nil end
+        else
+            local idU = tonumber(cleU:match("^(%d+):"))
+            local qU = idU and moi.quetes and moi.quetes[idU]
+            if not qU or qU.complete == true then etat.utilises[cleU] = nil end
+        end
     end
+    local zoneSeule = type(compte) == "table" and compte.zoneSeule or nil
+    local avecObjets = type(compte) == "table" and compte.carteZone ~= nil
     for _, id in ipairs(ids) do
-        local lieu = PointDeQuete(id, moi, continent, jx, jy, etat.utilises)
+        local seule = zoneSeule and not (compte.auPassage and compte.auPassage[id]) and zoneSeule or nil
+        local lieu = PointDeQuete(id, moi, continent, jx, jy, etat.utilises, seule, avecObjets)
         if lieu and lieu.entree then
             -- Plusieurs quetes du meme donjon : une seule etape, son entree.
             if not entrees[lieu.entree] then
@@ -1284,7 +1442,7 @@ local function EtapesDeQuetes(ids, moi, etat, compte, suite)
                 table.insert(entrees[lieu.entree].ids, id)
             end
         elseif lieu then
-            local cleP = "q" .. id .. (lieu.objectif and (":" .. CleDePoint(id, lieu.x, lieu.y)) or "")
+            local cleP = "q" .. id .. ((lieu.objectif or lieu.farm) and (":" .. CleDePoint(id, lieu.x, lieu.y)) or "")
             local etatQ = NS.parcours.EtatEtape(moi, id)
             -- Passee a la main : ignoree tant que sa quete n'a pas change.
             local sautee = type(etat.sautees) == "table" and etat.sautees[cleP]
@@ -1292,7 +1450,7 @@ local function EtapesDeQuetes(ids, moi, etat, compte, suite)
             if not sautee then
                 table.insert(points, { carte = continent, x = lieu.x, y = lieu.y, cle = cleP, id = id,
                     titre = Titre(id, moi), qui = Qui(id, moi, lieu), objectif = lieu.objectif, etatQuete = etatQ,
-                    butin = lieu.butin })
+                    butin = lieu.butin, farm = lieu.farm })
             end
         end
     end
@@ -1300,7 +1458,7 @@ local function EtapesDeQuetes(ids, moi, etat, compte, suite)
         -- Rien sur ce continent : on vise quand meme la premiere quete sur
         -- son continent (l'add-on d'itineraire sait y mener ; la fleche de la
         -- suite dit ou aller).
-        local ailleurs = Ailleurs(ids, moi)
+        local ailleurs = Ailleurs(ids, moi, avecObjets)
         if ailleurs then return { ailleurs }, nil, nil, Ajuster({ ailleurs }, compte) end
         return nil, "loin", OuAller(moi, ids)
     end
@@ -1357,9 +1515,9 @@ local function Commun(def)
     -- revient que si l'etat de sa quete change.
     def.Passer = def.Passer or function(_, etat, cible)
         if type(cible) ~= "table" or type(etat) ~= "table" then return end
-        if cible.objectif and cible.id then
+        if (cible.objectif or cible.farm) and cible.id then
             etat.utilises = type(etat.utilises) == "table" and etat.utilises or {}
-            etat.utilises[CleDePoint(cible.id, cible.x, cible.y)] = true
+            etat.utilises[(cible.farm and CleDeFarm or CleDePoint)(cible.id, cible.x, cible.y)] = true
         elseif cible.cle then
             etat.sautees = type(etat.sautees) == "table" and etat.sautees or {}
             etat.sautees[cible.cle] = cible.etatQuete or true
@@ -1368,9 +1526,9 @@ local function Commun(def)
     end
     -- Arrive sur un lieu d'objectif : il est fait, le suivant est vise.
     def.Arrivee = def.Arrivee or function(_, etat, cible)
-        if type(cible) == "table" and cible.objectif and cible.id and type(etat) == "table" then
+        if type(cible) == "table" and (cible.objectif or cible.farm) and cible.id and type(etat) == "table" then
             etat.utilises = type(etat.utilises) == "table" and etat.utilises or {}
-            etat.utilises[CleDePoint(cible.id, cible.x, cible.y)] = true
+            etat.utilises[(cible.farm and CleDeFarm or CleDePoint)(cible.id, cible.x, cible.y)] = true
         end
         if type(etat) == "table" then etat.plan = nil end
         return "suivante"
@@ -1540,6 +1698,78 @@ end
 -- Un itineraire : les quetes a prendre visees a la fois, dans son ordre.
 local A_PRENDRE = 4
 
+-- Finir une zone : les etapes de la premiere categorie non vide (ici, puis
+-- debloque, puis dehors ; voir guidage.EtapeDeZone), et elles seules. En
+-- phase « ici », seuls les lieux de la zone sont vises et jamais un autre
+-- continent. Plus rien de faisable : on le dit (l'etape qui se debloquera
+-- le plus tot), sans cible ; il ne reste que des etapes impossibles pour
+-- toujours (retirees du jeu, pas pour ce personnage) : la zone est finie.
+local PHASES = { "ici", "debloque", "dehors" }
+local POUR_TOUJOURS = { retiree = true, camp = true }
+local EtapesDeZone = function(moi, pc, etat, compte, carteZone)
+    local dansIti = {}
+    for _, id in ipairs(pc.etapes or {}) do dansIti[id] = true end
+    local par = { ici = {}, debloque = {}, dehors = {} }
+    local ouDebloque, ouHors, codeDe = {}, {}, {}
+    local attendre
+    for rang, id in ipairs(pc.etapes or {}) do
+        local ok, cat, code, texte, niveau, ou = pcall(guidage.EtapeDeZone, moi, id, carteZone, dansIti, pc.zone)
+        if ok and par[cat] then
+            table.insert(par[cat], id)
+            if cat == "debloque" then for c in pairs(ou or {}) do ouDebloque[c] = true end end
+            if cat ~= "ici" then ouHors[id] = ou or {} codeDe[id] = code end
+        elseif ok and cat == "bloquee" and not POUR_TOUJOURS[code] then
+            -- Celle qui se debloquera le plus tot : le plus bas niveau a
+            -- atteindre, sinon la premiere dans l'ordre.
+            local cle = niveau or 1e6
+            if not attendre or cle < attendre.cle or (cle == attendre.cle and rang < attendre.rang) then
+                attendre = { id = id, texte = texte, cle = cle, rang = rang }
+            end
+        end
+    end
+    local phase
+    for _, ph in ipairs(PHASES) do if #par[ph] > 0 then phase = ph break end end
+    local ids = phase and par[phase]
+    -- Au passage, sans detour : en phase « debloque », une etape « dehors »
+    -- de la zone ou l'on va ; en toute phase, un rendu ou une prise hors de
+    -- la zone qui se fait la ou l'on se trouve (meme ville), avant de repartir
+    -- (parler a quelqu'un ; jamais un objectif ni un objet a chercher).
+    local Li = S() and S().Lieux
+    local ici = Li and Li.ZoneDe and Li.ZoneDe(NS.Appeler(NS.Lecture("C_Map.GetBestMapForUnit"), "player"))
+    if ici and DansLaCarte(ici, carteZone) then ici = nil end
+    local auPassage = {}
+    if phase and (phase == "debloque" or ici) then
+        ids = {}
+        for _, id in ipairs(par[phase]) do table.insert(ids, id) end
+        for _, cat in ipairs({ "debloque", "dehors" }) do
+            if cat ~= phase then
+                for _, id in ipairs(par[cat]) do
+                    local ou = ouHors[id] or {}
+                    local vite = codeDe[id] == "rendre" or codeDe[id] == "prendre"
+                    if (ici and vite and ou[ici]) or (phase == "debloque" and cat == "dehors" and next(ou) and (function()
+                        for c in pairs(ou) do if ouDebloque[c] then return true end end
+                        return false
+                    end)()) then
+                        table.insert(ids, id)
+                        auPassage[id] = true
+                    end
+                end
+            end
+        end
+    end
+    if not phase then
+        etat.phaseZone = nil
+        if not attendre then return nil, "atteint" end
+        return nil, "loin", L.ZONE_NOTHING_NOW .. "\n|cffb3b3b3" .. Titre(attendre.id, moi) .. " : " .. tostring(attendre.texte or "") .. "|r"
+    end
+    -- Nouvelle phase : la cible d'avant ne compte plus.
+    if etat.phaseZone ~= phase then etat.phaseZone, etat.plan, etat.chaine = phase, nil, {} end
+    compte.carteZone = carteZone
+    compte.zoneSeule = phase == "ici" and carteZone or nil
+    compte.auPassage = auPassage
+    return EtapesDeQuetes(ids, moi, etat, compte, true)
+end
+
 TYPES.parcours = Commun({
     Cle = function(p) return tostring(p.uid) end,
     Libelle = function(p)
@@ -1568,30 +1798,25 @@ TYPES.parcours = Commun({
         if total > 0 and faites >= total then return nil, "atteint" end
         -- Le compte affiche, lui, avance a chaque geste (prendre, faire, rendre).
         faites, total = NS.parcours.AvancementGestes(moi, pc)
+        local rangs = {}
+        for k, id in ipairs(pc.etapes or {}) do rangs[id] = k end
+        local compte = { fait = faites, total = #(pc.etapes or {}), rangDe = function(id) return rangs[id] end,
+            etapes = pc.etapes }
+        -- Itineraire de zone : finir la zone (EtapesDeZone).
+        local carteZone = pc.genre == "zone" and pc.zone and NS.carte and NS.carte.CarteDeZone
+            and NS.carte.CarteDeZone(pc.zone) or nil
+        if carteZone then return EtapesDeZone(moi, pc, etat, compte, carteZone) end
         -- Ce qui est vise : tout ce qui est commence (objectifs, rendus), et
         -- seulement les prochaines quetes a prendre dans l'ordre de
         -- l'itineraire (jamais une quete de la fin avant celles du debut).
-        -- Un itineraire de zone n'a pas d'ordre impose : toutes ses quetes a
-        -- prendre sont visees, l'itineraire choisit les plus rentables.
-        local zone = pc.genre == "zone" and pc.zone or nil
-        local maxPrises = zone and 1000 or A_PRENDRE
         local ids, prises = {}, 0
         for _, id in ipairs(pc.etapes or {}) do
             local e = NS.parcours.EtatEtape(moi, id)
-            -- Une quete bien au-dessus du niveau du personnage n'est pas a
-            -- prendre maintenant (meme ecart que « plus tard » ailleurs).
-            local niveauQ = tonumber(NS.ref.Lire("QuestDB", id, "questLevel")) or 0
-            local tropHaute = moi.niveau and NS.disponibles and NS.disponibles.ECART_PLUS_TARD
-                and niveauQ > moi.niveau + NS.disponibles.ECART_PLUS_TARD
             if e == "cours" or e == "rendre" then table.insert(ids, id)
-            elseif e == "prendre" and not tropHaute and prises < maxPrises then prises = prises + 1 table.insert(ids, id) end
+            elseif e == "prendre" and prises < A_PRENDRE then prises = prises + 1 table.insert(ids, id) end
         end
         if #ids == 0 then return nil, "loin", OuAller(moi, pc.etapes) end
-        local rangs = {}
-        for k, id in ipairs(pc.etapes or {}) do rangs[id] = k end
-        local carteZone = zone and NS.carte and NS.carte.CarteDeZone and NS.carte.CarteDeZone(zone) or nil
-        return EtapesDeQuetes(ids, moi, etat, { fait = faites, total = #(pc.etapes or {}),
-            rangDe = function(id) return rangs[id] end, etapes = pc.etapes, carteZone = carteZone }, true)
+        return EtapesDeQuetes(ids, moi, etat, compte, true)
     end,
 })
 
