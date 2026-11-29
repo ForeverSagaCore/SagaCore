@@ -1158,6 +1158,17 @@ local function OrdreDItineraire(points, ici, moi, continent, etat, compte)
             if not pt.horsZone then ctx.zoneActive = true end
         end
     end
+    -- Tant qu'il reste a faire dans la zone, les rendus hors de la zone ne
+    -- concourent pas du tout (une quete grise de la zone rapporte peu d'XP :
+    -- une simple decote laissait gagner un long trajet). Ils viennent apres.
+    local dehors = {}
+    if ctx.zoneActive then
+        local dedans = {}
+        for _, pt in ipairs(points) do
+            if pt.horsZone then table.insert(dehors, pt) else table.insert(dedans, pt) end
+        end
+        points = dedans
+    end
     local okG, grille = pcall(ServicesDuContinent, continent, ctx.sx, ctx.sy)
     ctx.grille = okG and grille or nil
     local okV, vols = pcall(VolsDuContinent, moi, continent)
@@ -1184,6 +1195,9 @@ local function OrdreDItineraire(points, ici, moi, continent, etat, compte)
     for _, pt in ipairs(points) do if not pris[pt] then table.insert(reste, pt) end end
     if #reste > 0 then
         for _, pt in ipairs(S().Lieux.Chaine(reste, ordre[#ordre])) do table.insert(ordre, pt) end
+    end
+    if #dehors > 0 then
+        for _, pt in ipairs(S().Lieux.Chaine(dehors, ordre[#ordre])) do table.insert(ordre, pt) end
     end
     return ordre
 end
@@ -1564,8 +1578,13 @@ TYPES.parcours = Commun({
         local ids, prises = {}, 0
         for _, id in ipairs(pc.etapes or {}) do
             local e = NS.parcours.EtatEtape(moi, id)
+            -- Une quete bien au-dessus du niveau du personnage n'est pas a
+            -- prendre maintenant (meme ecart que « plus tard » ailleurs).
+            local niveauQ = tonumber(NS.ref.Lire("QuestDB", id, "questLevel")) or 0
+            local tropHaute = moi.niveau and NS.disponibles and NS.disponibles.ECART_PLUS_TARD
+                and niveauQ > moi.niveau + NS.disponibles.ECART_PLUS_TARD
             if e == "cours" or e == "rendre" then table.insert(ids, id)
-            elseif e == "prendre" and prises < maxPrises then prises = prises + 1 table.insert(ids, id) end
+            elseif e == "prendre" and not tropHaute and prises < maxPrises then prises = prises + 1 table.insert(ids, id) end
         end
         if #ids == 0 then return nil, "loin", OuAller(moi, pc.etapes) end
         local rangs = {}
