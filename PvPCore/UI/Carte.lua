@@ -78,10 +78,24 @@ local function Construire()
     f.nom:SetPoint("TOP", f, "TOP", 0, -8)
     -- Sous la carte, en direct : objectifs (et fin estimee des ressources),
     -- debut de la partie, porteurs de drapeau, minuteurs de capture.
+    -- Un panneau a part, sous la carte et de sa largeur : lignes alignees a
+    -- gauche sur une largeur fixe (rien ne glisse quand un minuteur change),
+    -- hauteur qui ne fait que grandir pendant la partie (jamais de va-et-vient).
+    local okP, panneau = pcall(CreateFrame, "Frame", nil, f, "TooltipBackdropTemplate")
+    if not okP or not panneau then panneau = CreateFrame("Frame", nil, f) end
+    if panneau.SetBackdropColor then panneau:SetBackdropColor(0.02, 0.02, 0.03, 0.85) end
+    panneau:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -4)
+    panneau:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 0, -4)
+    panneau:SetHeight(24)
+    panneau:Hide()
+    f.panneau = panneau
+    panneau.lignesMax = 0
     f.objectifs = {}
     for i = 1, 12 do
-        local t = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        t:SetPoint("TOP", i == 1 and f or f.objectifs[i - 1], "BOTTOM", 0, i == 1 and -4 or -2)
+        local t = panneau:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        t:SetPoint("TOPLEFT", panneau, "TOPLEFT", 10, -8 - (i - 1) * 15)
+        t:SetPoint("RIGHT", panneau, "RIGHT", -10, 0)
+        t:SetJustifyH("LEFT")
         t:SetShadowOffset(1, -1)
         t:SetWordWrap(false)
         f.objectifs[i] = t
@@ -213,6 +227,21 @@ local function PointsDInteret(f, carte)
     if not (pourCarte and info) then return end
     local ok, ids = pcall(pourCarte, carte)
     local rang = 0
+    -- Ce que le jeu a rendu, garde pour le diagnostic (lecture seule).
+    PvPCoreDB = type(PvPCoreDB) == "table" and PvPCoreDB or {}
+    local diag = { carte = carte, ok = ok and true or false, n = (ok and type(ids) == "table") and #ids or -1 }
+    if ok and type(ids) == "table" and ids[1] then
+        local okI, poi = pcall(info, carte, ids[1])
+        diag.info = okI and type(poi) == "table"
+        if diag.info then
+            diag.nomSecret = Secret(poi.name)
+            diag.position = type(poi.position)
+            local okP, px = pcall(function() return poi.position and poi.position.GetXY and poi.position:GetXY() end)
+            diag.xSecret = okP and Secret(px) or "erreur"
+            diag.atlas = type(poi.atlasName) == "string" and not Secret(poi.atlasName) and poi.atlasName or tostring(poi.textureIndex)
+        end
+    end
+    PvPCoreDB.diagPoi = diag
     for _, id in ipairs(ok and type(ids) == "table" and ids or {}) do
         local okI, poi = pcall(info, carte, id)
         local x, y
@@ -282,8 +311,19 @@ end
 -- de bataille, le jeu peut la cacher) le deplacement de notre position sur
 -- la carte. Jamais en vol.
 local derniereX, derniereY, bougeJusque = nil, nil, 0
+-- En champ de bataille, le jeu cache la vitesse et la position : les
+-- evenements de depart et d'arret de la marche restent lisibles.
+local enMarche = false
+do
+    local e = CreateFrame("Frame")
+    e:RegisterEvent("PLAYER_STARTED_MOVING")
+    e:RegisterEvent("PLAYER_STOPPED_MOVING")
+    e:RegisterEvent("PLAYER_ENTERING_WORLD")
+    e:SetScript("OnEvent", function(_, ev) enMarche = ev == "PLAYER_STARTED_MOVING" end)
+end
 local function EnMouvement()
     if _G.UnitOnTaxi and NS.Appeler(_G.UnitOnTaxi, "player") then return false end
+    if enMarche then return true end
     local ok, v = pcall(GetUnitSpeed, "player")
     if ok and not (_G.issecretvalue and _G.issecretvalue(v)) and tonumber(v) then
         if tonumber(v) > 0 then return true end
@@ -362,6 +402,15 @@ function C.Demarrer()
             local c = l and l.couleur or { 1, 1, 1 }
             t:SetTextColor(c[1], c[2], c[3])
             t:SetShown(l ~= nil)
+        end
+        local n = math.min(#lignes, #f.objectifs)
+        if not NS.honneur.EnChamp() then f.panneau.lignesMax = 0 end
+        f.panneau.lignesMax = math.max(f.panneau.lignesMax or 0, n)
+        if f.panneau.lignesMax > 0 then
+            f.panneau:SetHeight(16 + f.panneau.lignesMax * 15)
+            f.panneau:Show()
+        else
+            f.panneau:Hide()
         end
     end)
 end
