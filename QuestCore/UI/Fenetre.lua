@@ -1393,6 +1393,31 @@ local function RendreDisponibles(contenu, p, index, y)
     index = index + 1
     y = Poser(contenu, index, y, { retrait = RETRAIT, texte = L.AVAIL_HELP, police = "GameFontDisableSmall",
         couleur = { 0.6, 0.6, 0.6 } }) + 4
+    -- La zone ou l'on est, toujours en tete, meme sans rien a y prendre :
+    -- on sait ou l'on est, et pourquoi elle est vide (quetes grises cachees,
+    -- ou plus rien de prenable pour l'instant).
+    local auMoinsIci = false
+    for _, z in ipairs(zones) do if z.ici then auMoinsIci = true end end
+    local nomIci = NS.Appeler(NS.Lecture("GetRealZoneText"))
+    if not auMoinsIci and type(nomIci) == "string" and nomIci ~= "" then
+        local grisesIci = 0
+        if not etat.disposGrises then
+            local okT, toutes = pcall(NS.disponibles.Zones, p, true)
+            for _, z in ipairs(okT and toutes or {}) do if z.ici then grisesIci = #z.ids end end
+        end
+        index = index + 1
+        y = Poser(contenu, index, y, { retrait = 0, texte = nomIci .. "   |cff4fd16a" .. L.STORY_HERE .. "|r",
+            police = "GameFontNormalSmall", couleur = { 1, 0.82, 0 }, surligne = true })
+        index = index + 1
+        if grisesIci > 0 then
+            y = Poser(contenu, index, y, { retrait = RETRAIT, couleur = { 0.6, 0.6, 0.6 },
+                texte = string.format(L.AVAIL_HERE_GRAY, grisesIci),
+                auClic = function() etat.disposGrises = true fen.Rendre() end })
+        else
+            y = Poser(contenu, index, y, { retrait = RETRAIT, texte = L.AVAIL_HERE_NONE, couleur = { 0.6, 0.6, 0.6 } })
+        end
+        y = y + 4
+    end
     if total == 0 then
         index = index + 1
         y = Poser(contenu, index, y, { retrait = RETRAIT, texte = L.AVAIL_NONE, couleur = { 0.6, 0.6, 0.6 } })
