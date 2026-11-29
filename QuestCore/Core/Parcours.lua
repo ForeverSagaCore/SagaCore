@@ -203,6 +203,8 @@ end
 -- Une quete pas encore prise que ce personnage peut prendre maintenant.
 function parcours.Prenable(p, id)
     if Faite(p, id) or EnCours(p, id) then return false end
+    -- Retiree du jeu (liste noire de Questie) : jamais proposee.
+    if NS.ref.Retiree and NS.ref.Retiree(id) then return false end
     if not RaceAdmise(p, id) then return false end
     local niveau = tonumber(Lire("QuestDB", id, "requiredLevel")) or 0
     if p and p.niveau and niveau > p.niveau then return false end

@@ -27,6 +27,29 @@ local function Lire(entite, id, champ)
 end
 ref.Lire = Lire
 
+-- Les quetes que Questie retire de sa base (absentes du jeu, doublons,
+-- evenements passes) : lues une fois dans sa liste noire, en lecture seule.
+-- Sans elle, QuestCore proposerait une quete qu'aucun PNJ ne donne, et un
+-- itineraire resterait bloque sur cette etape. Questie pas encore pret :
+-- on relira au prochain appel.
+local retirees
+function ref.Retiree(id)
+    if retirees == nil then
+        local chargeur = _G.QuestieLoader
+        local ok, module = pcall(function() return chargeur and chargeur:ImportModule("QuestieQuestBlacklist") end)
+        if ok and type(module) == "table" and type(module.Load) == "function" then
+            local ok2, liste = pcall(module.Load, module)
+            if ok2 and type(liste) == "table" then
+                local t = {}
+                for qid, v in pairs(liste) do if v == true then t[qid] = true end end
+                retirees = t
+            end
+        end
+        if retirees == nil then return false end
+    end
+    return id ~= nil and retirees[id] == true
+end
+
 -- Nom d'une quete : celui du journal s'il est connu, sinon la base.
 function ref.NomDeQuete(id, p)
     local q = p and p.quetes and p.quetes[id]
@@ -53,9 +76,11 @@ end
 function ref.Suites(id)
     local liste, vus = {}, {}
     local suivante = Lire("QuestDB", id, "nextQuestInChain")
-    if type(suivante) == "number" and suivante > 0 then table.insert(liste, suivante) vus[suivante] = true end
+    if type(suivante) == "number" and suivante > 0 and not ref.Retiree(suivante) then
+        table.insert(liste, suivante) vus[suivante] = true
+    end
     for _, enfant in ipairs(Lire("QuestDB", id, "childQuests") or {}) do
-        if not vus[enfant] then table.insert(liste, enfant) vus[enfant] = true end
+        if not vus[enfant] and not ref.Retiree(enfant) then table.insert(liste, enfant) vus[enfant] = true end
     end
     return liste
 end
