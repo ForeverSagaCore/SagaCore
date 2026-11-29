@@ -227,6 +227,8 @@ function B.Points(carte)
                 local ok, a, b = pcall(function() if poi.position.GetXY then return poi.position:GetXY() end return poi.position.x, poi.position.y end)
                 if ok then x, y = Nombre(a), Nombre(b) end
             end
+            -- Position secrete en champ de bataille : celle des fichiers du client.
+            if not (x and y) and NS.PositionPoi then x, y = NS.PositionPoi(carte, id) end
             local e = icone and ETATS[icone] or {}
             local p = { id = id, nom = poi.name, x = x, y = y, icone = icone, genre = e.genre, camp = e.camp,
                 attaque = e.attaque, detruite = e.detruite }
