@@ -46,6 +46,39 @@ SlashCmdList.CLASSCORE = function()
     NS.Dire(T("La fenêtre n'est pas encore prête.", "The window is not ready yet."))
 end
 
+-- Les quetes de classe du personnage connecte, pour le suivi de QuestCore :
+-- les chaines de ClassCore (memes donnees, memes regles), chacune avec son
+-- titre, son niveau et ses etapes dans l'ordre. Lecture seule. Tant que la
+-- base n'est pas lue : nil, "lecture" (QuestCore est prevenu quand c'est
+-- pret) ; sans QuestieDB : nil, "base".
+local prevenir = false
+local function QuetesDeClasse()
+    local Q = NS.quetes
+    if not (Q and Q.BaseDisponible()) then return nil, "base" end
+    if not Q.Pret() then
+        Q.Indexer()
+        if not prevenir then
+            prevenir = true
+            Q.QuandPret(function()
+                prevenir = false
+                local api = _G.QuestCoreAPI
+                if api and api.ActualiserSuivi then pcall(api.ActualiserSuivi) end
+            end)
+        end
+        return nil, "lecture"
+    end
+    local p = Q.Profil()
+    if not p then return nil, "lecture" end
+    local res = {}
+    for _, c in ipairs(Q.Chaines(p, true)) do
+        local ids = {}
+        for _, e in ipairs(c.etapes) do table.insert(ids, e.id) end
+        table.insert(res, { titre = c.titre, niveau = c.niveau, cle = c.cle, ids = ids })
+    end
+    return res
+end
+
 _G.ClassCoreAPI = {
     Ouvrir = function() return NS.fenetre and NS.fenetre.Ouvrir and NS.fenetre.Ouvrir() end,
+    QuetesDeClasse = QuetesDeClasse,
 }

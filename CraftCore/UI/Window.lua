@@ -4435,7 +4435,33 @@ local function RendreProgression(contenu, seulLigne)
     -- Par defaut, tout est replie : on ouvre le metier qu'on veut.
 
     -- Monter ce metier : le metier choisi a droite, deja ouvert.
-    index, y = TitreDeSection(contenu, index, y, seulLigne and L.NAV_LEVEL_UP_THIS or L.PROG_ALL_TITLE)
+    local titreP
+    index, y, titreP = EnTeteDePage(contenu, index, y, seulLigne and L.NAV_LEVEL_UP_THIS or L.PROG_ALL_TITLE)
+    -- Tous les metiers : Suivre les quetes de metiers, un objectif permanent
+    -- du suivi de QuestCore (personnage connecte seulement) ; le meme bouton
+    -- le retire.
+    local apiQ = _G.QuestCoreAPI
+    local fichePerso = NS.base.Personnage()
+    if seulLigne == nil and titreP and apiQ and apiQ.SuiviPermanent and apiQ.SuivrePermanent
+        and fichePerso and fiche and fichePerso.cle == fiche.cle then
+        local suivi = apiQ.SuiviPermanent("metiers")
+        local b = BoutonAction(contenu, "suivreQuetesMetiers", suivi and L.PROG_UNFOLLOW_QUESTS or L.PROG_FOLLOW_QUESTS)
+        b:ClearAllPoints()
+        b:SetPoint("RIGHT", titreP, "RIGHT", -4, 2)
+        b:SetScript("OnClick", function()
+            pcall(apiQ.SuivrePermanent, "metiers", not apiQ.SuiviPermanent("metiers"))
+            ecran.Montrer(ecran.page)
+        end)
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(L.PROG_FOLLOW_QUESTS, 1, 0.82, 0)
+            GameTooltip:AddLine(L.PROG_FOLLOW_QUESTS_TIP, 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        b:Show()
+        y = y + 4
+    end
     for _, m in ipairs(metiers) do
         local sien = fiche.metiers[tostring(m.ligne)]
         local ouvert = seulLigne ~= nil or ecran.progOuvert == m.ligne

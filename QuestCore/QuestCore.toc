@@ -34,6 +34,7 @@ Core\Histoire.lua
 Core\Donjons.lua
 Core\Disponibles.lua
 Core\Pages.lua
+Core\ClasseMetiers.lua
 UI\Charte.lua
 UI\Manette.lua
 UI\Equipement.lua

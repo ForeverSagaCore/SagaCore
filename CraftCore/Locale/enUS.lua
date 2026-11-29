@@ -1171,3 +1171,7 @@ L.TRADEHUB_TIP_AH_NONE = "not scanned yet"
 L.TRADEHUB_TIP_CLICK = "Click : guide me to the vendor."
 L.TRADEHUB_TIP_POINTS_EST = "About %d possible points, %d of them sure (grey around %d, estimated)."
 L.RECIPES_SRC_CAMP = "Crate camp pattern, %s"
+-- Suivre les quetes de metiers (objectif permanent de QuestCore)
+L.PROG_FOLLOW_QUESTS = "Follow profession quests"
+L.PROG_UNFOLLOW_QUESTS = "Stop following"
+L.PROG_FOLLOW_QUESTS_TIP = "Every quest of your professions in the QuestCore tracker (Class and professions), with what unlocks them, and guidance to what is doable now."

@@ -1321,6 +1321,7 @@ local function PrerequisManquant(moi, id)
     end
     return nil
 end
+guidage.PrerequisManquant = PrerequisManquant
 
 -- Categorie, code et texte (une ligne) d'une etape ; nil si elle est faite.
 -- Puis, bloquee : le niveau qui la debloquera (s'il y en a un) ; hors de la
@@ -1428,7 +1429,7 @@ local function EtapesDeQuetes(ids, moi, etat, compte, suite)
         end
     end
     local zoneSeule = type(compte) == "table" and compte.zoneSeule or nil
-    local avecObjets = type(compte) == "table" and compte.carteZone ~= nil
+    local avecObjets = type(compte) == "table" and (compte.carteZone ~= nil or compte.avecObjets == true)
     for _, id in ipairs(ids) do
         local seule = zoneSeule and not (compte.auPassage and compte.auPassage[id]) and zoneSeule or nil
         local lieu = PointDeQuete(id, moi, continent, jx, jy, etat.utilises, seule, avecObjets)
@@ -1817,6 +1818,39 @@ TYPES.parcours = Commun({
         end
         if #ids == 0 then return nil, "loin", OuAller(moi, pc.etapes) end
         return EtapesDeQuetes(ids, moi, etat, compte, true)
+    end,
+})
+
+-- Classe et metiers (Core/ClasseMetiers.lua) : objectif permanent. Vise tout
+-- ce qui se fait maintenant (en cours, a rendre, a prendre, objet de depart a
+-- ramasser), dans l'ordre de l'itineraire (la visite la plus rentable) ; ce
+-- qui se debloque (niveau, metier, quete d'avant) s'y ajoute de lui-meme.
+-- Plus rien de faisable : on le dit, avec ce qui se debloquera le plus tot,
+-- et le guidage attend. Atteint quand tout est fait, ou plus rien de suivi.
+TYPES.classeMetiers = Commun({
+    Evenements = { "QUEST_LOG_UPDATE", "QUEST_TURNED_IN", "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED" },
+    Libelle = function() return L.PERM_TITLE end,
+    Preparer = function()
+        local moi = Moi()
+        local CM = NS.classeMetiers
+        if not (moi and CM and CM.Suivi()) then return false end
+        local g = CM.AGuider(moi)
+        if #g.ids == 0 then return false, g.attendre and g.attendre.texte or L.PERM_NOTHING_NOW end
+        return true
+    end,
+    Reprendre = function() return NS.classeMetiers ~= nil and NS.classeMetiers.Suivi() end,
+    Etapes = function(_, etat)
+        local moi = Moi()
+        local CM = NS.classeMetiers
+        if not moi then return nil, "loin" end
+        if not (CM and CM.Suivi()) then return nil, "atteint" end
+        local g = CM.AGuider(moi)
+        if #g.ids == 0 then
+            if g.toutFait then return nil, "atteint" end
+            if g.attente then return nil, "loin", L.PERM_READING end
+            return nil, "loin", L.PERM_NOTHING_NOW .. (g.attendre and ("\n|cffb3b3b3" .. g.attendre.texte .. "|r") or "")
+        end
+        return EtapesDeQuetes(g.ids, moi, etat, { fait = g.fait, total = math.max(g.total, g.fait + 1), avecObjets = true }, true)
     end,
 })
 

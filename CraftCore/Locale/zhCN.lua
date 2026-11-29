@@ -742,3 +742,7 @@ L.GUIDE_ALT_NO_PRICE = "price not checked yet"
 L.GUIDE_ALT_COST = "Recipe prices at the auction house : %s."
 L.GUIDE_ALT_COST_PART = "Known recipe prices : %s (others not checked yet)."
 L.GUIDE_ALT_NOTE = "A suggestion : your plan does not change without your choice."
+-- Suivre les quetes de metiers (objectif permanent de QuestCore)
+L.PROG_FOLLOW_QUESTS = "追踪专业任务"
+L.PROG_UNFOLLOW_QUESTS = "停止追踪"
+L.PROG_FOLLOW_QUESTS_TIP = "在 QuestCore 追踪（职业与专业）中显示你所有专业的任务、解锁条件，并引导前往现在可做的任务。"
