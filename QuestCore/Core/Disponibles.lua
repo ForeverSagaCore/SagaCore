@@ -611,3 +611,152 @@ function dispo.PlanVers(p, vise)
     end
     return plan, math.max(0, besoin - cumul)
 end
+
+-- ---------------------------------------------------------------------------
+-- Export compagnon : les choix de l'app SagaCore Companion (iPhone)
+-- ---------------------------------------------------------------------------
+-- L'app Mac lit les SavedVariables et l'iPhone propose, a la creation d'une
+-- activite, des choix tires du jeu au lieu d'un texte libre. Ecrit dans la
+-- fiche du personnage connecte : QuestCoreDB.persos[cle].compagnon =
+--   { maj, niveau, ici,
+--     zones  = { { id, nom, niveauMin, niveauMax, quetes, pct, ici } },
+--     suites = { { id, nom, premiere, zone, zoneId, etapes, niveau, niveauFin, ici } } }
+-- Les memes calculs et le meme ordre que la fenetre (dispo.Zones,
+-- parcours.Suite) : la meilleure option en premier. Les quetes retirees du jeu
+-- (liste noire de Questie, ref.Retiree) n'y entrent jamais.
+-- Lecture seule de l'API (GetRealZoneText, InCombatLockdown, GetTime, time,
+-- C_Timer.After) ; rien n'est affiche, aucune action protegee.
+
+local COMPAGNON_ZONES, COMPAGNON_SUITES = 20, 30
+
+-- La zone ou se prend une quete : sa zone dans la base, sinon celle du PNJ
+-- ou de l'objet qui la donne (quetes de classe ou de metier).
+local function ZoneDeDepart(d)
+    if (tonumber(d.zone) or 0) > 0 then return d.zone end
+    local debut = Lire("QuestDB", d.id, "startedBy")
+    if type(debut) ~= "table" then return 0 end
+    for _, pnj in ipairs(type(debut[1]) == "table" and debut[1] or {}) do
+        local z = tonumber(Lire("NpcDB", pnj, "zoneID"))
+        if z and z > 0 then return z end
+    end
+    for _, objet in ipairs(type(debut[2]) == "table" and debut[2] or {}) do
+        local z = tonumber(Lire("ObjectDB", objet, "zoneID"))
+        if z and z > 0 then return z end
+    end
+    return 0
+end
+
+-- Les suites prenables, gardees tant que la liste des disponibles ne change
+-- pas (meme table en cache) : un changement de zone ne refait que l'ordre.
+local suitesDe, suitesCalculees
+
+local function CalculerSuites(p, liste)
+    if suitesDe == liste and suitesCalculees then return suitesCalculees end
+    local res = {}
+    for _, d in ipairs(liste) do
+        if not d.gris and not dispo.PlusTard(p, d) then
+            local ok, suite = pcall(NS.parcours.Suite, p, d.id)
+            if ok and type(suite) == "table" and #suite > 1 then
+                -- Les etapes qui restent : ni faites, ni retirees du jeu.
+                local etapes = {}
+                for _, e in ipairs(suite) do
+                    if not (p.faites and p.faites[e]) and not NS.ref.Retiree(e) then table.insert(etapes, e) end
+                end
+                if #etapes > 1 then
+                    local fin = etapes[#etapes]
+                    local zone = ZoneDeDepart(d)
+                    table.insert(res, { id = d.id, fin = fin, nom = NS.ref.NomDeQuete(fin, p),
+                        premiere = NS.ref.NomDeQuete(d.id, p), zoneId = zone, zone = NS.ref.NomDeZone(zone),
+                        etapes = #etapes, niveau = d.niveau,
+                        niveauFin = tonumber(Lire("QuestDB", fin, "questLevel")) or d.niveau })
+                end
+            end
+        end
+    end
+    suitesDe, suitesCalculees = liste, res
+    return res
+end
+
+-- Calcule et ecrit l'export du personnage connecte. Rend vrai si ecrit.
+function dispo.ExporterCompagnon()
+    local cle = NS.ClePersonnage()
+    local p = cle and NS.base.Perso(cle)
+    if not p or not tonumber(p.niveau) or not NS.ref.Disponible() then return false end
+    local ici = NS.Appeler(NS.Lecture("GetRealZoneText"))
+    if type(ici) ~= "string" then ici = nil end
+
+    local zones = {}
+    for _, z in ipairs(dispo.Zones(p, false)) do
+        if #zones >= COMPAGNON_ZONES then break end
+        if (tonumber(z.zone) or 0) > 0 and type(z.nom) == "string" and z.nom ~= "" and z.nom ~= NS.L.ZONE_OTHER then
+            table.insert(zones, { id = z.zone, nom = z.nom, niveauMin = z.niveauMin, niveauMax = z.niveauMax,
+                quetes = #z.ids, pct = z.pct, ici = z.ici or nil })
+        end
+    end
+
+    -- Suites : la zone ou l'on est d'abord, puis le niveau le plus proche de
+    -- celui du personnage (la regle des zones), puis les plus longues.
+    local niv = tonumber(p.niveau) or 0
+    local candidats = {}
+    for _, s in ipairs(CalculerSuites(p, dispo.Liste(p))) do
+        if s.zone then
+            local c = {}
+            for k, v in pairs(s) do c[k] = v end
+            c.ici = (ici ~= nil and s.zone == ici) or nil
+            c.ecart = math.abs(niv - (s.niveau or 0))
+            table.insert(candidats, c)
+        end
+    end
+    table.sort(candidats, function(a, b)
+        if (a.ici or false) ~= (b.ici or false) then return a.ici == true end
+        if a.ecart ~= b.ecart then return a.ecart < b.ecart end
+        if a.etapes ~= b.etapes then return a.etapes > b.etapes end
+        return a.id < b.id
+    end)
+    -- Une chaine une seule fois : par sa derniere quete, le meilleur depart.
+    local suites, vues = {}, {}
+    for _, c in ipairs(candidats) do
+        if #suites >= COMPAGNON_SUITES then break end
+        if not vues[c.fin] then
+            vues[c.fin] = true
+            table.insert(suites, { id = c.id, nom = c.nom, premiere = c.premiere, zone = c.zone, zoneId = c.zoneId,
+                etapes = c.etapes, niveau = c.niveau, niveauFin = c.niveauFin, ici = c.ici })
+        end
+    end
+
+    p.compagnon = { maj = NS.Appeler(time), niveau = niv, ici = ici, zones = zones, suites = suites }
+    return true
+end
+
+-- Au fil de l'eau : une seule fois pour une rafale d'evenements, au plus
+-- toutes les 30 secondes, jamais en combat (reporte). A la deconnexion,
+-- seulement si quelque chose a change depuis le dernier export.
+local exportPrevu, exportSale, dernierExport = false, false, -100
+
+local function Exporter()
+    exportSale = false
+    dernierExport = (_G.GetTime and _G.GetTime()) or 0
+    local ok, souci = pcall(dispo.ExporterCompagnon)
+    if not ok then NS.base.NoterIncident("export compagnon", souci) end
+end
+
+function dispo.ExporterBientot(delai)
+    exportSale = true
+    if exportPrevu then return end
+    local plusTard = NS.Lecture("C_Timer.After")
+    if not plusTard then return end
+    local maintenant = (_G.GetTime and _G.GetTime()) or 0
+    local attente = math.max(tonumber(delai) or 10, dernierExport + 30 - maintenant)
+    exportPrevu = true
+    local ok = pcall(plusTard, attente, function()
+        exportPrevu = false
+        local combat = NS.Lecture("InCombatLockdown")
+        if combat and NS.Appeler(combat) then dispo.ExporterBientot(15) return end
+        Exporter()
+    end)
+    if not ok then exportPrevu = false end
+end
+
+function dispo.ExporterSiBesoin()
+    if exportSale then Exporter() end
+end

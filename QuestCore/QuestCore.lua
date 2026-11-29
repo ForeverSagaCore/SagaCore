@@ -71,7 +71,10 @@ evenements:SetScript("OnEvent", function(_, evenement, ...)
         pcall(evenements.RegisterEvent, evenements, "GET_ITEM_INFO_RECEIVED")
         pcall(evenements.RegisterEvent, evenements, "PLAYER_XP_UPDATE")
         pcall(evenements.RegisterEvent, evenements, "ZONE_CHANGED_NEW_AREA")
+        pcall(evenements.RegisterEvent, evenements, "PLAYER_LOGOUT")
         ReleverBientot()
+        -- Export pour l'app SagaCore Companion, une fois le journal releve.
+        pcall(NS.disponibles.ExporterBientot, 20)
         pcall(NS.ref.ConstruireIndexRecompenses)
         pcall(NS.ref.ConstruireIndexObjetsDeQuetes)
         local okC, souciC = pcall(NS.courrier.Installer)
@@ -87,10 +90,15 @@ evenements:SetScript("OnEvent", function(_, evenement, ...)
         local S = NS.suite or _G.CoreSuite
         if S and S.Invalider then pcall(S.Invalider) end
         NS.disponibles.Invalider()
+        pcall(NS.disponibles.ExporterBientot, 10)
         ReleverBientot()
     elseif evenement == "ZONE_CHANGED_NEW_AREA" then
         -- Nouvelle zone : la page Carte suit le personnage.
         if NS.fenetre.Visible() and NS.fenetre.Page() == "carte" then pcall(NS.fenetre.Rendre) end
+        pcall(NS.disponibles.ExporterBientot, 10)
+    elseif evenement == "PLAYER_LOGOUT" then
+        -- Dernier export pour l'app compagnon, si quelque chose a change.
+        pcall(NS.disponibles.ExporterSiBesoin)
     elseif evenement == "PLAYER_XP_UPDATE" then
         -- XP gagnee : le bilan (prochain niveau) suit.
         RendreBientot()
@@ -102,6 +110,7 @@ evenements:SetScript("OnEvent", function(_, evenement, ...)
         -- Quete prise, abandonnee, niveau gagne : les disponibles changent.
         if evenement == "QUEST_ACCEPTED" or evenement == "QUEST_REMOVED" or evenement == "PLAYER_LEVEL_UP" then
             NS.disponibles.Invalider()
+            pcall(NS.disponibles.ExporterBientot, 10)
         end
         ReleverBientot()
     end

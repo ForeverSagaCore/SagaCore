@@ -338,6 +338,8 @@ cadre:SetScript("OnEvent", function(_, evenement, argument1)
         local plusTard = NS.Lecture("C_Timer.After")
         local function SuiviPermanent() if NS.suivi and NS.suivi.Demarrer then pcall(NS.suivi.Demarrer) end end
         if plusTard then NS.Appeler(plusTard, 2, SuiviPermanent) else SuiviPermanent() end
+        -- Export pour l'app SagaCore Companion, une fois les metiers releves.
+        if NS.noeudsJeu and NS.noeudsJeu.ExporterBientot then pcall(NS.noeudsJeu.ExporterBientot, 25) end
     elseif evenement == "BANKFRAME_OPENED" then
         BanqueOuverte(true)
         local resultat = inventaire.Relever(true)
@@ -386,6 +388,7 @@ cadre:SetScript("OnEvent", function(_, evenement, argument1)
             pcall(NS.recettes.ReleverNiveaux)
             -- Un point de metier gagne : rangs vises a jour tout de suite.
             if NS.suivi and NS.suivi.Dessiner then pcall(NS.suivi.Dessiner) end
+            if NS.noeudsJeu and NS.noeudsJeu.ExporterBientot then pcall(NS.noeudsJeu.ExporterBientot, 10) end
         end
         -- Une recette tout juste apprise est notee aussitot, sans attendre
         -- que la fenetre du metier soit ouverte.
@@ -398,10 +401,15 @@ cadre:SetScript("OnEvent", function(_, evenement, argument1)
         ReleverRecettesBientot()
     elseif evenement == "PLAYER_ENTERING_WORLD" or evenement == "ZONE_CHANGED_NEW_AREA" or evenement == "PLAYER_UPDATE_RESTING" then
         pcall(NoterLieu)
+        if evenement == "ZONE_CHANGED_NEW_AREA" and NS.noeudsJeu and NS.noeudsJeu.ExporterBientot then
+            pcall(NS.noeudsJeu.ExporterBientot, 10)
+        end
     elseif evenement == "PLAYER_LOGOUT" then
         -- A la deconnexion : ou il est, et un dernier releve de ses sacs.
         pcall(NoterLieu)
         pcall(inventaire.Relever, BanqueOuverte())
+        -- Dernier export pour l'app compagnon, si quelque chose a change.
+        if NS.noeudsJeu and NS.noeudsJeu.ExporterSiBesoin then pcall(NS.noeudsJeu.ExporterSiBesoin) end
     elseif evenement == "PLAYER_EQUIPMENT_CHANGED" then
         inventaire.ReleverEquipement()
         ecran.Actualiser()
@@ -410,6 +418,10 @@ cadre:SetScript("OnEvent", function(_, evenement, argument1)
         -- le tour des caisses peut enfin aboutir.
         if NS.caisses and NS.caisses.MarquerARelever then NS.caisses.MarquerARelever() end
         RedessinerBientot()
+        -- Un nom de ressource manquait a l'export compagnon : il le reprend.
+        if NS.noeudsJeu and NS.noeudsJeu.NomsManquants and NS.noeudsJeu.NomsManquants() then
+            pcall(NS.noeudsJeu.ExporterBientot, 10)
+        end
     end
 end)
 
