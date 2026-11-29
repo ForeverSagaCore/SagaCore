@@ -1081,31 +1081,40 @@ local function RendreMenu(idCarte)
     for _, l in ipairs(menu.lignes or {}) do l:Hide() end
     for _, t in ipairs(menu.titres or {}) do t:Hide() end
     for _, a in ipairs(menu.aides or {}) do a:Hide() end
+    for _, z in ipairs(menu.survolsTitre or {}) do z:Hide() end
     local y, nLigne, nTitre = 0, 0, 0
     local function Titre(texte, aide)
         nTitre = nTitre + 1
         local t = TitreMenu(nTitre)
         t:ClearAllPoints()
         t:SetPoint("TOPLEFT", menu, "TOPLEFT", 6, -y)
+        -- Le titre tient dans la colonne, sur une ligne : jamais il ne deborde.
+        t:SetWidth((menu:GetWidth() or 170) - 10)
+        t:SetWordWrap(false)
         t:SetText(texte)
         t:Show()
-        y = y + 18
-        if aide then
-            menu.aides = menu.aides or {}
-            local a = menu.aides[nTitre]
-            if not a then
-                a = menu:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-                a:SetJustifyH("LEFT")
-                a:SetWordWrap(true)
-                menu.aides[nTitre] = a
-            end
-            a:ClearAllPoints()
-            a:SetPoint("TOPLEFT", menu, "TOPLEFT", 6, -y)
-            a:SetWidth((menu:GetWidth() or 170) - 10)
-            a:SetText(aide)
-            a:Show()
-            y = y + (a:GetStringHeight() or 12) + 4
+        -- Le titre complet et l'explication passent dans une infobulle, au
+        -- survol du titre, au lieu d'un paragraphe dans le menu.
+        menu.survolsTitre = menu.survolsTitre or {}
+        local zone = menu.survolsTitre[nTitre]
+        if not zone then
+            zone = CreateFrame("Frame", nil, menu)
+            zone:EnableMouse(true)
+            zone:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            menu.survolsTitre[nTitre] = zone
         end
+        zone:ClearAllPoints()
+        zone:SetPoint("TOPLEFT", menu, "TOPLEFT", 0, -y)
+        zone:SetPoint("RIGHT", menu, "RIGHT", 0, 0)
+        zone:SetHeight(18)
+        zone:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(texte, 1, 0.82, 0)
+            if aide then GameTooltip:AddLine(aide, 1, 1, 1, true) end
+            GameTooltip:Show()
+        end)
+        zone:Show()
+        y = y + 20
     end
     -- case : nil (simple choix), true / false (case cochee ou non)
     local function Ligne(texte, case, choisie, auClic, survol, caseClic, couleur)
