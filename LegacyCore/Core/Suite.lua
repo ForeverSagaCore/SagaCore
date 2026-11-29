@@ -226,7 +226,7 @@ if not _G.SagaCoreUnifieur then
     end)
 end
 
-local VERSION = 154
+local VERSION = 155
 
 local Suite = _G.CoreSuite
 if Suite and (Suite.version or 0) >= VERSION then
@@ -10020,14 +10020,26 @@ end
 do
     local veille = CreateFrame("Frame")
     local attente = 0
+    -- En champ de bataille (et parfois en combat), le jeu cache la vitesse
+    -- (valeur secrete). Les evenements de depart et d'arret de la marche,
+    -- eux, restent lisibles : ils prennent le relais.
+    local enMarche = false
+    veille:RegisterEvent("PLAYER_STARTED_MOVING")
+    veille:RegisterEvent("PLAYER_STOPPED_MOVING")
+    veille:RegisterEvent("PLAYER_ENTERING_WORLD")
+    veille:SetScript("OnEvent", function(_, evenement)
+        enMarche = evenement == "PLAYER_STARTED_MOVING"
+    end)
     veille:SetScript("OnUpdate", function(_, ecoule)
         if _G.CoreSuite ~= Suite then return end
         attente = attente - (ecoule or 0)
         local fenetres
         -- Toutes les 0,1 s : la vitesse ; a chaque image : le fondu lui-meme.
         local ok, vitesse = pcall(GetUnitSpeed, "player")
-        if not ok or (_G.issecretvalue and _G.issecretvalue(vitesse)) then vitesse = 0 end
-        local bouge = (tonumber(vitesse) or 0) > 0 and Suite.FonduEnMarche() and not Suite.EnVol()
+        local cachee = not ok or (_G.issecretvalue and _G.issecretvalue(vitesse))
+        local enMouvement
+        if cachee then enMouvement = enMarche else enMouvement = (tonumber(vitesse) or 0) > 0 end
+        local bouge = enMouvement and Suite.FonduEnMarche() and not Suite.EnVol()
         local cible = bouge and ALPHA_MARCHE or 1
         if attente > 0 and veille.cible == cible and not veille.enCours then return end
         attente = 0.1
