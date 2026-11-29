@@ -742,3 +742,7 @@ L.GUIDE_ALT_NO_PRICE = "price not checked yet"
 L.GUIDE_ALT_COST = "Recipe prices at the auction house : %s."
 L.GUIDE_ALT_COST_PART = "Known recipe prices : %s (others not checked yet)."
 L.GUIDE_ALT_NOTE = "A suggestion : your plan does not change without your choice."
+-- Suivre les quetes de metiers (objectif permanent de QuestCore)
+L.PROG_FOLLOW_QUESTS = "Berufsquests folgen"
+L.PROG_UNFOLLOW_QUESTS = "Nicht mehr folgen"
+L.PROG_FOLLOW_QUESTS_TIP = "Alle Quests deiner Berufe in der QuestCore-Verfolgung (Klasse und Berufe), mit dem, was sie freischaltet, und Führung zu dem, was jetzt machbar ist."

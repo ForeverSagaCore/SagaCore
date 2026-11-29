@@ -799,13 +799,55 @@ local function PageClasse()
         BlocsClasse)
 end
 
+-- Suivre les quetes de classe : un objectif permanent du suivi de QuestCore
+-- (onglet Classe et metiers de l'itineraire), pour le personnage connecte ;
+-- le meme bouton le retire. Sur la ligne du titre, cale a droite.
+local function ApiSuivi()
+    local api = _G.QuestCoreAPI
+    return (api and api.SuiviPermanent and api.SuivrePermanent) and api or nil
+end
+
 local function PageQuetes()
-    return Page("quetes", "Interface\\Icons\\INV_Misc_Book_08",
+    local page = Page("quetes", "Interface\\Icons\\INV_Misc_Book_08",
         function() return T("Quêtes de classe", "Class quests") end,
         function() return string.format(T("Les quêtes de classe de %s", "%s's class quests"), NomDuPerso()) end,
         function() return T("Chaque suite de quêtes de la classe, étape par étape. En vert : fait. Texte normal : à faire maintenant. En gris : plus tard.",
             "Every class quest chain, step by step. Green : done. Normal text : to do now. Grey : later.") end,
         BlocsQuetes)
+    local construire, rendre = page.construire, page.rendre
+    page.construire = function(pg, O)
+        construire(pg, O)
+        pg.t1:SetWordWrap(false)
+        pg.bSuivre = O.Bouton(pg.cadre, 90, function()
+            local api = ApiSuivi()
+            if api then pcall(api.SuivrePermanent, "classe", not api.SuiviPermanent("classe")) end
+        end)
+        pg.bSuivre:SetHeight(18)
+        pg.bSuivre:SetPoint("TOPRIGHT", pg.cadre, "TOPRIGHT", -10, 0)
+        pg.bSuivre:SetScript("OnEnter", function(self)
+            if not GameTooltip then return end
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(T("Quêtes de classe dans le suivi de QuestCore", "Class quests in the QuestCore tracker"), 1, 0.82, 0)
+            GameTooltip:AddLine(T("Toute la suite dans l'ordre, ce qui se fait maintenant et ce qui se débloque plus tard, avec le guidage.",
+                "The whole chain in order, what is doable now and what unlocks later, with guidance."), 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        pg.bSuivre:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    end
+    page.rendre = function(pg)
+        rendre(pg)
+        local api = ApiSuivi()
+        local p = F.Profil()
+        -- L'objectif est celui du personnage connecte, et de lui seul.
+        local montre = api ~= nil and p ~= nil and p.connecte == true
+        if montre then
+            pg.bSuivre:SetText(api.SuiviPermanent("classe") and T("Ne plus suivre", "Stop following")
+                or T("Suivre les quêtes de classe", "Follow class quests"))
+            pg.t1:SetPoint("RIGHT", pg.bSuivre, "LEFT", -8, 0)
+        end
+        pg.bSuivre:SetShown(montre)
+    end
+    return page
 end
 
 local function PageSorts()

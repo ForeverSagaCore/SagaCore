@@ -651,7 +651,8 @@ function carte.Rendre() end
 function carte.Installer() end
 
 -- Pour les autres add-ons de la suite (MapCore) : les reperes de quetes.
-_G.QuestCoreAPI = {
+-- (Ajoutees a l'API deja posee par les modules charges avant, sans l'effacer.)
+local apiCarte = {
     -- L'objectif de QuestCore guide (nom, etapes restantes, total), ou nil.
     Circuit = function()
         local a = NS.guidage and NS.guidage.Objectif and NS.guidage.Objectif()
@@ -722,3 +723,5 @@ _G.QuestCoreAPI = {
         return pc, raison
     end,
 }
+_G.QuestCoreAPI = _G.QuestCoreAPI or {}
+for nom, fn in pairs(apiCarte) do _G.QuestCoreAPI[nom] = fn end

@@ -1170,3 +1170,7 @@ L.TRADEHUB_TIP_AH_NONE = "pas encore relevé"
 L.TRADEHUB_TIP_CLICK = "Clic : me guider vers le vendeur."
 L.TRADEHUB_TIP_POINTS_EST = "Environ %d points possibles, dont %d sûrs (grise vers %d, estimé)."
 L.RECIPES_SRC_CAMP = "Patron du camp des caisses, %s"
+-- Suivre les quetes de metiers (objectif permanent de QuestCore)
+L.PROG_FOLLOW_QUESTS = "Suivre les quêtes de métiers"
+L.PROG_UNFOLLOW_QUESTS = "Ne plus suivre"
+L.PROG_FOLLOW_QUESTS_TIP = "Toutes les quêtes de vos métiers dans le suivi de QuestCore (Classe et métiers), avec ce qui les débloque, et le guidage vers ce qui se fait maintenant."

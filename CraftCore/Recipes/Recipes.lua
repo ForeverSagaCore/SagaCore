@@ -2061,3 +2061,20 @@ function recettes.LegendeDesPaliers()
         recettes.CocheTexte("peu"))
 end
 
+
+-- Pour le suivi des quetes de metiers (QuestCore) : les metiers du personnage
+-- connecte et leur niveau, tels que CraftCore les a releves. Lecture seule.
+-- { { ligne = identifiant du metier, nom, rang, rangMax } }.
+_G.CraftCoreAPI = _G.CraftCoreAPI or {}
+_G.CraftCoreAPI.MetiersDuPersonnage = function()
+    local fiche = NS.base.Personnage()
+    local liste = {}
+    if not fiche or fiche.temporaire or type(fiche.metiers) ~= "table" then return liste end
+    for cle, sien in pairs(fiche.metiers) do
+        local ligne = tonumber(cle)
+        if ligne and ligne > 0 and type(sien) == "table" and tonumber(sien.rang) then
+            table.insert(liste, { ligne = ligne, nom = sien.nom, rang = tonumber(sien.rang), rangMax = tonumber(sien.rangMax) })
+        end
+    end
+    return liste
+end

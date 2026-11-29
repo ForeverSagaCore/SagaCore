@@ -1657,10 +1657,95 @@ local function RendrePlan(moi, pc, index, y)
     return index, y + 6
 end
 
+-- Classe et metiers (Core/ClasseMetiers.lua) : toutes les quetes de classe,
+-- puis celles de chaque metier, par niveau puis par chaine, une ligne par
+-- quete avec son etat a droite ; bloquee, la raison dessous, en une ligne.
+-- Une chaine de plusieurs quetes a son titre (clic : la replier) ; une
+-- chaine finie est repliee tant que le joueur ne l'ouvre pas.
+local MARQUE_PERM = { faite = "fait", rendre = true, cours = false, prendre = "prendre", bloquee = "suite" }
+local COULEUR_PERM = { faite = { 0.25, 0.9, 0.25 }, rendre = { 0.31, 0.82, 0.41 }, cours = { 1, 0.82, 0 },
+    prendre = { 1, 0.82, 0 }, bloquee = { 0.6, 0.6, 0.6 } }
+local DROITE_PERM = { rendre = "TRACK_SECTION_DONE", cours = "TRACK_SECTION_ACTIVE", prendre = "STORY_TO_TAKE" }
+local function RendreClasseMetiers(moi, index, y)
+    local s = Reglages()
+    local CM = NS.classeMetiers
+    if not (CM and moi and CM.Suivi()) then
+        index = index + 1
+        y = Poser(index, y, L.PERM_NOT_FOLLOWED, { uneLigne = true, couleur = { 0.6, 0.6, 0.6 } })
+        index = index + 1
+        y = Poser(index, y, L.PERM_NOT_FOLLOWED_HOW, { uneLigne = true, couleur = { 0.5, 0.5, 0.55 },
+            police = "GameFontHighlightSmall", petit = true })
+        return index, y
+    end
+    s.permOuverts = type(s.permOuverts) == "table" and s.permOuverts or {}
+    local ouverts = s.permOuverts
+    local tout = CM.Tout(moi)
+    local function LigneQuete(e, retrait)
+        local r, g, b = NS.ref.CouleurDeNiveau(e.niveauQuete or 0, moi.niveau)
+        local c = COULEUR_PERM[e.etat] or COULEUR_PERM.bloquee
+        local droite = DROITE_PERM[e.etat] and L[DROITE_PERM[e.etat]] or nil
+        local idQ = e.id
+        index = index + 1
+        y = Poser(index, y, string.format("|cff%02x%02x%02x[%d]|r %s", math.floor(r * 255), math.floor(g * 255),
+            math.floor(b * 255), e.niveauQuete or 0, e.nom), { uneLigne = true, titre = true, retrait = retrait,
+            police = Police("ObjectiveTrackerHeaderFont", "GameFontNormal"), marque = MARQUE_PERM[e.etat],
+            couleur = c, droite = droite, couleurDroite = c,
+            survol = function(tt) NS.ref.InfobulleDeLaBase(tt, idQ, moi) end,
+            auClic = function()
+                if NS.fenetre and NS.fenetre.VoirQuete then NS.fenetre.VoirQuete(idQ, moi, true) end
+            end }) + 2
+        -- Bloquee : la raison ; lancee par un objet : ou le ramasser.
+        if e.texte and (e.etat == "bloquee" or e.code == "objet") then
+            index = index + 1
+            y = Poser(index, y, e.texte, { uneLigne = true, retrait = retrait + 22, couleur = { 0.5, 0.5, 0.55 },
+                police = "GameFontHighlightSmall", petit = true }) + 2
+        end
+    end
+    for k, sec in ipairs(tout.sections) do
+        index = index + 1
+        y = Poser(index, y, sec.titre, { police = "GameFontNormal", zone = true, uneLigne = true, couleur = { 1, 0.82, 0 },
+            droite = (sec.total or 0) > 0 and string.format("%d / %d", sec.faites, sec.total) or nil,
+            couleurDroite = (sec.total or 0) > 0 and sec.faites >= sec.total and { 0.31, 0.82, 0.41 } or { 1, 1, 1 },
+            separateur = k > 1, apres = 4 })
+        if sec.vide then
+            index = index + 1
+            y = Poser(index, y, sec.vide, { uneLigne = true, retrait = 22, couleur = { 0.6, 0.6, 0.6 },
+                police = "GameFontHighlightSmall", petit = true }) + 4
+        end
+        for _, c in ipairs(sec.chaines) do
+            if c.total > 1 then
+                local cleC = c.cle
+                local ouvert = ouverts[cleC]
+                if ouvert == nil then ouvert = not c.finie end
+                index = index + 1
+                y = Poser(index, y, c.titre, { uneLigne = true, titre = true, police = "GameFontNormalSmall", petit = true,
+                    marqueTexture = ouvert and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up",
+                    couleur = c.finie and { 0.25, 0.9, 0.25 } or { 1, 0.82, 0 },
+                    droite = string.format("%d / %d", c.faites, c.total),
+                    couleurDroite = c.finie and { 0.31, 0.82, 0.41 } or { 1, 1, 1 },
+                    auClic = function()
+                        local o = ouverts[cleC]
+                        if o == nil then o = not c.finie end
+                        ouverts[cleC] = not o
+                        suivi.Rendre()
+                    end }) + 2
+                if ouvert then
+                    for _, e in ipairs(c.etapes) do LigneQuete(e, 12) end
+                end
+            else
+                LigneQuete(c.etapes[1], 0)
+            end
+        end
+        y = y + 6
+    end
+    return index, y
+end
+
 RendreVueParcours = function(moi, index, y)
     local s = Reglages()
     local categorie = s.routeCategorie or "divers"
     if categorie == "recolte" then return RendreTournee(index, y) end
+    if categorie == "classe" then return RendreClasseMetiers(moi, index, y) end
     local cle = NS.ClePersonnage()
     -- Les parcours termines s'en vont d'eux-memes (et leur guidage avec).
     if moi and NS.parcours and NS.parcours.Nettoyer then
@@ -2017,10 +2102,15 @@ function suivi.Rendre()
         end
         -- La recolte n'est pas un itineraire de quetes : elle est dans MapCore.
         if s.routeCategorie == "recolte" then s.routeCategorie = nil end
+        -- Classe et metiers : un onglet de plus, tant que l'objectif est suivi.
+        local CM = NS.classeMetiers
+        local avecPermanent = CM ~= nil and CM.Suivi()
+        if s.routeCategorie == "classe" and not avecPermanent then s.routeCategorie = nil end
         -- Premiere fois : la sorte du dernier parcours choisi.
         if not s.routeCategorie then
             local choisi = NS.parcours and NS.parcours.Trouver(NS.ClePersonnage(), s.parcoursChoisi)
-            s.routeCategorie = choisi and CategorieDe(choisi) or (nDivers == 0 and nDonjons > 0 and "donjons") or "divers"
+            s.routeCategorie = choisi and CategorieDe(choisi) or (nDivers == 0 and nDonjons > 0 and "donjons")
+                or (nDivers == 0 and avecPermanent and "classe") or "divers"
         end
         for cleR, b in pairs(cadre.vuesRoute or {}) do
             b:SetShown(not s.replie and enItineraire)
@@ -2029,6 +2119,10 @@ function suivi.Rendre()
         if cadre.vuesRoute then
             cadre.vuesRoute.divers:Compter(nDivers)
             cadre.vuesRoute.donjons:Compter(nDonjons)
+            -- Classe et metiers : ce qui se fait maintenant.
+            local okP, toutP = pcall(function() return avecPermanent and moi and CM.Tout(moi) or nil end)
+            cadre.vuesRoute.classe:Compter((okP and toutP) and toutP.maintenant or 0)
+            cadre.vuesRoute.classe:SetShown(not s.replie and enItineraire and avecPermanent)
         end
         cadre.filetHaut:SetShown(not s.replie)
         cadre.tout:Hide()
@@ -2057,7 +2151,13 @@ function suivi.Rendre()
         local function XP(n) return (n and n > 0) and (NS.ref.NombreLisible(n) .. " XP") or nil end
         local function Quetes(n) return string.format(n > 1 and L.TRACK_N_QUESTS or L.TRACK_1_QUEST, n) end
         -- Ce que montre l'onglet : le parcours choisi, ou les favoris.
-        if s.vue == "parcours" and NS.parcours then
+        if s.vue == "parcours" and s.routeCategorie == "classe" and CM and moi then
+            -- Classe et metiers : ce qui se fait maintenant, puis ce qui se
+            -- debloquera le plus tot.
+            local t = CM.Tout(moi)
+            Titre(string.format(L.PERM_BILAN_NOW, t.maintenant), string.format("%d / %d", t.fait, t.total))
+            if t.maintenant == 0 and t.attendre then Detail(t.attendre.texte, { 0.6, 0.6, 0.6 }) end
+        elseif s.vue == "parcours" and NS.parcours then
             local liste = NS.parcours.Liste(NS.ClePersonnage())
             -- Le bilan de ce qui est affiche : les parcours ouverts (a defaut,
             -- le parcours choisi), chaque quete comptee une fois.
@@ -2135,6 +2235,20 @@ function suivi.Rendre()
                 for _, pc in ipairs(NS.parcours.Liste(NS.ClePersonnage())) do
                     if not pcVue and CategorieDe(pc) == categorie then pcVue = pc end
                 end
+            end
+        end
+        -- Classe et metiers : Guider (ou Arreter), et Ne plus suivre (apres
+        -- confirmation) ; rien d'autre.
+        if s.vue == "parcours" and categorie == "classe" and CM and avecPermanent then
+            local SG = NS.suite or _G.CoreSuite
+            local ici = NS.guidage.EstActif("classeMetiers", {})
+            table.insert(boutons, { ici and L.GUIDE_STOP or L.GUIDE_START,
+                function() NS.guidage.Basculer("classeMetiers", {}) end, L.PERM_GUIDE_HELP .. "\n\n" .. L.GUIDE_HELP })
+            table.insert(boutons, { L.PERM_UNFOLLOW, function()
+                Demander(L.PERM_UNFOLLOW_ASK, function() CM.Suivre(nil, false) end)
+            end, L.PERM_UNFOLLOW_HELP })
+            if ici and SG and SG.PeutChangerDeGuide and SG.PeutChangerDeGuide() then
+                table.insert(boutons, { L.GUIDE_SWITCH, function() SG.ChangerDeGuide() end, L.GUIDE_SWITCH_HELP })
             end
         end
         -- Recolte : guider la tournee de MapCore, ou l'effacer.
@@ -2290,7 +2404,7 @@ function suivi.Rendre()
             cadre.defilement:SetPoint("BOTTOMRIGHT", cadre.zone, "BOTTOMRIGHT", 0, bas + hauteurBilan + 4)
         end
         pcall(PoserOngletsMembres, s.replie)
-        pcall(PoserOngletsVues, s.replie, nParcours)
+        pcall(PoserOngletsVues, s.replie, nParcours + (avecPermanent and 1 or 0))
         if s.vuePerso and not s.replie and NS.groupe and NS.groupe.Etat(s.vuePerso) then
             cadre:SetHeight(math.min(math.max(s.hauteur or HAUTEUR, HAUTEUR_MINI), HauteurMaxi()))
             BasDeListe(false)
@@ -3051,7 +3165,9 @@ local function Construire()
     cadre.vuesRoute = {}
     for rang, v in ipairs({
         { "divers", L.TRACK_ROUTE_MISC, nil, "Interface\\Icons\\INV_Misc_Map_01", true },
-        { "donjons", L.TRACK_ROUTE_DUNGEON, "Dungeon", "Interface\\Minimap\\Dungeon" } }) do
+        { "donjons", L.TRACK_ROUTE_DUNGEON, "Dungeon", "Interface\\Minimap\\Dungeon" },
+        -- Classe et metiers : l'objectif permanent (Core/ClasseMetiers.lua).
+        { "classe", L.TRACK_ROUTE_PERM, nil, "Interface\\Icons\\INV_Misc_Book_09", true } }) do
         local b = OngletRond(rang, v)
         local cle = v[1]
         b:SetScript("OnClick", function()
@@ -3279,6 +3395,20 @@ function suivi.Basculer()
     s.afficher = not cadre:IsShown()
     cadre:SetShown(s.afficher)
     if s.afficher then suivi.Rendre() end
+end
+
+-- Montrer l'objectif Classe et metiers dans le suivi (son onglet de
+-- l'itineraire), apres un clic sur Suivre dans ClassCore ou CraftCore.
+function suivi.MontrerClasseMetiers()
+    if not cadre then Construire() end
+    local s = Reglages()
+    s.vuePerso = nil
+    if s.vue ~= "parcours" and s.vue ~= "pvp" then s.vueAvantItineraire = s.vue end
+    s.vue = "parcours"
+    s.routeCategorie = "classe"
+    s.afficher = true
+    cadre:Show()
+    suivi.Rendre()
 end
 
 -- Montrer un parcours dans le suivi : onglet Parcours, ce parcours deplie.
