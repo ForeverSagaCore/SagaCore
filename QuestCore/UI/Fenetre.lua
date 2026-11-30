@@ -1794,8 +1794,10 @@ local function SourceDesSuites(quoi)
     if quoi == "remarquables" then
         local R = NS.remarquables
         if not (R and R.Tout) then return nil end
-        local guide = type(R.Guidage) == "table" and R.Guidage or (R.AGuider and { "remarquables", {} }) or nil
-        return { Tout = R.Tout, Suivi = function() return true end, guide = guide, aide = L.JOURNAL_NOTABLE_HELP }
+        -- Comme l'onglet du suivi : le meme guidage, suivre et ne plus suivre.
+        return { Tout = R.Tout, Suivi = function() return not R.Suivi or R.Suivi("remarquables") end,
+            Suivre = R.Suivre and function(oui) R.Suivre("remarquables", oui) end or nil, guide = R.AGuider and { "classeMetiers", { quoi = "remarquables" } } or nil,
+            suivre = L.NOTABLE_FOLLOW, aide = L.JOURNAL_NOTABLE_HELP }
     end
     local CM = NS.classeMetiers
     if not CM then return nil end
