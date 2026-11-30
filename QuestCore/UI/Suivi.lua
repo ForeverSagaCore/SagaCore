@@ -3182,9 +3182,10 @@ local function Construire()
     -- qui est affiche est en couleur, les autres en gris.
     local largeurZone = LARGEUR - 2 * NS.charte.MARGE - 10
     -- Les parcours ont leur onglet lateral (Itineraire), en bas a gauche.
-    local pas = math.floor(largeurZone / 3)
-    -- Un onglet rond du haut : icone du jeu, compte a cote, nom au survol.
-    local function OngletRond(rang, v)
+    -- Les onglets d'une rangee se partagent toute la largeur, quel que soit
+    -- leur nombre : aucun ne deborde du cadre.
+    local function OngletRond(rang, v, nombre)
+        local pas = math.floor(largeurZone / (nombre or 3))
         local b = CreateFrame("Button", nil, cadre)
         b:SetSize(24, 24)
         b:SetPoint("TOPLEFT", cadre.zone, "TOPLEFT", (rang - 1) * pas + 2, 0)
@@ -3228,7 +3229,7 @@ local function Construire()
     for rang, v in ipairs({
         { "quetes", L.TRACK_TAB_QUESTS, "QuestNormal", "Interface\\GossipFrame\\AvailableQuestIcon" },
         { "rendre", L.TRACK_TAB_TURNIN, "QuestTurnin", "Interface\\GossipFrame\\ActiveQuestIcon" } }) do
-        local b = OngletRond(rang, v)
+        local b = OngletRond(rang, v, 3)
         local cle = v[1]
         b:SetScript("OnClick", function()
             -- "A rendre" est le filtre partage avec la fenetre et la carte.
@@ -3255,7 +3256,7 @@ local function Construire()
         -- Classe et metiers : l'objectif permanent (Core/ClasseMetiers.lua).
         { "classe", L.PERM_CLASS, nil, "Interface\\Icons\\INV_Misc_Book_09", true },
         { "metiers", L.PERM_PROFS, nil, "Interface\\Icons\\Trade_BlackSmithing", true } }) do
-        local b = OngletRond(rang, v)
+        local b = OngletRond(rang, v, 4)
         local cle = v[1]
         b:SetScript("OnClick", function()
             Reglages().routeCategorie = cle
