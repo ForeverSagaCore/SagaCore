@@ -3592,32 +3592,98 @@ end
 COULEURS_PALIER = NS.recettes.COULEURS_PALIER
 PalierDeProgression = function(recette) return NS.recettes.Palier(recette) end
 
--- Rangee de boutons : ou ajouter une recette. Revient a la ligne quand la
--- largeur est pleine. Rend le nouveau y.
+-- Ajouter une recette : une seule ligne, lisible d'un coup d'oeil.
+-- « Ajouter a : [liste : vos projets, Fabrications rapides, Nouveau projet] »
+-- « Quantite : < 1 > » puis le bouton Ajouter. Rien n'est ajoute sans ce
+-- bouton. Les controles sont ceux de la suite (listes et fleches communes).
 PoserChoixDeProjet = function(contenu, idRecette, nomRecette, y, retrait)
+    local S = NS.suite or _G.CoreSuite
+    contenu.actions = contenu.actions or {}
+    local A = contenu.actions
     local choix = NS.actions.Destinations(idRecette)
-    local largeurMax = (tonumber(contenu:GetWidth()) or 0)
-    if largeurMax < 200 then largeurMax = LARGEUR - LARGEUR_MENU - MARGE - ECART * 2 - 40 end
-    local x = retrait
-    y = y + 2
-    for rang, c in ipairs(choix) do
-        local b = BoutonAction(contenu, "ajout:" .. rang, c.libelle)
-        local largeur = b:GetWidth() or 120
-        if x > retrait and x + largeur > largeurMax then
-            x = retrait
-            y = y + 24
-        end
-        b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", contenu, "TOPLEFT", x, -y)
-        b:SetScript("OnClick", function()
-            NS.actions.AjouterA(c, idRecette, nomRecette, 1)
-            ecran.choixAjout = nil
-            ecran.Montrer(ecran.page)
-        end)
-        b:Show()
-        x = x + largeur + 6
+    -- La destination retenue : la derniere choisie si elle existe encore,
+    -- sinon le premier projet, sinon un nouveau projet.
+    local existe = false
+    for _, c in ipairs(choix) do if c.cle == ecran.destAjout then existe = true end end
+    if not existe then ecran.destAjout = (choix[1] and choix[1].cle) or "nouveau" end
+    ecran.qteAjout = math.max(1, math.min(999, tonumber(ecran.qteAjout) or 1))
+    y = y + 4
+    -- Libelle « Ajouter a : »
+    local lib = A["ajout:lib"]
+    if not lib then
+        lib = CreateFrame("Frame", nil, contenu)
+        lib:SetSize(10, 26)
+        lib.t = lib:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        lib.t:SetPoint("LEFT")
+        A["ajout:lib"] = lib
     end
-    return y + 24 + 4
+    lib.t:SetText(L.ADD_TO_LABEL)
+    lib:SetWidth((lib.t:GetStringWidth() or 60) + 8)
+    lib:ClearAllPoints()
+    lib:SetPoint("TOPLEFT", contenu, "TOPLEFT", retrait, -y)
+    lib:Show()
+    -- La liste des destinations.
+    local liste = A["ajout:liste"]
+    if not liste and S and S.ListeDeroulante then
+        liste = S.ListeDeroulante(contenu, function()
+            local o = {}
+            for _, c in ipairs(NS.actions.Destinations(ecran.choixAjout)) do
+                table.insert(o, { c.cle, c.nouveau and (L.PROJECTS_NEW_WITH .. "...") or c.nom })
+            end
+            return o
+        end, function() return ecran.destAjout end, function(v) ecran.destAjout = v end)
+        A["ajout:liste"] = liste
+    end
+    if liste then
+        liste:ClearAllPoints()
+        liste:SetPoint("TOPLEFT", lib, "TOPRIGHT", 4, 0)
+        liste:Show()
+        liste.Rendre()
+    end
+    -- La quantite, entre les fleches de la suite (1 par 1, 5 par 5).
+    local libQ = A["ajout:libq"]
+    if not libQ then
+        libQ = CreateFrame("Frame", nil, contenu)
+        libQ:SetSize(10, 26)
+        libQ.t = libQ:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        libQ.t:SetPoint("LEFT")
+        A["ajout:libq"] = libQ
+    end
+    libQ.t:SetText(L.ADD_QTY_LABEL)
+    libQ:SetWidth((libQ.t:GetStringWidth() or 60) + 8)
+    libQ:ClearAllPoints()
+    libQ:SetPoint("TOPLEFT", liste or lib, "TOPRIGHT", 18, 0)
+    libQ:Show()
+    local qte = A["ajout:qte"]
+    if not qte and S and S.Curseur then
+        qte = S.Curseur(contenu, 1, 999, 1, function() return ecran.qteAjout end,
+            function(v) ecran.qteAjout = v end, nil, nil, 5)
+        qte.surParchemin = function() return NS.charte.Fond and NS.charte.Fond() == "parchemin" end
+        A["ajout:qte"] = qte
+    end
+    if qte then
+        qte:ClearAllPoints()
+        qte:SetPoint("TOPLEFT", libQ, "TOPRIGHT", 0, 0)
+        qte:Show()
+        if qte.Rendre then pcall(qte.Rendre) end
+    end
+    -- Le bouton qui ajoute vraiment.
+    local b = BoutonAction(contenu, "ajout:ok", L.ADD_BUTTON)
+    b:ClearAllPoints()
+    b:SetPoint("LEFT", qte or libQ, "RIGHT", 14, 0)
+    b:SetScript("OnClick", function()
+        for _, c in ipairs(NS.actions.Destinations(idRecette)) do
+            if c.cle == ecran.destAjout then
+                NS.actions.AjouterA(c, idRecette, nomRecette, ecran.qteAjout)
+                break
+            end
+        end
+        ecran.choixAjout = nil
+        ecran.qteAjout = 1
+        ecran.Montrer(ecran.page)
+    end)
+    b:Show()
+    return y + 26 + 8
 end
 
 -- ---------------------------------------------------------------------------
