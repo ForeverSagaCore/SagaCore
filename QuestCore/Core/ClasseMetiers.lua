@@ -607,6 +607,92 @@ function CM.AGuider(moi, quoi)
         toutFait = total > 0 and fait >= total and not r.attente }
 end
 
+-- ---------------------------------------------------------------------------
+-- Ce que montrent le suivi et la fenetre (memes chiffres, memes groupes)
+-- ---------------------------------------------------------------------------
+-- Logique pure, partagee par l'onglet du suivi (UI/Suivi.lua) et la page
+-- de la fenetre (UI/Fenetre.lua) : les deux disent exactement la meme chose.
+-- Elle vaut pour toute donnee de la meme forme que CM.Tout (les suites
+-- remarquables aussi).
+
+-- Les parties d'un onglet : "classe" la classe seule, "metiers" tout le
+-- reste (chaque metier) ; une autre sorte (suites remarquables) : tout.
+function CM.DansOnglet(sec, quoi)
+    if quoi ~= "classe" and quoi ~= "metiers" then return true end
+    return (quoi == "classe") == (sec.cle == "classe")
+end
+
+-- L'avancement d'une partie, comme celui d'un itineraire (« 18 % ») : un
+-- pourcentage, pour ne pas se lire comme un nombre de quetes. 100 % : tout
+-- est fait, jamais avant.
+function CM.Pourcent(f, tot)
+    if not tot or tot <= 0 then return 0 end
+    local pct = math.floor(f * 100 / tot + 0.5)
+    if f < tot then pct = math.min(pct, 99) end
+    return pct
+end
+
+-- Compte d'un onglet : faisables maintenant, faites, total. Le premier est
+-- le chiffre de l'onglet rond, et celui de « A faire maintenant (N) ».
+function CM.Compter(tout, quoi)
+    local n, f, tot = 0, 0, 0
+    for _, sec in ipairs(tout and tout.sections or {}) do
+        if CM.DansOnglet(sec, quoi) then
+            for _, c in ipairs(sec.chaines or {}) do
+                for _, e in ipairs(c.etapes or {}) do
+                    tot = tot + 1
+                    if e.etat == "faite" then f = f + 1 elseif e.etat ~= "bloquee" then n = n + 1 end
+                end
+            end
+        end
+    end
+    return n, f, tot
+end
+
+-- Ce qu'une suite montre, comme les suites du journal : finie (« Deja
+-- fait »), toutes ses quetes ; sinon, les quetes faites ne se montrent plus.
+-- Celles qui se font maintenant sont deroulees (etat, raison, longue-vue) ;
+-- a defaut (« Plus tard »), la premiere qui reste, avec ce qui la bloque.
+-- Les autres suivent en gris. Le numero reste la place de la quete dans la
+-- suite (deux faites : la suite commence a 3).
+-- Rend { { e, rang, suivante } } et le nombre de quetes deroulees.
+function CM.LignesDeSuite(c)
+    local plusieurs = #c.etapes > 1
+    local faisable = false
+    for _, e in ipairs(c.etapes) do
+        if e.etat ~= "faite" and e.etat ~= "bloquee" then faisable = true end
+    end
+    local lignes, deroulees, tete = {}, 0, false
+    for n, e in ipairs(c.etapes) do
+        if c.finie or e.etat ~= "faite" then
+            local enEntier = c.finie or e.etat ~= "bloquee" or (not faisable and not tete)
+            if e.etat ~= "faite" and enEntier then tete = true end
+            if enEntier then deroulees = deroulees + 1 end
+            table.insert(lignes, { e = e, rang = plusieurs and n or nil, suivante = not enEntier })
+        end
+    end
+    return lignes, deroulees
+end
+
+-- Les suites d'une partie en trois groupes : a faire maintenant (une quete
+-- faisable), plus tard (par niveau de deblocage) et deja fait (finies).
+function CM.Grouper(sec)
+    local maintenant, plusTard, faites = {}, {}, {}
+    for _, c in ipairs(sec.chaines or {}) do
+        local faisable, cle = false, nil
+        for _, e in ipairs(c.etapes or {}) do
+            if e.etat ~= "faite" and e.etat ~= "bloquee" then faisable = true end
+            if e.etat == "bloquee" then cle = math.min(cle or 1e6, e.niveau or e.niveauQuete or 1e6) end
+        end
+        c.cleTri = cle or 0
+        if c.finie then table.insert(faites, c)
+        elseif faisable then table.insert(maintenant, c)
+        else table.insert(plusTard, c) end
+    end
+    table.sort(plusTard, function(x, y2) return x.cleTri < y2.cleTri end)
+    return maintenant, plusTard, faites
+end
+
 -- Le suivi se tient a jour : une quete prise, rendue, un niveau, un metier.
 do
     local f = CreateFrame("Frame")

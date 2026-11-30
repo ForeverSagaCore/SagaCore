@@ -1031,14 +1031,22 @@ local function Localiser(id, p)
 end
 
 -- Une ligne de quete, et depliee : d'ou elle vient et ses actions.
+-- Une etape de suite (pages Quetes de classe, de metiers, Suites
+-- remarquables) porte en plus : rang (sa place dans la suite, « 2. »),
+-- donjon (l'icone de donjon devant), raison (bloquee : ce qui manque, a
+-- droite) et suivante (vient apres, pas encore faisable : en gris, sans etat).
+local GRIS_SUITE = { 0.55, 0.55, 0.55 }
 local function LigneQuetePage(contenu, p, index, y, q, retrait)
     local id = q.id
     local cleOuverte = "pq" .. id
     local ouverte = etat.ouvertes[cleOuverte] == true
     local droite, couleurDroite = TexteEtat(p, q)
+    if q.raison then droite, couleurDroite = Couper(q.raison, 40), GRIS end
+    if q.suivante then droite = nil end
     local rr, gg, bb = NS.ref.CouleurDeNiveau(q.niveau, p.niveau)
-    local options = { retrait = retrait, texte = string.format("[%d] %s", q.niveau, NS.ref.NomDeQuete(id, p)),
-        couleur = { rr, gg, bb }, droite = droite, couleurDroite = couleurDroite, decalageDroite = 28,
+    local options = { retrait = retrait, texte = (q.rang and (q.rang .. ". ") or "")
+            .. (q.donjon and (NS.ref.IconeDonjon() .. " ") or "") .. string.format("[%d] %s", q.niveau, NS.ref.NomDeQuete(id, p)),
+        couleur = q.suivante and GRIS_SUITE or { rr, gg, bb }, droite = droite, couleurDroite = couleurDroite, decalageDroite = 28,
         survol = SurvolEtape(p, id),
         auClic = function()
             etat.ouvertes[cleOuverte] = not etat.ouvertes[cleOuverte] or nil
@@ -1047,7 +1055,9 @@ local function LigneQuetePage(contenu, p, index, y, q, retrait)
     -- Le rond du journal pour les quetes prises, le ! pour celles a prendre,
     -- l'icone de l'objet pour celles qu'un objet lance ; les autres gardent
     -- la meme marge (textes alignes).
-    if q.etat == "faite" then
+    if q.suivante then
+        options.retrait = retrait + 20
+    elseif q.etat == "faite" then
         -- Faite : cochee, la coche du jeu.
         options.icone = "Interface\\RaidFrame\\ReadyCheck-Ready"
     elseif q.etat == "rendre" or q.etat == "cours" then
@@ -1761,6 +1771,147 @@ local function RendreObjectifNiveau(contenu, p, index, y)
     return index, y
 end
 
+-- ---------------------------------------------------------------------------
+-- Quetes de classe, Quetes de metiers, Suites remarquables : les onglets de
+-- l'itineraire du suivi, sous les memes noms, pour qui n'ouvre que la
+-- fenetre. Memes donnees (Core/ClasseMetiers.lua, Core/Remarquables.lua),
+-- memes chiffres, memes groupes et memes suites (Core/ClasseMetiers.lua :
+-- Compter, Grouper, LignesDeSuite) ; memes actions (Guider, Suivre, Ne plus
+-- suivre) ; une quete : la ligne de quete des autres pages (clic : sa fiche).
+-- ---------------------------------------------------------------------------
+
+-- Le nom d'une page de suites (celui de l'onglet rond du suivi).
+local function NomDesSuites(quoi)
+    if quoi == "classe" then return L.PERM_CLASS end
+    if quoi == "metiers" then return L.PERM_PROFS end
+    return L.NOTABLE_TITLE or L.JOURNAL_NOTABLE
+end
+
+-- D'ou viennent les suites d'une page, et ce qu'on peut y faire. Les suites
+-- remarquables seulement si leur module est la (Core/Remarquables.lua) ;
+-- leur guidage seulement s'il est declare.
+local function SourceDesSuites(quoi)
+    if quoi == "remarquables" then
+        local R = NS.remarquables
+        if not (R and R.Tout) then return nil end
+        local guide = type(R.Guidage) == "table" and R.Guidage or (R.AGuider and { "remarquables", {} }) or nil
+        return { Tout = R.Tout, Suivi = function() return true end, guide = guide, aide = L.JOURNAL_NOTABLE_HELP }
+    end
+    local CM = NS.classeMetiers
+    if not CM then return nil end
+    return { Tout = CM.Tout, Suivi = function() return CM.Suivi(quoi) end,
+        Suivre = function(oui) CM.Suivre(quoi, oui) end, guide = { "classeMetiers", { quoi = quoi } },
+        suivre = quoi == "classe" and L.PERM_FOLLOW_CLASS or L.PERM_FOLLOW_PROFS,
+        aide = quoi == "classe" and L.JOURNAL_CLASS_HELP or L.JOURNAL_PROFS_HELP }
+end
+
+-- Une etape de suite en ligne de quete (LigneQuetePage).
+local function QueteDEtape(e, rang, suivante)
+    local etat_ = e.etat
+    if etat_ == "prendre" and e.code == "objet" then etat_ = "objet" end
+    local d = e.etat ~= "faite" and NS.donjons and NS.donjons.DeQuete and NS.donjons.DeQuete(e.id)
+    return { id = e.id, etat = etat_, niveau = e.niveauQuete or 0, rang = rang, suivante = suivante,
+        raison = (not suivante and e.etat == "bloquee") and e.texte or nil, donjon = d and d.nom or nil }
+end
+
+local function RendreSuites(contenu, p, index, y, quoi)
+    local CM = NS.classeMetiers
+    local src = SourceDesSuites(quoi)
+    local connecte = p.cle == NS.ClePersonnage()
+    local suivi = src ~= nil and connecte and src.Suivi()
+    -- Les actions, sur la ligne du titre : Suivre ; ou Guider (Arreter) et
+    -- Ne plus suivre (apres confirmation), comme le suivi.
+    local boutons = {}
+    if src and connecte then
+        if not suivi then
+            if src.Suivre then
+                table.insert(boutons, { src.suivre, function() src.Suivre(true) fen.Rendre() end })
+            end
+        else
+            if src.guide then
+                local nom, params = src.guide[1], src.guide[2]
+                local okA, actif = pcall(NS.guidage.EstActif, nom, params)
+                table.insert(boutons, { (okA and actif) and L.GUIDE_STOP or L.GUIDE_START, function()
+                    pcall(NS.guidage.Basculer, nom, params)
+                    fen.Rendre()
+                end })
+            end
+            if src.Suivre then
+                table.insert(boutons, { L.PERM_UNFOLLOW, function()
+                    NS.suivi.Demander(L.PERM_UNFOLLOW_ASK, function() src.Suivre(false) fen.Rendre() end)
+                end })
+            end
+        end
+    end
+    index = index + 1
+    y = Titre(contenu, index, y, NomDesSuites(quoi), boutons)
+    if not (src and CM) then return index, y end
+    index, y = Explication(contenu, index, y, src.aide)
+    -- Les metiers, les chaines de ClassCore : ceux du personnage en jeu.
+    if not connecte then return Explication(contenu, index, y, L.JOURNAL_CONNECT) end
+    if not suivi then return Explication(contenu, index, y, L.PERM_NOT_FOLLOWED) end
+    local ok, tout = pcall(src.Tout, p)
+    if not ok or type(tout) ~= "table" then
+        if not ok then NS.base.NoterIncident("suites", tout) end
+        return index, y
+    end
+    -- Le bilan du suivi : faisable maintenant (le chiffre de l'onglet rond),
+    -- et l'avancement en %.
+    local n, f, tot = CM.Compter(tout, quoi)
+    index = index + 1
+    y = Poser(contenu, index, y, { retrait = RETRAIT, texte = string.format(L.PERM_BILAN_NOW, n),
+        couleur = n > 0 and { 1, 0.82, 0 } or GRIS,
+        droite = tot > 0 and (CM.Pourcent(f, tot) .. " %") or nil,
+        couleurDroite = (tot > 0 and f >= tot) and { 0.31, 0.82, 0.41 } or { 1, 1, 1 } }) + 4
+    for _, sec in ipairs(tout.sections or {}) do
+        if CM.DansOnglet(sec, quoi) then
+            -- La partie (la classe, un metier) : repliable, son % a droite.
+            local cleS = "suites" .. quoi .. ":" .. tostring(sec.cle)
+            local ouvert = etat.ouvertes[cleS] ~= false
+            local total = sec.total or 0
+            index = index + 1
+            y = Poser(contenu, index, y + 6, { retrait = 0, depliable = true, deplie = ouvert, filet = true,
+                police = "GameFontNormal", couleur = { 1, 0.82, 0 }, texte = sec.titre,
+                droite = total > 0 and (CM.Pourcent(sec.faites or 0, total) .. " %") or nil,
+                couleurDroite = (total > 0 and (sec.faites or 0) >= total) and { 0.31, 0.82, 0.41 } or { 1, 1, 1 },
+                auClic = function()
+                    if ouvert then etat.ouvertes[cleS] = false else etat.ouvertes[cleS] = nil end
+                    fen.Rendre()
+                end }) + 2
+            if ouvert then
+                if sec.vide then
+                    index = index + 1
+                    y = Poser(contenu, index, y, { retrait = 18, texte = sec.vide, couleur = GRIS })
+                end
+                local maintenant, plusTard, faites = CM.Grouper(sec)
+                if #maintenant == 0 and #(sec.chaines or {}) > 0 then
+                    index = index + 1
+                    y = Poser(contenu, index, y, { retrait = 18, texte = L.PERM_NOTHING_NOW, couleur = GRIS })
+                end
+                -- Les groupes du suivi ; le nombre : les quetes deroulees dessous.
+                local function Groupe(titre, liste, couleur)
+                    if #liste == 0 then return end
+                    local nG = 0
+                    for _, c in ipairs(liste) do nG = nG + select(2, CM.LignesDeSuite(c)) end
+                    index = index + 1
+                    y = Poser(contenu, index, y + 4, { retrait = 18, police = "GameFontNormalSmall", couleur = couleur,
+                        texte = titre .. " (" .. nG .. ")" }) + 2
+                    for _, c in ipairs(liste) do
+                        for _, l in ipairs((CM.LignesDeSuite(c))) do
+                            index, y = LigneQuetePage(contenu, p, index, y, QueteDEtape(l.e, l.rang, l.suivante), 36)
+                        end
+                        y = y + 4
+                    end
+                end
+                Groupe(L.PERM_GROUP_NOW, maintenant, { 1, 0.82, 0 })
+                Groupe(L.PERM_GROUP_LATER, plusTard, GRIS)
+                Groupe(L.PERM_GROUP_DONE, faites, { 0.31, 0.82, 0.41 })
+            end
+        end
+    end
+    return index, y
+end
+
 function fen.Rendre()
     if not cadre or not cadre:IsShown() then return end
     local m = Memoire()
@@ -1770,6 +1921,7 @@ function fen.Rendre()
     end
     -- "En cours" et "A rendre" : le filtre partage avec le suivi et la carte.
     if etat.page == "recolte" then etat.page = "parcours" end
+    if etat.page == "remarquables" and not NS.remarquables then etat.page = "quetes" end
     if etat.page == "quetes" and NS.base.FiltreARendre() then etat.page = "rendre"
     elseif etat.page == "rendre" and not NS.base.FiltreARendre() then etat.page = "quetes" end
     local ok, souci = pcall(function()
@@ -1853,6 +2005,9 @@ function fen.Rendre()
             elseif etat.page == "objectif" then
                 cadre.titre:SetText(L.TITLE .. " : " .. L.NAV_LEVEL_GOAL .. " (" .. NS.NomCourt(p.cle) .. ")")
                 index, y = RendreObjectifNiveau(contenu, p, index, y)
+            elseif etat.page == "classe" or etat.page == "metiers" or etat.page == "remarquables" then
+                cadre.titre:SetText(L.TITLE .. " : " .. NomDesSuites(etat.page) .. " (" .. NS.NomCourt(p.cle) .. ")")
+                index, y = RendreSuites(contenu, p, index, y, etat.page)
             elseif etat.page == "communes" then
                 cadre.titre:SetText(L.TITLE .. " : " .. L.NAV_COMMON)
                 index, y = RendreCommunes(contenu, index, y)
@@ -2268,6 +2423,12 @@ local PAGES = {
     { cle = "disponibles", section = "MENU_FIND", libelle = "NAV_AVAILABLE", icone = "Interface\\GossipFrame\\AvailableQuestIcon" },
     { cle = "histoire", libelle = "NAV_STORY", icone = "Interface\\Icons\\INV_Misc_Book_11" },
     { cle = "donjons", libelle = "NAV_DUNGEONS", icone = "Interface\\Icons\\INV_Misc_Key_14" },
+    -- Les onglets Classe, Metiers (et Suites remarquables) de l'itineraire du
+    -- suivi, memes noms et memes icones.
+    { cle = "classe", libelle = "PERM_CLASS", icone = "Interface\\Icons\\INV_Misc_Book_09" },
+    { cle = "metiers", libelle = "PERM_PROFS", icone = "Interface\\Icons\\Trade_BlackSmithing" },
+    { cle = "remarquables", nom = function() return NomDesSuites("remarquables") end,
+        icone = "Interface\\Icons\\INV_Scroll_03", si = function() return NS.remarquables ~= nil end },
     { cle = "niveau", section = "MENU_PROGRESS", libelle = "NAV_NEXT_LEVEL", icone = "Interface\\Icons\\Spell_Holy_SurgeOfLight" },
     { cle = "objectif", libelle = "NAV_LEVEL_GOAL", icone = "Interface\\Icons\\Ability_Hunter_Pathfinding" },
     { cle = "reglages", section = "MENU_OTHER", libelle = "SETTINGS", icone = "Interface\\Icons\\Trade_Engineering" },
@@ -2379,6 +2540,10 @@ local function Construire()
     fondMenu:Hide()
     cadre.fondMenu = fondMenu
 
+    -- Une page dont le module manque (Suites remarquables) n'est pas au menu.
+    for rang = #PAGES, 1, -1 do
+        if PAGES[rang].si and not PAGES[rang].si() then table.remove(PAGES, rang) end
+    end
     cadre.boutonsMenu = {}
     local yMenu = 0
     for rang, page in ipairs(PAGES) do
@@ -2397,7 +2562,7 @@ local function Construire()
         b:SetPoint("RIGHT", menu, "RIGHT", 0, 0)
         yMenu = yMenu + 26
         local texte = b.text or b.Text or (b.GetFontString and b:GetFontString())
-        if texte then texte:SetText(L[page.libelle]) end
+        if texte then texte:SetText(page.nom and page.nom() or L[page.libelle]) end
         local cle = page.cle
         b:SetScript("OnClick", function()
             -- En cours / A rendre : le filtre partage avec le suivi.

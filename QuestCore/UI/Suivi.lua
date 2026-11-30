@@ -1686,28 +1686,11 @@ local DROITE_PERM = { rendre = "TRACK_SECTION_DONE", cours = "TRACK_SECTION_ACTI
 -- L'avancement d'une partie, comme celui d'un itineraire (« 18 % ») : un
 -- pourcentage, pour ne pas se lire comme un nombre de quetes. 100 % : tout
 -- est fait, jamais avant.
-local function PourcentPermanent(f, tot)
-    if not tot or tot <= 0 then return 0 end
-    local pct = math.floor(f * 100 / tot + 0.5)
-    if f < tot then pct = math.min(pct, 99) end
-    return pct
-end
+-- (Core/ClasseMetiers.lua : le meme calcul pour la fenetre.)
+local function PourcentPermanent(f, tot) return NS.classeMetiers.Pourcent(f, tot) end
 -- Compte d'un onglet : faisables maintenant, faites, total. Le premier est
 -- le chiffre de l'onglet rond, et celui de « A faire maintenant (N) ».
-local function CompterPermanent(tout, quoi)
-    local n, f, tot = 0, 0, 0
-    for _, sec in ipairs(tout and tout.sections or {}) do
-        if (quoi == "classe") == (sec.cle == "classe") then
-            for _, c in ipairs(sec.chaines or {}) do
-                for _, e in ipairs(c.etapes or {}) do
-                    tot = tot + 1
-                    if e.etat == "faite" then f = f + 1 elseif e.etat ~= "bloquee" then n = n + 1 end
-                end
-            end
-        end
-    end
-    return n, f, tot
-end
+local function CompterPermanent(tout, quoi) return NS.classeMetiers.Compter(tout, quoi) end
 
 -- quoi : "classe" (l'onglet Quetes de classe) ou "metiers" (Quetes de metiers).
 local function RendreClasseMetiers(moi, index, y, quoi)
@@ -1784,23 +1767,8 @@ local function RendreClasseMetiers(moi, index, y, quoi)
     -- avec ce qui la bloque. Les autres suivent en gris. Le numero reste la
     -- place de la quete dans la suite (deux faites : la suite commence a 3).
     -- Rend { { e, rang, suivante } } et le nombre de quetes deroulees.
-    local function Lignes(c)
-        local plusieurs = #c.etapes > 1
-        local faisable = false
-        for _, e in ipairs(c.etapes) do
-            if e.etat ~= "faite" and e.etat ~= "bloquee" then faisable = true end
-        end
-        local lignes, deroulees, tete = {}, 0, false
-        for n, e in ipairs(c.etapes) do
-            if c.finie or e.etat ~= "faite" then
-                local enEntier = c.finie or e.etat ~= "bloquee" or (not faisable and not tete)
-                if e.etat ~= "faite" and enEntier then tete = true end
-                if enEntier then deroulees = deroulees + 1 end
-                table.insert(lignes, { e = e, rang = plusieurs and n or nil, suivante = not enEntier })
-            end
-        end
-        return lignes, deroulees
-    end
+    -- (Core/ClasseMetiers.lua : la meme regle pour la fenetre.)
+    local function Lignes(c) return CM.LignesDeSuite(c) end
     local function Suite(c)
         local hauts = {}
         for _, l in ipairs((Lignes(c))) do table.insert(hauts, LigneQuete(l.e, l.rang, l.suivante)) end
@@ -1812,19 +1780,7 @@ local function RendreClasseMetiers(moi, index, y, quoi)
         if (quoi == "classe") == (sec.cle == "classe") then table.insert(montrees, sec) end
     end
     for _, sec in ipairs(montrees) do
-        local maintenant, plusTard, faites = {}, {}, {}
-        for _, c in ipairs(sec.chaines or {}) do
-            local faisable, cle = false, nil
-            for _, e in ipairs(c.etapes or {}) do
-                if e.etat ~= "faite" and e.etat ~= "bloquee" then faisable = true end
-                if e.etat == "bloquee" then cle = math.min(cle or 1e6, e.niveau or e.niveauQuete or 1e6) end
-            end
-            c.cleTri = cle or 0
-            if c.finie then table.insert(faites, c)
-            elseif faisable then table.insert(maintenant, c)
-            else table.insert(plusTard, c) end
-        end
-        table.sort(plusTard, function(x, y2) return x.cleTri < y2.cleTri end)
+        local maintenant, plusTard, faites = CM.Grouper(sec)
         -- L'en-tete, comme celui d'un itineraire : se replie au clic.
         local cleSec = sec.cle .. ":sec"
         local ouvert = ouverts[cleSec]
