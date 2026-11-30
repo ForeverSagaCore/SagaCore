@@ -517,7 +517,10 @@ local function Poser(index, y, texte, options)
         l.etoile:SetPoint("RIGHT", l, "TOPRIGHT", 0, milieu - 1)
     end
     if options.droite or options.etoile then
-        local large = (options.droite and ((l.droite:GetStringWidth() or 0) + 6) or 0) + (options.etoile and 18 or 0)
+        -- Ce qui est a droite, dans sa police finale : l'etat, puis l'etoile
+        -- ou la longue-vue. Le texte s'arrete avant, jamais dessous.
+        local large = (options.droite and ((l.droite:GetStringWidth() or 0) + 8) or 0) + (options.etoile and 18 or 0)
+            + ((options.voir and not options.pion and not options.etoile) and 24 or 0)
         l.texte:SetPoint("TOPRIGHT", l, "TOPRIGHT", -math.ceil(large), 0)
     end
     -- Titres sur une seule ligne, tronques ; le reste peut passer a la ligne.
