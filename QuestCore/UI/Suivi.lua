@@ -16,6 +16,7 @@ local HAUTEUR_TITRE = 28
 local HAUTEUR_REPLIE = 100
 local cadre
 local PoserOngletsVues
+local PERMANENTS
 local CategorieDe, TourneeRecolte
 
 local function Reglages()
@@ -1325,9 +1326,12 @@ local function OngletVue(cle, icone, nom, aide)
     b:SetScript("OnClick", function(self)
         local s = Reglages()
         s.vuePerso = nil
-        if self.cle == "itineraire" then
+        if self.cle == "itineraire" or self.cle == "suites" then
             if s.vue ~= "parcours" and s.vue ~= "pvp" then s.vueAvantItineraire = s.vue end
             s.vue = "parcours"
+            -- Chaque onglet lateral garde son dernier onglet rond.
+            if self.cle == "suites" then s.routeCategorie = s.derniereSuite or "classe"
+            else s.routeCategorie = s.dernierTrajet end
         elseif self.cle == "pvp" then
             if s.vue ~= "parcours" and s.vue ~= "pvp" then s.vueAvantItineraire = s.vue end
             s.vue = "pvp"
@@ -1369,23 +1373,29 @@ PoserOngletsVues = function(replie, nParcours)
     local s = Reglages()
     local quetes = OngletVue("quetes", "Interface\\Icons\\INV_Misc_Book_08", L.TRACK_SIDE_QUESTS, L.TRACK_SIDE_QUESTS_TIP)
     local route = OngletVue("itineraire", IconeBoussole(), L.TRACK_SIDE_ROUTE, L.TRACK_SIDE_ROUTE_TIP)
+    -- Les suites de quetes a suivre dans la duree (classe, metiers,
+    -- remarquables) : leur onglet, toujours la.
+    local suites = OngletVue("suites", "Interface\\Icons\\INV_Scroll_03", L.TRACK_SIDE_CHAINS, L.TRACK_SIDE_CHAINS_TIP)
     local avecRoute = (nParcours or 0) > 0
+    local enSuites = s.vue == "parcours" and not s.vuePerso and PERMANENTS[s.routeCategorie or ""] ~= nil
     -- Plus de trajet : retour au suivi des quetes.
-    if not avecRoute and s.vue == "parcours" then s.vue = "quetes" end
-    local enRoute = s.vue == "parcours" and not s.vuePerso
+    if not avecRoute and s.vue == "parcours" and not enSuites then s.vue = "quetes" end
+    local enRoute = s.vue == "parcours" and not s.vuePerso and not enSuites
     -- Onglet JcJ, sous les deux autres, quand PvPCore est installe.
     local avecPvp = _G.PvPCoreAPI ~= nil
     local pvp = avecPvp and OngletVue("pvp", "Interface\\Icons\\INV_BannerPVP_02", L.TRACK_SIDE_PVP, L.TRACK_SIDE_PVP_TIP)
     if not avecPvp and s.vue == "pvp" then s.vue = "quetes" end
     local enPvp = s.vue == "pvp" and not s.vuePerso
-    if enPvp then enRoute = false end
-    quetes:SetChecked(not enRoute and not enPvp and not s.vuePerso)
+    if enPvp then enRoute, enSuites = false, false end
+    quetes:SetChecked(not enRoute and not enSuites and not enPvp and not s.vuePerso)
+    suites:SetChecked(enSuites)
     route:SetChecked(enRoute)
     route:SetEnabled(avecRoute)
     route.icone:SetDesaturated(not avecRoute)
     route.icone:SetAlpha(avecRoute and 1 or 0.5)
     quetes:ClearAllPoints()
     route:ClearAllPoints()
+    suites:ClearAllPoints()
     if pvp then
         pvp:ClearAllPoints()
         pvp:SetPoint("BOTTOMRIGHT", cadre, "BOTTOMLEFT", -2, 40)
@@ -1396,8 +1406,11 @@ PoserOngletsVues = function(replie, nParcours)
         route:SetPoint("BOTTOMRIGHT", cadre, "BOTTOMLEFT", -2, 40)
         if cadre.ongletsVues and cadre.ongletsVues.pvp then cadre.ongletsVues.pvp:Hide() end
     end
-    quetes:SetPoint("BOTTOM", route, "TOP", 0, 12)
+    -- De haut en bas : Suivi des quetes, Suites de quetes, Itineraire, JcJ.
+    suites:SetPoint("BOTTOM", route, "TOP", 0, 12)
+    quetes:SetPoint("BOTTOM", suites, "TOP", 0, 12)
     quetes:SetShown(not replie)
+    suites:SetShown(not replie)
     route:SetShown(not replie)
 end
 
@@ -1692,7 +1705,7 @@ local function PourcentPermanent(f, tot) return NS.classeMetiers.Pourcent(f, tot
 -- (Core/ClasseMetiers.lua) ou les suites remarquables (Core/Remarquables.lua),
 -- qui ont les memes fonctions (Suivi, Suivre, Tout, AGuider). Pour chacun,
 -- ses textes (cles de langue) : suivre, guider, ne plus suivre.
-local PERMANENTS = {
+PERMANENTS = {
     classe = { source = function() return NS.classeMetiers end, suivre = "PERM_FOLLOW_CLASS", guider = "PERM_GUIDE_CLASS",
         demander = "PERM_UNFOLLOW_ASK" },
     metiers = { source = function() return NS.classeMetiers end, suivre = "PERM_FOLLOW_PROFS", guider = "PERM_GUIDE_PROFS",
@@ -2218,11 +2231,14 @@ function suivi.Rendre()
         -- Premiere fois : la sorte du dernier parcours choisi.
         if not s.routeCategorie then
             local choisi = NS.parcours and NS.parcours.Trouver(NS.ClePersonnage(), s.parcoursChoisi)
-            s.routeCategorie = choisi and CategorieDe(choisi) or (nDivers == 0 and nDonjons > 0 and "donjons")
-                or (nDivers == 0 and avecPermanent and "classe") or "divers"
+            s.routeCategorie = choisi and CategorieDe(choisi) or (nDivers == 0 and nDonjons > 0 and "donjons") or "divers"
         end
+        -- Les onglets ronds de l'onglet lateral choisi seulement : Itineraire
+        -- (divers, donjons) ou Suites de quetes (classe, metiers, remarquables).
+        local enSuites = PERMANENTS[s.routeCategorie] ~= nil
+        if enSuites then s.derniereSuite = s.routeCategorie else s.dernierTrajet = s.routeCategorie end
         for cleR, b in pairs(cadre.vuesRoute or {}) do
-            b:SetShown(not s.replie and enItineraire)
+            b:SetShown(not s.replie and enItineraire and (PERMANENTS[cleR] ~= nil) == enSuites)
             b:Choisir(cleR == s.routeCategorie)
         end
         if cadre.vuesRoute then
@@ -2233,7 +2249,7 @@ function suivi.Rendre()
                 local src = def.source()
                 local okP, toutP = pcall(function() return src and moi and src.Suivi(quoi) and src.Tout(moi) or nil end)
                 cadre.vuesRoute[quoi]:Compter((okP and toutP) and (CompterPermanent(toutP, quoi)) or 0)
-                cadre.vuesRoute[quoi]:SetShown(not s.replie and enItineraire)
+                cadre.vuesRoute[quoi]:SetShown(not s.replie and enItineraire and enSuites)
             end
         end
         cadre.filetHaut:SetShown(not s.replie)
@@ -2526,7 +2542,7 @@ function suivi.Rendre()
             cadre.defilement:SetPoint("BOTTOMRIGHT", cadre.zone, "BOTTOMRIGHT", 0, bas + hauteurBilan + 4)
         end
         pcall(PoserOngletsMembres, s.replie)
-        pcall(PoserOngletsVues, s.replie, nParcours + (avecPermanent and 1 or 0))
+        pcall(PoserOngletsVues, s.replie, nParcours)
         if s.vuePerso and not s.replie and NS.groupe and NS.groupe.Etat(s.vuePerso) then
             cadre:SetHeight(math.min(math.max(s.hauteur or HAUTEUR, HAUTEUR_MINI), HauteurMaxi()))
             BasDeListe(false)
@@ -3286,15 +3302,18 @@ local function Construire()
     -- des quetes. Divers (niveau, rendu, suites), recolte (la tournee de
     -- MapCore) et donjons (prerequis).
     cadre.vuesRoute = {}
-    for rang, v in ipairs({
-        { "divers", L.TRACK_ROUTE_MISC, nil, "Interface\\Icons\\INV_Misc_Map_01", true },
-        { "donjons", L.TRACK_ROUTE_DUNGEON, "Dungeon", "Interface\\Minimap\\Dungeon" },
+    -- Deux rangees, une par onglet lateral, aux memes places que les
+    -- onglets du suivi des quetes (trois places) : Itineraire (divers,
+    -- donjons) ; Suites de quetes (classe, metiers, remarquables).
+    for _, v in ipairs({
+        { "divers", L.TRACK_ROUTE_MISC, nil, "Interface\\Icons\\INV_Misc_Map_01", true, rang = 1 },
+        { "donjons", L.TRACK_ROUTE_DUNGEON, "Dungeon", "Interface\\Minimap\\Dungeon", rang = 2 },
         -- Classe et metiers : l'objectif permanent (Core/ClasseMetiers.lua).
-        { "classe", L.PERM_CLASS, nil, "Interface\\Icons\\INV_Misc_Book_09", true },
-        { "metiers", L.PERM_PROFS, nil, "Interface\\Icons\\Trade_BlackSmithing", true },
+        { "classe", L.PERM_CLASS, nil, "Interface\\Icons\\INV_Misc_Book_09", true, rang = 1 },
+        { "metiers", L.PERM_PROFS, nil, "Interface\\Icons\\Trade_BlackSmithing", true, rang = 2 },
         -- Suites remarquables (Core/Remarquables.lua) : recompenses hors du commun.
-        { "remarquables", L.NOTABLE_TITLE, nil, "Interface\\Icons\\INV_Misc_Bag_10", true } }) do
-        local b = OngletRond(rang, v, 5)
+        { "remarquables", L.NOTABLE_TITLE, nil, "Interface\\Icons\\INV_Misc_Bag_10", true, rang = 3 } }) do
+        local b = OngletRond(v.rang, v, 3)
         local cle = v[1]
         b:SetScript("OnClick", function()
             Reglages().routeCategorie = cle

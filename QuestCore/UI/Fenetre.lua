@@ -2416,8 +2416,8 @@ PoserOnglet = function()
 end
 
 -- Le menu en sections, dans la structure du suivi : le journal (en cours,
--- a rendre), trouver des quetes, les itineraires (parcours, recolte,
--- donjons) et la progression.
+-- a rendre, itineraires), trouver des quetes, les suites de quetes (classe,
+-- metiers, remarquables) et la progression.
 local PAGES = {
     { cle = "quetes", section = "MENU_JOURNAL", libelle = "NAV_ACTIVE", icone = "Interface\\Icons\\INV_Misc_Book_08" },
     { cle = "rendre", libelle = "NAV_TURNIN", icone = "Interface\\GossipFrame\\ActiveQuestIcon" },
@@ -2426,12 +2426,12 @@ local PAGES = {
     { cle = "disponibles", section = "MENU_FIND", libelle = "NAV_AVAILABLE", icone = "Interface\\GossipFrame\\AvailableQuestIcon" },
     { cle = "histoire", libelle = "NAV_STORY", icone = "Interface\\Icons\\INV_Misc_Book_11" },
     { cle = "donjons", libelle = "NAV_DUNGEONS", icone = "Interface\\Icons\\INV_Misc_Key_14" },
-    -- Les onglets Classe, Metiers (et Suites remarquables) de l'itineraire du
-    -- suivi, memes noms et memes icones.
-    { cle = "classe", libelle = "PERM_CLASS", icone = "Interface\\Icons\\INV_Misc_Book_09" },
+    -- L'onglet lateral Suites de quetes du suivi : sa section, ses trois
+    -- onglets, memes noms et memes icones.
+    { cle = "classe", section = "TRACK_SIDE_CHAINS", libelle = "PERM_CLASS", icone = "Interface\\Icons\\INV_Misc_Book_09" },
     { cle = "metiers", libelle = "PERM_PROFS", icone = "Interface\\Icons\\Trade_BlackSmithing" },
     { cle = "remarquables", nom = function() return NomDesSuites("remarquables") end,
-        icone = "Interface\\Icons\\INV_Scroll_03", si = function() return NS.remarquables ~= nil end },
+        icone = "Interface\\Icons\\INV_Misc_Bag_10", si = function() return NS.remarquables ~= nil end },
     { cle = "niveau", section = "MENU_PROGRESS", libelle = "NAV_NEXT_LEVEL", icone = "Interface\\Icons\\Spell_Holy_SurgeOfLight" },
     { cle = "objectif", libelle = "NAV_LEVEL_GOAL", icone = "Interface\\Icons\\Ability_Hunter_Pathfinding" },
     { cle = "reglages", section = "MENU_OTHER", libelle = "SETTINGS", icone = "Interface\\Icons\\Trade_Engineering" },
