@@ -294,6 +294,212 @@ local function SurvolObjet(objet)
     end
 end
 
+-- ---------------------------------------------------------------------------
+-- A quelle quete sert cet objet ? Sur la ligne du titre des quetes en cours :
+-- une case ou deposer un objet (clic sans objet : les objets de quete des
+-- sacs), et un champ pour taper son nom. Les resultats remplacent la liste.
+-- ---------------------------------------------------------------------------
+
+local function Rechercher(texte, objet, sacs)
+    etat.recherche, etat.rechercheObjet, etat.rechercheSacs = texte, objet, sacs
+    fen.Rendre()
+end
+
+-- Un nom a partir de trois lettres : en dessous, presque tout correspond.
+local function RechercheActive()
+    return (etat.recherche and string.len(etat.recherche) >= 3) or etat.rechercheObjet ~= nil or etat.rechercheSacs == true
+end
+
+local function ObjetSousLeCurseur()
+    local quoi, objet = NS.Appeler(NS.Lecture("GetCursorInfo"))
+    if quoi == "item" and tonumber(objet) then return tonumber(objet) end
+    return nil
+end
+
+local function DeposerObjet()
+    local objet = ObjetSousLeCurseur()
+    if not objet then return false end
+    pcall(ClearCursor)
+    Rechercher(nil, objet, false)
+    return true
+end
+
+local function OutilsDeRecherche(contenu)
+    local o = contenu.rechercheObjet
+    if o then return o end
+    o = {}
+    -- La case : biseau d'un bouton d'action du jeu, icone de l'objet dedans.
+    local case = CreateFrame("Button", nil, contenu)
+    case:SetSize(22, 22)
+    case.icone = case:CreateTexture(nil, "ARTWORK")
+    case.icone:SetPoint("TOPLEFT", 2, -2)
+    case.icone:SetPoint("BOTTOMRIGHT", -2, 2)
+    case.biseau = case:CreateTexture(nil, "OVERLAY")
+    case.biseau:SetTexture("Interface\\Buttons\\UI-Quickslot2")
+    case.biseau:SetPoint("TOPLEFT", -9, 9)
+    case.biseau:SetPoint("BOTTOMRIGHT", 9, -9)
+    case:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    pcall(case.RegisterForClicks, case, "LeftButtonUp")
+    pcall(case.RegisterForDrag, case, "LeftButton")
+    case:SetScript("OnReceiveDrag", DeposerObjet)
+    case:SetScript("OnClick", function()
+        if DeposerObjet() then return end
+        if etat.rechercheSacs then Rechercher(nil, nil, false) else Rechercher(nil, nil, true) end
+    end)
+    case:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if etat.rechercheObjet and GameTooltip.SetItemByID then
+            pcall(GameTooltip.SetItemByID, GameTooltip, etat.rechercheObjet)
+        else
+            GameTooltip:AddLine(L.SEARCH_SLOT_TIP, 1, 1, 1, true)
+        end
+        GameTooltip:Show()
+    end)
+    case:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    o.case = case
+    -- Le champ : celui de recherche du jeu, a defaut un champ simple.
+    local ok, champ = pcall(CreateFrame, "EditBox", nil, contenu, "SearchBoxTemplate")
+    if not ok or not champ then champ = CreateFrame("EditBox", nil, contenu, "InputBoxTemplate") end
+    champ:SetSize(150, 20)
+    champ:SetAutoFocus(false)
+    champ:SetMaxLetters(60)
+    champ:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    champ:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    champ:HookScript("OnTextChanged", function(self, parUtilisateur)
+        if not parUtilisateur then return end
+        local texte = self:GetText() or ""
+        if texte == (etat.recherche or "") then return end
+        Rechercher(texte, nil, false)
+    end)
+    -- La croix du champ efface aussi l'objet depose et la liste des sacs.
+    if champ.clearButton then
+        champ.clearButton:HookScript("OnClick", function() Rechercher(nil, nil, false) end)
+    end
+    if champ.Instructions then champ.Instructions:SetText(L.SEARCH_ITEM_HINT) end
+    o.champ = champ
+    contenu.rechercheObjet = o
+    return o
+end
+
+-- Pose la case et le champ sur la ligne du titre, a gauche de ses boutons.
+local function PoserRecherche(contenu, ligne)
+    local o = OutilsDeRecherche(contenu)
+    local premier = ligne.boutons and ligne.boutons[1]
+    o.champ:ClearAllPoints()
+    if premier and premier:IsShown() then
+        o.champ:SetPoint("RIGHT", premier, "LEFT", -10, 0)
+    else
+        o.champ:SetPoint("RIGHT", ligne, "RIGHT", -6, 2)
+    end
+    o.case:ClearAllPoints()
+    o.case:SetPoint("RIGHT", o.champ, "LEFT", -12, 0)
+    ligne.gauche:SetPoint("RIGHT", o.case, "LEFT", -12, 0)
+    local texte = etat.rechercheObjet and NS.ref.NomDObjet(etat.rechercheObjet) or (etat.recherche or "")
+    if (o.champ:GetText() or "") ~= texte then o.champ:SetText(texte) end
+    if etat.rechercheObjet then
+        o.case.icone:SetTexture(NS.ref.IconeDObjet(etat.rechercheObjet))
+        o.case.icone:SetAlpha(1)
+    else
+        o.case.icone:SetTexture("Interface\\PaperDoll\\UI-Backpack-EmptySlot")
+        o.case.icone:SetAlpha(etat.rechercheSacs and 1 or 0.7)
+    end
+    if o.case.LockHighlight then
+        if etat.rechercheSacs then o.case:LockHighlight() else o.case:UnlockHighlight() end
+    end
+    o.case:Show()
+    o.champ:Show()
+end
+
+local ROLES = { objectif = "SEARCH_ROLE_OBJECTIVE", requis = "SEARCH_ROLE_REQUIRED",
+    fourni = "SEARCH_ROLE_PROVIDED", commence = "SEARCH_ROLE_STARTS" }
+
+-- Les resultats : chaque objet, puis les quetes ou il sert (deux niveaux,
+-- comme le reste de la fenetre).
+local function RendreRecherche(contenu, p, index, y)
+    local gris = { 0.6, 0.6, 0.6 }
+    if not NS.ref.IndexObjetsPret() then
+        index = index + 1
+        return index, Poser(contenu, index, y, { retrait = RETRAIT, texte = L.SEARCH_WAIT, couleur = gris })
+    end
+    local objets
+    if etat.rechercheObjet then objets = { etat.rechercheObjet }
+    elseif etat.rechercheSacs then objets = NS.ref.ObjetsDeQueteDesSacs()
+    else objets = NS.ref.ChercherObjets(etat.recherche or "") end
+    -- Par nom ou dans les sacs : seuls les objets qui servent encore a une
+    -- quete du jeu (pas celles retirees).
+    if not etat.rechercheObjet then
+        local gardes = {}
+        for _, objet in ipairs(objets) do
+            if #NS.ref.QuetesDeLObjet(objet, p) > 0 then table.insert(gardes, objet) end
+        end
+        objets = gardes
+    end
+    if etat.rechercheSacs then
+        index = index + 1
+        y = Poser(contenu, index, y, { retrait = 0, texte = string.format(L.SEARCH_BAGS_TITLE, #objets),
+            police = "GameFontNormalSmall", couleur = { 1, 0.82, 0 } })
+    end
+    if #objets == 0 then
+        index = index + 1
+        return index, Poser(contenu, index, y, { retrait = RETRAIT,
+            texte = etat.rechercheSacs and L.SEARCH_BAGS_NONE or L.SEARCH_NONE, couleur = gris })
+    end
+    local compter = NS.Lecture("C_Item.GetItemCount", "GetItemCount")
+    for _, objet in ipairs(objets) do
+        local n = tonumber(NS.Appeler(compter, objet)) or 0
+        index = index + 1
+        local idObjet = objet
+        y = Poser(contenu, index, y, { retrait = 0, icone = NS.ref.IconeDObjet(objet),
+            texte = NS.ref.NomDObjet(objet), couleur = { 1, 1, 1 },
+            droite = n > 0 and string.format(L.SEARCH_IN_BAGS, n) or nil,
+            survol = SurvolObjet(idObjet) })
+        local quetes = NS.ref.QuetesDeLObjet(objet, p)
+        if #quetes == 0 then
+            index = index + 1
+            y = Poser(contenu, index, y, { retrait = RETRAIT, texte = L.SEARCH_NO_QUEST, couleur = gris })
+        end
+        for _, q in ipairs(quetes) do
+            local r, g, b = NS.ref.CouleurDeNiveau(q.niveau, p.niveau)
+            local etatTexte, etatCouleur
+            if q.etat == "faite" then etatTexte, etatCouleur = L.PAGES_STATE_DONE, { 0.31, 0.82, 0.41 }
+            elseif q.etat == "en cours" then etatTexte, etatCouleur = L.SEARCH_STATE_ACTIVE, { 1, 0.82, 0 }
+            else etatTexte, etatCouleur = L.SEARCH_STATE_TODO, gris end
+            local idQ, enCours = q.id, q.etat == "en cours"
+            index = index + 1
+            y = Poser(contenu, index, y, { retrait = RETRAIT,
+                texte = string.format("[%d] %s", q.niveau, q.nom), couleur = { r, g, b },
+                droite = etatTexte, couleurDroite = etatCouleur,
+                survol = function(self)
+                    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                    local qj = p.quetes and p.quetes[idQ]
+                    if qj then NS.ref.InfobulleDeQuete(GameTooltip, qj, idQ, p)
+                    else NS.ref.InfobulleDeLaBase(GameTooltip, idQ, p) end
+                    GameTooltip:Show()
+                end,
+                -- En cours : la quete depliee dans la liste ; sinon, ou elle
+                -- se prend, sur la carte.
+                auClic = function()
+                    if enCours then
+                        etat.ouvertes[idQ] = true
+                        Rechercher(nil, nil, false)
+                    else
+                        fen.VoirQuete(idQ, p)
+                    end
+                end })
+            local detail = L[ROLES[q.role] or "SEARCH_ROLE_OBJECTIVE"]
+            if #q.autres > 0 then
+                local noms = {}
+                for _, x in ipairs(q.autres) do table.insert(noms, NS.ref.NomDObjet(x)) end
+                detail = string.format(L.SEARCH_WITH, detail, table.concat(noms, ", "))
+            end
+            index = index + 1
+            y = Poser(contenu, index, y, { retrait = RETRAIT + 20, texte = detail, couleur = { 0.75, 0.75, 0.75 } })
+        end
+        y = y + 4
+    end
+    return index, y
+end
+
 local function RendreQuetes(contenu, p, index, y)
     -- Par zone, comme les en-tetes du journal du jeu ; dans une zone, par niveau.
     local parZone, zones = {}, {}
@@ -319,6 +525,8 @@ local function RendreQuetes(contenu, p, index, y)
     table.sort(zones)
     index = index + 1
     y = Titre(contenu, index, y, string.format(filtre and L.TURNIN_TITLE or L.ACTIVE, total), boutonsTitre)
+    PoserRecherche(contenu, contenu.lignes[index])
+    if RechercheActive() then return RendreRecherche(contenu, p, index, y) end
     if total == 0 then
         index = index + 1
         y = Poser(contenu, index, y, { retrait = RETRAIT, texte = filtre and L.TURNIN_NONE or L.NONE_ACTIVE,
@@ -1978,6 +2186,13 @@ function fen.Rendre()
         local contenu = cadre.contenu
         for _, l in ipairs(contenu.lignes or {}) do l:Hide() end
         if contenu.saisieNom then contenu.saisieNom:Hide() end
+        -- Le champ reste pose pendant la saisie (le cacher lui ferait perdre
+        -- la main) ; ailleurs que sur les quetes en cours, il disparait.
+        if contenu.rechercheObjet and not ((etat.page == "quetes" or etat.page == "rendre")
+                and etat.cle and NS.base.PersoParCle(etat.cle)) then
+            contenu.rechercheObjet.case:Hide()
+            contenu.rechercheObjet.champ:Hide()
+        end
         if contenu.listeNiveau then contenu.listeNiveau:Hide() end
         local p = etat.cle and NS.base.PersoParCle(etat.cle)
         local index, y = 0, 0
@@ -2015,12 +2230,17 @@ function fen.Rendre()
                 cadre.titre:SetText(L.TITLE .. " : " .. L.NAV_COMMON)
                 index, y = RendreCommunes(contenu, index, y)
             elseif p.nonReleve then
+                if contenu.rechercheObjet then
+                    contenu.rechercheObjet.case:Hide()
+                    contenu.rechercheObjet.champ:Hide()
+                end
                 index = index + 1
                 y = Poser(contenu, index, y, { texte = L.NOT_READ, couleur = { 0.6, 0.6, 0.6 } })
             else
                 index, y = RendreQuetes(contenu, p, index, y)
             end
-            if etat.page == "quetes" or etat.page == "rendre" then
+            -- Pendant une recherche d'objet, seulement ses resultats.
+            if (etat.page == "quetes" or etat.page == "rendre") and not RechercheActive() then
                 index, y = RendreEchanges(contenu, p, index, y)
             end
         end

@@ -22,7 +22,8 @@ local function Bit(masque, rang)
     return bit.band(masque, 2 ^ (rang - 1)) ~= 0
 end
 
-local function Admise(p, id)
+-- Quete permise a ce personnage : sa race (ou son camp) et sa classe.
+local function PourCePerso(p, id)
     local races = tonumber(Lire("QuestDB", id, "requiredRaces")) or 0
     if races ~= 0 then
         if p.race then
@@ -34,6 +35,12 @@ local function Admise(p, id)
     local classes = tonumber(Lire("QuestDB", id, "requiredClasses")) or 0
     local classe = CLASSES[p.classe or ""]
     if classes ~= 0 and classe and not Bit(classes, classe) then return false end
+    return true
+end
+histoire.PourCePerso = PourCePerso
+
+local function Admise(p, id)
+    if not PourCePerso(p, id) then return false end
     local special = tonumber(Lire("QuestDB", id, "specialFlags")) or 0
     if special ~= 0 and bit and bit.band(special, REPETABLE) ~= 0 then return false end
     return true

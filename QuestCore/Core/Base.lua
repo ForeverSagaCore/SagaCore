@@ -650,6 +650,20 @@ end
 -- signaler dans CraftCore les fabrications qui servent a une quete. Construit
 -- peu a peu, une seule fois.
 local quetesParObjet, indexObjetsPret, indexObjetsLance = {}, false, false
+-- Tous les liens objet -> quete : { q, role }, role = "objectif", "requis",
+-- "fourni" ou "commence" ; et la liste des objets lies, pour la recherche.
+local liensParObjet, objetsLies = {}, {}
+local function Lier(objet, q, role)
+    if not objet or objet <= 0 then return end
+    local liens = liensParObjet[objet]
+    if not liens then
+        liens = {}
+        liensParObjet[objet] = liens
+        table.insert(objetsLies, objet)
+    end
+    for _, l in ipairs(liens) do if l.q == q and l.role == role then return end end
+    table.insert(liens, { q = q, role = role })
+end
 function ref.ConstruireIndexObjetsDeQuetes()
     local base = _G.QuestDB
     if indexObjetsLance or not (base and base.GetAllIds) then return end
@@ -667,7 +681,19 @@ function ref.ConstruireIndexObjetsDeQuetes()
                 if objet then
                     quetesParObjet[objet] = quetesParObjet[objet] or {}
                     table.insert(quetesParObjet[objet], q)
+                    Lier(objet, q, "objectif")
                 end
+            end
+            -- Les autres liens d'un objet avec une quete : objet a avoir sur
+            -- soi, objet remis par le donneur, objet qui commence la quete.
+            for _, objet in ipairs(type(Lire("QuestDB", q, "requiredSourceItems")) == "table"
+                    and Lire("QuestDB", q, "requiredSourceItems") or {}) do
+                Lier(tonumber(objet), q, "requis")
+            end
+            Lier(tonumber(Lire("QuestDB", q, "sourceItemId")), q, "fourni")
+            local par = Lire("QuestDB", q, "startedBy")
+            for _, objet in ipairs(type(par) == "table" and type(par[3]) == "table" and par[3] or {}) do
+                Lier(tonumber(objet), q, "commence")
             end
         end
         rang = fin + 1
@@ -694,6 +720,104 @@ function ref.QuetesDemandant(objet)
         end
     end
     table.sort(res, function(a, b) if a.niveau ~= b.niveau then return a.niveau < b.niveau end return a.id < b.id end)
+    return res
+end
+
+function ref.IndexObjetsPret()
+    if not indexObjetsPret then pcall(ref.ConstruireIndexObjetsDeQuetes) end
+    return indexObjetsPret
+end
+
+-- Les quetes liees a un objet, quel que soit le lien, pour un personnage :
+-- { id, nom, niveau, role, etat ("faite", "en cours", "pas faite"), autres }
+-- ; autres = les autres objets demandes par la meme quete.
+function ref.QuetesDeLObjet(objet, p)
+    local res = {}
+    objet = tonumber(objet)
+    if not objet or not ref.IndexObjetsPret() then return res end
+    for _, l in ipairs(liensParObjet[objet] or {}) do
+        local retiree = (NS.histoire and NS.histoire.Retiree and NS.histoire.Retiree(l.q)) or ref.Retiree(l.q)
+        -- Seulement les quetes que ce personnage peut faire (camp, race, classe).
+        local permise = not (p and NS.histoire and NS.histoire.PourCePerso) or NS.histoire.PourCePerso(p, l.q)
+        if not retiree and permise then
+            local autres = {}
+            local o = Lire("QuestDB", l.q, "objectives")
+            for _, it in ipairs(type(o) == "table" and type(o[3]) == "table" and o[3] or {}) do
+                local x = tonumber(it[1])
+                if x and x ~= objet then table.insert(autres, x) end
+            end
+            local requis = Lire("QuestDB", l.q, "requiredSourceItems")
+            for _, x in ipairs(type(requis) == "table" and requis or {}) do
+                x = tonumber(x)
+                if x and x ~= objet then table.insert(autres, x) end
+            end
+            table.insert(res, { id = l.q, nom = ref.NomDeQuete(l.q, p), role = l.role, autres = autres,
+                niveau = tonumber(Lire("QuestDB", l.q, "questLevel")) or 0, etat = ref.Etat(p, l.q) })
+        end
+    end
+    -- D'abord les quetes en cours, puis celles a faire, enfin les faites.
+    local rang = { ["en cours"] = 1, ["pas faite"] = 2, faite = 3 }
+    table.sort(res, function(a, b)
+        if rang[a.etat] ~= rang[b.etat] then return (rang[a.etat] or 2) < (rang[b.etat] or 2) end
+        if a.niveau ~= b.niveau then return a.niveau < b.niveau end
+        return a.id < b.id
+    end)
+    return res
+end
+
+-- Pour comparer des noms sans tenir compte des majuscules ni des accents.
+local function Simplifier(texte)
+    texte = string.lower(tostring(texte or ""))
+    local accents = { ["à"]="a", ["â"]="a", ["ä"]="a", ["á"]="a", ["ç"]="c", ["é"]="e", ["è"]="e", ["ê"]="e",
+        ["ë"]="e", ["î"]="i", ["ï"]="i", ["í"]="i", ["ô"]="o", ["ö"]="o", ["ó"]="o", ["ù"]="u", ["û"]="u",
+        ["ü"]="u", ["ú"]="u", ["ñ"]="n", ["ß"]="ss", ["À"]="a", ["É"]="e", ["È"]="e", ["Ê"]="e" }
+    texte = texte:gsub("[\195\197][\128-\191]", function(c) return accents[c] end)
+    return texte
+end
+ref.Simplifier = Simplifier
+
+-- Objets lies a une quete dont le nom contient tous les mots tapes.
+local nomsSimplifies = {}
+function ref.ChercherObjets(texte)
+    local res = {}
+    if not ref.IndexObjetsPret() then return res end
+    local mots = {}
+    for mot in string.gmatch(Simplifier(texte), "%S+") do table.insert(mots, mot) end
+    if #mots == 0 then return res end
+    for _, objet in ipairs(objetsLies) do
+        local nom = nomsSimplifies[objet]
+        if not nom then
+            local vrai = NS.Appeler(NS.Lecture("C_Item.GetItemInfo", "GetItemInfo"), objet)
+            nom = Simplifier(vrai or Lire("ItemDB", objet, "name") or "")
+            -- Le nom du jeu (dans la langue du joueur) seulement une fois connu.
+            if vrai then nomsSimplifies[objet] = nom end
+        end
+        local garde = nom ~= ""
+        for _, mot in ipairs(mots) do
+            if not string.find(nom, mot, 1, true) then garde = false break end
+        end
+        if garde then table.insert(res, objet) end
+    end
+    table.sort(res, function(a, b) return ref.NomDObjet(a) < ref.NomDObjet(b) end)
+    return res
+end
+
+-- Les objets des sacs du personnage connecte qui servent a une quete.
+function ref.ObjetsDeQueteDesSacs()
+    local res, vus = {}, {}
+    if not ref.IndexObjetsPret() then return res end
+    local nombre = NS.Lecture("C_Container.GetContainerNumSlots", "GetContainerNumSlots")
+    local idEn = NS.Lecture("C_Container.GetContainerItemID", "GetContainerItemID")
+    for sac = 0, (_G.NUM_BAG_SLOTS or 4) do
+        for case = 1, (tonumber(NS.Appeler(nombre, sac)) or 0) do
+            local objet = tonumber(NS.Appeler(idEn, sac, case))
+            if objet and not vus[objet] and liensParObjet[objet] then
+                vus[objet] = true
+                table.insert(res, objet)
+            end
+        end
+    end
+    table.sort(res, function(a, b) return ref.NomDObjet(a) < ref.NomDObjet(b) end)
     return res
 end
 
