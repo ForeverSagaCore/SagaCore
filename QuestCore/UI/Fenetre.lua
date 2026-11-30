@@ -330,14 +330,14 @@ local function OutilsDeRecherche(contenu)
     o = {}
     -- La case : biseau d'un bouton d'action du jeu, icone de l'objet dedans.
     local case = CreateFrame("Button", nil, contenu)
-    case:SetSize(22, 22)
+    -- Meme hauteur que les boutons de la ligne du titre (18).
+    case:SetSize(18, 18)
     case.icone = case:CreateTexture(nil, "ARTWORK")
-    case.icone:SetPoint("TOPLEFT", 2, -2)
-    case.icone:SetPoint("BOTTOMRIGHT", -2, 2)
+    case.icone:SetAllPoints()
     case.biseau = case:CreateTexture(nil, "OVERLAY")
     case.biseau:SetTexture("Interface\\Buttons\\UI-Quickslot2")
-    case.biseau:SetPoint("TOPLEFT", -9, 9)
-    case.biseau:SetPoint("BOTTOMRIGHT", 9, -9)
+    case.biseau:SetPoint("TOPLEFT", -6, 6)
+    case.biseau:SetPoint("BOTTOMRIGHT", 6, -6)
     case:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
     pcall(case.RegisterForClicks, case, "LeftButtonUp")
     pcall(case.RegisterForDrag, case, "LeftButton")
@@ -360,7 +360,7 @@ local function OutilsDeRecherche(contenu)
     -- Le champ : celui de recherche du jeu, a defaut un champ simple.
     local ok, champ = pcall(CreateFrame, "EditBox", nil, contenu, "SearchBoxTemplate")
     if not ok or not champ then champ = CreateFrame("EditBox", nil, contenu, "InputBoxTemplate") end
-    champ:SetSize(150, 20)
+    champ:SetSize(150, 18)
     champ:SetAutoFocus(false)
     champ:SetMaxLetters(60)
     champ:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
@@ -381,18 +381,20 @@ local function OutilsDeRecherche(contenu)
     return o
 end
 
--- Pose la case et le champ sur la ligne du titre, a gauche de ses boutons.
+-- Pose la case et le champ sur la ligne du titre, a gauche de ses boutons :
+-- meme hauteur, meme centre, et le meme ecart de 6 que entre deux boutons
+-- (le cadre du champ deborde de 5 a gauche, d'ou -11).
 local function PoserRecherche(contenu, ligne)
     local o = OutilsDeRecherche(contenu)
     local premier = ligne.boutons and ligne.boutons[1]
     o.champ:ClearAllPoints()
     if premier and premier:IsShown() then
-        o.champ:SetPoint("RIGHT", premier, "LEFT", -10, 0)
+        o.champ:SetPoint("RIGHT", premier, "LEFT", -6, 0)
     else
         o.champ:SetPoint("RIGHT", ligne, "RIGHT", -6, 2)
     end
     o.case:ClearAllPoints()
-    o.case:SetPoint("RIGHT", o.champ, "LEFT", -12, 0)
+    o.case:SetPoint("RIGHT", o.champ, "LEFT", -11, 0)
     ligne.gauche:SetPoint("RIGHT", o.case, "LEFT", -12, 0)
     local texte = etat.rechercheObjet and NS.ref.NomDObjet(etat.rechercheObjet) or (etat.recherche or "")
     if (o.champ:GetText() or "") ~= texte then o.champ:SetText(texte) end
