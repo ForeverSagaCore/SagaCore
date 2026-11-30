@@ -1809,9 +1809,10 @@ end
 local function QueteDEtape(e, rang, suivante)
     local etat_ = e.etat
     if etat_ == "prendre" and e.code == "objet" then etat_ = "objet" end
-    local d = e.etat ~= "faite" and NS.donjons and NS.donjons.DeQuete and NS.donjons.DeQuete(e.id)
+    -- Quete de donjon, ou objectifs qui ne se font qu'en donjon : l'icone.
+    local d = e.etat ~= "faite" and NS.donjons and NS.donjons.TexteDonjon and NS.donjons.TexteDonjon(e.id)
     return { id = e.id, etat = etat_, niveau = e.niveauQuete or 0, rang = rang, suivante = suivante,
-        raison = (not suivante and e.etat == "bloquee") and e.texte or nil, donjon = d and d.nom or nil }
+        raison = (not suivante and e.etat == "bloquee") and e.texte or nil, donjon = d or nil }
 end
 
 local function RendreSuites(contenu, p, index, y, quoi)
