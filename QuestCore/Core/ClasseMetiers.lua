@@ -46,6 +46,9 @@ local function Fiche(creer)
     end
     return f
 end
+-- Aussi pour les suites remarquables (Core/Remarquables.lua), gardees au
+-- meme endroit.
+CM.Fiche = Fiche
 
 -- quoi : "classe", "metiers", ou nil (l'une ou l'autre).
 function CM.Suivi(quoi)
@@ -56,11 +59,16 @@ function CM.Suivi(quoi)
 end
 
 local cache
-function CM.Invalider() cache = nil end
+-- Les suites remarquables (Core/Remarquables.lua) lisent les memes quetes :
+-- leur cache tombe avec celui-ci.
+function CM.Invalider()
+    cache = nil
+    if NS.remarquables and NS.remarquables.Invalider then NS.remarquables.Invalider() end
+end
 
 -- Rafraichir ce qui montre l'objectif : la liste, le guidage, la carte, le suivi.
 local function Rafraichir()
-    cache = nil
+    CM.Invalider()
     local s = S()
     if s and s.Invalider then pcall(s.Invalider) end
     if NS.carte and NS.carte.Invalider then pcall(NS.carte.Invalider) end
@@ -76,9 +84,14 @@ function CM.Suivre(quoi, oui)
         if quoi then f[quoi] = oui and true or nil
         else f.classe, f.metiers = oui and true or nil, oui and true or nil end
     end
-    if not CM.Suivi() then
-        local g = NS.guidage
-        if g and g.EstActif and g.EstActif("classeMetiers", {}) then pcall(S().Arreter, "joueur") end
+    -- Le guidage d'une partie qui n'est plus suivie s'arrete (un guidage
+    -- par onglet : la classe, ou les metiers).
+    local g = NS.guidage
+    if g and g.EstActif then
+        for _, q in ipairs({ "classe", "metiers" }) do
+            if not CM.Suivi(q) and g.EstActif("classeMetiers", { quoi = q }) then pcall(S().Arreter, "joueur") end
+        end
+        if not CM.Suivi() and g.EstActif("classeMetiers", {}) then pcall(S().Arreter, "joueur") end
     end
     Rafraichir()
     return quoi and CM.Suivi(quoi) or CM.Suivi()
@@ -207,6 +220,25 @@ local function HorsDeJeu(moi, id)
     if NS.histoire and NS.histoire.Retiree and NS.histoire.Retiree(id) then return true end
     local maxi = tonumber(Lire("QuestDB", id, "requiredMaxLevel")) or 0
     return maxi > 0 and NiveauDe(moi) > maxi
+end
+
+-- Parmi `ids`, les quetes de ce personnage : sa race et sa classe, encore
+-- dans le jeu, et pas fermees par une autre deja faite (exclusiveTo).
+function CM.Miennes(moi, ids)
+    local r = {}
+    for _, id in ipairs(ids) do
+        if Admise(moi, id) and not HorsDeJeu(moi, id) then table.insert(r, id) end
+    end
+    local faites = moi.faites or {}
+    for i = #r, 1, -1 do
+        local id = r[i]
+        if not faites[id] then
+            for _, x in ipairs(Liste(Lire("QuestDB", id, "exclusiveTo"))) do
+                if faites[x] then table.remove(r, i) break end
+            end
+        end
+    end
+    return r
 end
 
 -- Le prerequis qui manque : celui du guidage ; parmi « l'une suffit », la
@@ -425,7 +457,8 @@ local function Chaines(moi, liste, metiers)
     local equivalentes = Equivalentes(moi, liste)
     local res = {}
     for _, c in ipairs(liste) do
-        local ch = Bilan({ titre = c.titre, cle = c.cle, etapes = EtapesDe(moi, c.ids, metiers, equivalentes, c.cle) })
+        local ch = Bilan({ titre = c.titre, pourquoi = c.pourquoi, cle = c.cle,
+            etapes = EtapesDe(moi, c.ids, metiers, equivalentes, c.cle) })
         -- Une chaine qui n'est faite que d'autres versions de quetes deja
         -- faites (un autre point de depart) n'est pas celle du personnage.
         local autre = ch.total > 0
@@ -437,6 +470,8 @@ local function Chaines(moi, liste, metiers)
     end
     return res
 end
+-- Aussi pour les suites remarquables : memes etapes, memes etats.
+CM.Chaines = Chaines
 
 -- Les quetes de classe : les chaines de ClassCore, par niveau puis par chaine.
 local function SectionClasse(moi, metiers)
@@ -474,20 +509,14 @@ end
 -- niveau requis, puis rang de metier.
 local function SectionMetier(moi, m, metiers)
     local s = { cle = "m" .. m.ligne, titre = string.format(L.PERM_PROF_TITLE, m.nom, m.rang or 0), chaines = {} }
-    local miennes, ids = {}, {}
+    local candidates = {}
     for id, f in pairs(index or {}) do
-        if f.metier == m.ligne and Admise(moi, id) and not HorsDeJeu(moi, id) then miennes[id] = f table.insert(ids, id) end
+        if f.metier == m.ligne then table.insert(candidates, id) end
     end
     -- Une quete fermee par une autre deja faite n'est plus a faire.
-    local faites = moi.faites or {}
-    for i = #ids, 1, -1 do
-        local id = ids[i]
-        if not faites[id] then
-            for _, x in ipairs(Liste(Lire("QuestDB", id, "exclusiveTo"))) do
-                if faites[x] then miennes[id] = nil table.remove(ids, i) break end
-            end
-        end
-    end
+    local ids = CM.Miennes(moi, candidates)
+    local miennes = {}
+    for _, id in ipairs(ids) do miennes[id] = index[id] end
     table.sort(ids)
     local E = Ensembles()
     for _, id in ipairs(ids) do E.Ajouter(id) end
@@ -541,7 +570,15 @@ function CM.Tout(moi)
             for _, m in ipairs(metiersListe) do table.insert(r.sections, SectionMetier(moi, m, metiers)) end
         end
     end
-    -- Ce qui se fait maintenant, et ce qui se debloquera le plus tot.
+    CM.Totaliser(r)
+    cache = { moi = moi, t = t, r = r }
+    return r
+end
+
+-- Ce qui se fait maintenant, et ce qui se debloquera le plus tot : les
+-- comptes de chaque section et de tout l'objectif `r`.
+function CM.Totaliser(r)
+    r.maintenant, r.fait, r.total = 0, 0, 0
     for _, s in ipairs(r.sections) do
         if s.attente then r.attente = true end
         s.faites, s.total = 0, 0
@@ -560,7 +597,6 @@ function CM.Tout(moi)
             end
         end
     end
-    cache = { moi = moi, t = t, r = r }
     return r
 end
 
@@ -568,13 +604,18 @@ end
 -- prendre ; toutes les alternatives d'une etape a prendre, la plus proche
 -- l'emporte), le compte fait / total, et ce qu'on attend sinon.
 function CM.AGuider(moi, quoi)
-    local r = CM.Tout(moi)
+    -- Un onglet, un guidage : la classe, ou les metiers, jamais melanges.
+    return CM.Viser(moi, CM.Tout(moi), function(s) return not quoi or (quoi == "classe") == (s.cle == "classe") end)
+end
+
+-- Les quetes a viser dans l'objectif `r` (CM.Tout, ou celui des suites
+-- remarquables), sections retenues par `garder` (toutes sans lui).
+function CM.Viser(moi, r, garder)
     local ids, vus = {}, {}
     local function Ajouter(id) if not vus[id] then vus[id] = true table.insert(ids, id) end end
     local fait, total, attendre = 0, 0, nil
     for _, s in ipairs(r.sections) do
-      -- Un onglet, un guidage : la classe, ou les metiers, jamais melanges.
-      if not quoi or (quoi == "classe") == (s.cle == "classe") then
+      if not garder or garder(s) then
         for _, c in ipairs(s.chaines) do
             for _, e in ipairs(c.etapes) do
                 total = total + 1
@@ -590,13 +631,13 @@ function CM.AGuider(moi, quoi)
       end
     end
     for _, s in ipairs(r.sections) do
-      if not quoi or (quoi == "classe") == (s.cle == "classe") then
+      if not garder or garder(s) then
         for _, c in ipairs(s.chaines) do
             for _, e in ipairs(c.etapes) do
                 if e.etat == "cours" or e.etat == "rendre" then Ajouter(e.id)
                 elseif e.etat == "prendre" then
                     for _, a in ipairs(e.alternatives or { e.id }) do
-                        if a == e.id or CM.Etat(moi, a, r.metiers) == "prendre" then Ajouter(a) end
+                        if a == e.id or CM.Etat(moi, a, r.metiers or {}) == "prendre" then Ajouter(a) end
                     end
                 end
             end
