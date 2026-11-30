@@ -1701,97 +1701,55 @@ local function RendreClasseMetiers(moi, index, y, quoi)
     s.permOuverts = type(s.permOuverts) == "table" and s.permOuverts or {}
     local ouverts = s.permOuverts
     local tout = CM.Tout(moi)
-    local VIOLET = { 0.78, 0.6, 1 }
     local PLUS, MOINS = "Interface\\Buttons\\UI-PlusButton-Up", "Interface\\Buttons\\UI-MinusButton-Up"
     local function DonjonDe(id) return NS.donjons and NS.donjons.DeQuete and NS.donjons.DeQuete(id) end
-    local function Ouvert(cle, parDefaut)
-        local o = ouverts[cle]
-        if o == nil then return parDefaut end
-        return o
-    end
-    local function Basculer(cle, etait) return function() ouverts[cle] = not etait suivi.Rendre() end end
-    local function LigneQuete(e, retrait)
+    -- Exactement comme un itineraire de donjon : deux niveaux seulement. La
+    -- quete (rond du jeu, [niveau] nom, etat a droite), puis ses details en
+    -- retrait de 22 ; les quetes d'une suite reliees par le trait vertical.
+    local function LigneQuete(e, rang)
         local r, g, b = NS.ref.CouleurDeNiveau(e.niveauQuete or 0, moi.niveau)
         local c = COULEUR_PERM[e.etat] or COULEUR_PERM.bloquee
         local droite = DROITE_PERM[e.etat] and L[DROITE_PERM[e.etat]] or nil
         local idQ = e.id
         index = index + 1
-        y = Poser(index, y, string.format("|cff%02x%02x%02x[%d]|r %s", math.floor(r * 255), math.floor(g * 255),
-            math.floor(b * 255), e.niveauQuete or 0, e.nom), { uneLigne = true, titre = true, retrait = retrait,
+        local haut = index
+        y = Poser(index, y, (rang and (rang .. ". ") or "") .. string.format("|cff%02x%02x%02x[%d]|r %s", math.floor(r * 255),
+            math.floor(g * 255), math.floor(b * 255), e.niveauQuete or 0, e.nom), { uneLigne = true, titre = true,
             police = Police("ObjectiveTrackerHeaderFont", "GameFontNormal"), marque = MARQUE_PERM[e.etat],
             couleur = c, droite = droite, couleurDroite = c,
-            survol = function(tt) NS.ref.InfobulleDeLaBase(tt, idQ, moi) end,
             -- Partout pareil : clic sur le nom = sa fiche ; la longue-vue = la carte.
             voir = e.etat ~= "faite" and function() VoirSurCarte(idQ, moi) end or nil,
+            survol = function(tt) NS.ref.InfobulleDeLaBase(tt, idQ, moi) end,
             auClic = function()
                 if NS.fenetre and NS.fenetre.OuvrirQuete then NS.fenetre.OuvrirQuete(moi.cle, idQ) end
-            end }) + 2
-        -- Une quete de donjon le dit toujours, en clair, sous son nom.
-        local d = e.etat ~= "faite" and DonjonDe(idQ)
-        if d then
-            index = index + 1
-            y = Poser(index, y, NS.ref.IconeDonjon() .. " " .. string.format(L.TRACK_IN_DUNGEON, d.nom or "?"),
-                { uneLigne = true, retrait = retrait + 22, couleur = VIOLET, police = "GameFontHighlightSmall", petit = true }) + 2
+            end })
+        if e.etat ~= "faite" then
+            local d = DonjonDe(idQ)
+            if d and d.nom then
+                index = index + 1
+                y = Poser(index, y, string.format(L.TRACK_IN_DUNGEON, d.nom), { retrait = 22, couleur = { 1, 0.82, 0 },
+                    police = "GameFontNormalSmall", petit = true, uneLigne = true })
+            end
+            if e.texte and (e.etat == "bloquee" or e.code == "objet") then
+                index = index + 1
+                y = Poser(index, y, e.texte, { retrait = 22, couleur = { 0.6, 0.6, 0.6 }, uneLigne = true })
+            end
         end
-        -- Bloquee : la raison ; lancee par un objet : ou le ramasser.
-        if e.texte and (e.etat == "bloquee" or e.code == "objet") then
-            index = index + 1
-            y = Poser(index, y, e.texte, { uneLigne = true, retrait = retrait + 22, couleur = { 0.5, 0.5, 0.55 },
-                police = "GameFontHighlightSmall", petit = true }) + 2
-        end
+        y = y + 6
+        return haut
+    end
+    local function Suite(c)
+        local hauts = {}
+        local plusieurs = #c.etapes > 1
+        for n, e in ipairs(c.etapes) do table.insert(hauts, LigneQuete(e, plusieurs and n or nil)) end
+        for k = 1, #hauts - 1 do Trait(Ligne(hauts[k]), Ligne(hauts[k + 1])) end
         y = y + 4
     end
     local montrees = {}
     for _, sec in ipairs(tout.sections) do
         if (quoi == "classe") == (sec.cle == "classe") then table.insert(montrees, sec) end
     end
-    -- Aere et rangé : chaque partie (la classe, ou chaque metier) se replie ;
-    -- dedans, « A faire maintenant », « Plus tard », « Deja fait », chacun
-    -- repliable ; une suite de quetes est un bloc repliable : son nom, puis ses
-    -- etapes numerotees dans l'ordre, avec le donjon dit en clair.
-    local function Bloc(c, cleGroupe, ouvertParDefaut)
-        local enDonjon = false
-        for _, e in ipairs(c.etapes) do
-            if e.etat ~= "faite" and DonjonDe(e.id) then enDonjon = true end
-        end
-        if (c.total or #c.etapes) <= 1 then
-            LigneQuete(c.etapes[1], 16)
-            y = y + 6
-            return
-        end
-        local cle = cleGroupe .. ":" .. (c.titre or "?")
-        local ouvert = Ouvert(cle, ouvertParDefaut)
-        index = index + 1
-        y = Poser(index, y, c.titre .. (enDonjon and ("  " .. NS.ref.IconeDonjon()) or ""), { uneLigne = true, titre = true,
-            police = "GameFontNormal", marqueTexture = ouvert and MOINS or PLUS, retrait = 16,
-            couleur = c.finie and { 0.31, 0.82, 0.41 } or { 1, 0.82, 0 },
-            droite = string.format("%d / %d", c.faites, c.total),
-            couleurDroite = c.finie and { 0.31, 0.82, 0.41 } or { 1, 1, 1 },
-            auClic = Basculer(cle, ouvert) }) + 4
-        if ouvert then
-            for n, e in ipairs(c.etapes) do
-                local copie = {}
-                for k2, v in pairs(e) do copie[k2] = v end
-                copie.nom = string.format("%d. %s", n, e.nom or "")
-                LigneQuete(copie, 36)
-            end
-        elseif not c.finie then
-            -- Replie : ce qui la debloque, en une ligne.
-            for _, e in ipairs(c.etapes) do
-                if e.etat ~= "faite" then
-                    local texte = e.etat == "bloquee" and e.texte or nil
-                    if texte then
-                        index = index + 1
-                        y = Poser(index, y, texte, { uneLigne = true, retrait = 38, couleur = { 0.5, 0.5, 0.55 },
-                            police = "GameFontHighlightSmall", petit = true }) + 2
-                    end
-                    break
-                end
-            end
-        end
-        y = y + 10
-    end
-    for k, sec in ipairs(montrees) do
+    for _, sec in ipairs(montrees) do
         local maintenant, plusTard, faites = {}, {}, {}
         for _, c in ipairs(sec.chaines or {}) do
             local faisable, cle = false, nil
@@ -1805,43 +1763,43 @@ local function RendreClasseMetiers(moi, index, y, quoi)
             else table.insert(plusTard, c) end
         end
         table.sort(plusTard, function(x, y2) return x.cleTri < y2.cleTri end)
+        -- L'en-tete, comme celui d'un itineraire : se replie au clic.
         local cleSec = sec.cle .. ":sec"
-        local secOuverte = Ouvert(cleSec, #maintenant > 0 or #montrees == 1)
+        local ouvert = ouverts[cleSec]
+        if ouvert == nil then ouvert = #maintenant > 0 or #montrees == 1 end
+        local etait = ouvert
+        local total = sec.total or 0
         index = index + 1
-        y = Poser(index, y, sec.titre, { police = "GameFontNormalLarge", zone = true, uneLigne = true, couleur = { 1, 0.82, 0 },
-            marqueTexture = secOuverte and MOINS or PLUS, auClic = Basculer(cleSec, secOuverte),
-            droite = (sec.total or 0) > 0 and string.format("%d / %d", sec.faites, sec.total) or nil,
-            couleurDroite = (sec.total or 0) > 0 and sec.faites >= sec.total and { 0.31, 0.82, 0.41 } or { 1, 1, 1 },
-            separateur = k > 1, apres = 6 }) + 6
-        if secOuverte then
+        y = Poser(index, y, sec.titre, { police = "GameFontNormal", zone = true, uneLigne = true,
+            couleur = ouvert and { 1, 0.82, 0 } or { 0.7, 0.7, 0.7 },
+            marqueTexture = ouvert and MOINS or PLUS,
+            droite = total > 0 and string.format("%d / %d", sec.faites, total) or nil,
+            couleurDroite = total > 0 and sec.faites >= total and { 0.31, 0.82, 0.41 } or { 1, 1, 1 },
+            separateur = index > 1, apres = 4,
+            auClic = function() ouverts[cleSec] = not etait suivi.Rendre() end })
+        if ouvert then
             if sec.vide then
                 index = index + 1
-                y = Poser(index, y, sec.vide, { uneLigne = true, retrait = 22, couleur = { 0.6, 0.6, 0.6 },
-                    police = "GameFontHighlightSmall", petit = true }) + 6
+                y = Poser(index, y, sec.vide, { retrait = 22, couleur = { 0.6, 0.6, 0.6 }, uneLigne = true }) + 6
             end
-            local function Groupe(titre, liste, couleur, suffixe, ouvertParDefaut, blocsOuverts)
+            -- Les rubriques, comme celles d'un donjon (avant d'entrer, dedans...).
+            local function Groupe(titre, liste, couleur)
                 if #liste == 0 then return end
-                local cleG = sec.cle .. ":" .. suffixe
-                local ouvert = Ouvert(cleG, ouvertParDefaut)
                 index = index + 1
-                y = Poser(index, y, string.format("%s (%d)", titre, #liste), { uneLigne = true, titre = true,
-                    police = "GameFontNormal", couleur = couleur, retrait = 4,
-                    marqueTexture = ouvert and MOINS or PLUS, auClic = Basculer(cleG, ouvert) }) + 8
-                if ouvert then
-                    for _, c in ipairs(liste) do Bloc(c, cleG, blocsOuverts) end
-                end
-                y = y + 8
+                y = Poser(index, y, titre .. " (" .. #liste .. ")", { uneLigne = true, couleur = couleur,
+                    police = "GameFontNormalSmall", petit = true }) + 2
+                for _, c in ipairs(liste) do Suite(c) end
             end
-            Groupe(L.PERM_GROUP_NOW, maintenant, { 1, 0.82, 0 }, "now", true, true)
             if #maintenant == 0 and #(sec.chaines or {}) > 0 then
                 index = index + 1
-                y = Poser(index, y, L.PERM_NOTHING_NOW, { uneLigne = true, retrait = 22, couleur = { 0.6, 0.6, 0.6 },
-                    police = "GameFontHighlightSmall", petit = true }) + 12
+                y = Poser(index, y, L.PERM_NOTHING_NOW, { uneLigne = true, couleur = { 0.6, 0.6, 0.6 },
+                    police = "GameFontNormalSmall", petit = true }) + 6
             end
-            Groupe(L.PERM_GROUP_LATER, plusTard, { 0.75, 0.75, 0.75 }, "later", true, false)
-            Groupe(L.PERM_GROUP_DONE, faites, { 0.31, 0.82, 0.41 }, "done", false, false)
+            Groupe(L.PERM_GROUP_NOW, maintenant, { 1, 0.82, 0 })
+            Groupe(L.PERM_GROUP_LATER, plusTard, { 0.6, 0.6, 0.6 })
+            Groupe(L.PERM_GROUP_DONE, faites, { 0.31, 0.82, 0.41 })
         end
-        y = y + 14
+        y = y + 4
     end
     return index, y
 end
@@ -2349,8 +2307,13 @@ function suivi.Rendre()
             -- Un guidage par onglet : la classe seule, ou les metiers seuls.
             local params = { quoi = categorie }
             local ici = NS.guidage.EstActif("classeMetiers", params)
+            -- Ce que Guider fera, dit precisement : combien de quetes, lesquelles.
+            local moiG = NS.base.PersoParCle and NS.base.PersoParCle(NS.ClePersonnage())
+            local okG, ag = pcall(CM.AGuider, moiG, categorie)
+            local nG = (okG and ag and #ag.ids) or 0
             table.insert(boutons, { ici and L.GUIDE_STOP or L.GUIDE_START,
-                function() NS.guidage.Basculer("classeMetiers", params) end, L.PERM_GUIDE_HELP .. "\n\n" .. L.GUIDE_HELP })
+                function() NS.guidage.Basculer("classeMetiers", params) end,
+                string.format(categorie == "classe" and L.PERM_GUIDE_CLASS or L.PERM_GUIDE_PROFS, nG) .. "\n\n" .. L.GUIDE_HELP })
             table.insert(boutons, { L.PERM_UNFOLLOW, function()
                 Demander(L.PERM_UNFOLLOW_ASK, function() CM.Suivre(categorie, false) end)
             end, L.PERM_UNFOLLOW_HELP })
