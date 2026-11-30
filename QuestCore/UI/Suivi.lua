@@ -1676,7 +1676,17 @@ local MARQUE_PERM = { faite = "fait", rendre = true, cours = false, prendre = "p
 local COULEUR_PERM = { faite = { 0.25, 0.9, 0.25 }, rendre = { 0.31, 0.82, 0.41 }, cours = { 1, 0.82, 0 },
     prendre = { 1, 0.82, 0 }, bloquee = { 0.6, 0.6, 0.6 } }
 local DROITE_PERM = { rendre = "TRACK_SECTION_DONE", cours = "TRACK_SECTION_ACTIVE", prendre = "STORY_TO_TAKE", faite = "PERM_DONE" }
--- Compte d'un onglet : faisables maintenant, faites, total.
+-- L'avancement d'une partie, comme celui d'un itineraire (« 18 % ») : un
+-- pourcentage, pour ne pas se lire comme un nombre de quetes. 100 % : tout
+-- est fait, jamais avant.
+local function PourcentPermanent(f, tot)
+    if not tot or tot <= 0 then return 0 end
+    local pct = math.floor(f * 100 / tot + 0.5)
+    if f < tot then pct = math.min(pct, 99) end
+    return pct
+end
+-- Compte d'un onglet : faisables maintenant, faites, total. Le premier est
+-- le chiffre de l'onglet rond, et celui de « A faire maintenant (N) ».
 local function CompterPermanent(tout, quoi)
     local n, f, tot = 0, 0, 0
     for _, sec in ipairs(tout and tout.sections or {}) do
@@ -1715,10 +1725,13 @@ local function RendreClasseMetiers(moi, index, y, quoi)
     -- Exactement comme un itineraire de donjon : deux niveaux seulement. La
     -- quete (rond du jeu, [niveau] nom, etat a droite), puis ses details en
     -- retrait de 22 ; les quetes d'une suite reliees par le trait vertical.
-    local function LigneQuete(e, rang)
+    -- suivante : une quete qui vient apres, pas encore faisable (comme les
+    -- suivantes d'une suite du journal) : en gris, sans etat ni raison.
+    local GRIS_SUITE = { 0.55, 0.55, 0.55 }
+    local function LigneQuete(e, rang, suivante)
         local r, g, b = NS.ref.CouleurDeNiveau(e.niveauQuete or 0, moi.niveau)
-        local c = COULEUR_PERM[e.etat] or COULEUR_PERM.bloquee
-        local droite = DROITE_PERM[e.etat] and L[DROITE_PERM[e.etat]] or nil
+        local c = suivante and GRIS_SUITE or COULEUR_PERM[e.etat] or COULEUR_PERM.bloquee
+        local droite = not suivante and DROITE_PERM[e.etat] and L[DROITE_PERM[e.etat]] or nil
         local idQ = e.id
         local afaire = e.etat ~= "faite"
         local d = afaire and DonjonDe(idQ)
@@ -1727,19 +1740,22 @@ local function RendreClasseMetiers(moi, index, y, quoi)
         if d and d.nom then
             table.insert(details, { string.format(L.TRACK_IN_DUNGEON, d.nom), { 1, 0.82, 0 }, "GameFontNormalSmall" })
         end
-        if afaire and e.texte and (e.etat == "bloquee" or e.code == "objet") then
+        if not suivante and afaire and e.texte and (e.etat == "bloquee" or e.code == "objet") then
             table.insert(details, { e.texte, { 0.6, 0.6, 0.6 } })
         end
         -- La longue-vue : sur la premiere ligne sous le titre (sur le titre
         -- s'il n'y en a pas), le texte s'arretant avant elle.
-        local voir = afaire and function() VoirSurCarte(idQ, moi) end or nil
+        local voir = (afaire and not suivante) and function() VoirSurCarte(idQ, moi) end or nil
         local surTitre = voir and #details == 0
+        -- Une suivante : le niveau en gris aussi, comme dans les suites du journal.
+        local niveauTexte = suivante and string.format("[%d]", e.niveauQuete or 0)
+            or string.format("|cff%02x%02x%02x[%d]|r", math.floor(r * 255), math.floor(g * 255), math.floor(b * 255),
+            e.niveauQuete or 0)
         index = index + 1
         local haut = index
         y = Poser(index, y, (rang and (rang .. ". ") or "") .. ((d and d.nom) and (NS.ref.IconeDonjon() .. " ") or "")
-            .. string.format("|cff%02x%02x%02x[%d]|r %s", math.floor(r * 255),
-            math.floor(g * 255), math.floor(b * 255), e.niveauQuete or 0, e.nom), { uneLigne = true, titre = true,
-            police = Police("ObjectiveTrackerHeaderFont", "GameFontNormal"), marque = MARQUE_PERM[e.etat],
+            .. niveauTexte .. " " .. e.nom, { uneLigne = true, titre = true,
+            police = Police("ObjectiveTrackerHeaderFont", "GameFontNormal"), marque = suivante and "suite" or MARQUE_PERM[e.etat],
             couleur = c, droite = droite, couleurDroite = c,
             voir = surTitre and voir or nil, margeDroite = surTitre and 22 or nil,
             survol = function(tt) NS.ref.InfobulleDeLaBase(tt, idQ, moi) end,
@@ -1754,10 +1770,33 @@ local function RendreClasseMetiers(moi, index, y, quoi)
         y = y + 6
         return haut
     end
+    -- Ce qu'une suite montre, comme les suites du journal (RendreAvecChaine) :
+    -- finie (« Deja fait »), toutes ses quetes ; sinon, les quetes faites ne
+    -- se montrent plus. Celles qui se font maintenant sont deroulees (etat,
+    -- raison, longue-vue) ; a defaut (« Plus tard »), la premiere qui reste,
+    -- avec ce qui la bloque. Les autres suivent en gris. Le numero reste la
+    -- place de la quete dans la suite (deux faites : la suite commence a 3).
+    -- Rend { { e, rang, suivante } } et le nombre de quetes deroulees.
+    local function Lignes(c)
+        local plusieurs = #c.etapes > 1
+        local faisable = false
+        for _, e in ipairs(c.etapes) do
+            if e.etat ~= "faite" and e.etat ~= "bloquee" then faisable = true end
+        end
+        local lignes, deroulees, tete = {}, 0, false
+        for n, e in ipairs(c.etapes) do
+            if c.finie or e.etat ~= "faite" then
+                local enEntier = c.finie or e.etat ~= "bloquee" or (not faisable and not tete)
+                if e.etat ~= "faite" and enEntier then tete = true end
+                if enEntier then deroulees = deroulees + 1 end
+                table.insert(lignes, { e = e, rang = plusieurs and n or nil, suivante = not enEntier })
+            end
+        end
+        return lignes, deroulees
+    end
     local function Suite(c)
         local hauts = {}
-        local plusieurs = #c.etapes > 1
-        for n, e in ipairs(c.etapes) do table.insert(hauts, LigneQuete(e, plusieurs and n or nil)) end
+        for _, l in ipairs((Lignes(c))) do table.insert(hauts, LigneQuete(l.e, l.rang, l.suivante)) end
         for k = 1, #hauts - 1 do Trait(Ligne(hauts[k]), Ligne(hauts[k + 1])) end
         y = y + 4
     end
@@ -1789,7 +1828,7 @@ local function RendreClasseMetiers(moi, index, y, quoi)
         y = Poser(index, y, sec.titre, { police = "GameFontNormal", zone = true, uneLigne = true,
             couleur = ouvert and { 1, 0.82, 0 } or { 0.7, 0.7, 0.7 },
             marqueTexture = ouvert and MOINS or PLUS,
-            droite = total > 0 and string.format("%d / %d", sec.faites, total) or nil,
+            droite = total > 0 and (PourcentPermanent(sec.faites, total) .. " %") or nil,
             couleurDroite = total > 0 and sec.faites >= total and { 0.31, 0.82, 0.41 } or { 1, 1, 1 },
             separateur = index > 1, apres = 4,
             auClic = function() ouverts[cleSec] = not etait suivi.Rendre() end })
@@ -1799,10 +1838,15 @@ local function RendreClasseMetiers(moi, index, y, quoi)
                 y = Poser(index, y, sec.vide, { retrait = 22, couleur = { 0.6, 0.6, 0.6 }, uneLigne = true }) + 6
             end
             -- Les rubriques, comme celles d'un donjon (avant d'entrer, dedans...).
+            -- Le nombre entre parentheses : les quetes deroulees dessous (pas
+            -- les suivantes en gris) ; pour « A faire maintenant », celles qui
+            -- se font maintenant, le chiffre de l'onglet rond.
             local function Groupe(titre, liste, couleur)
                 if #liste == 0 then return end
+                local n = 0
+                for _, c in ipairs(liste) do n = n + select(2, Lignes(c)) end
                 index = index + 1
-                y = Poser(index, y, titre .. " (" .. #liste .. ")", { uneLigne = true, couleur = couleur,
+                y = Poser(index, y, titre .. " (" .. n .. ")", { uneLigne = true, couleur = couleur,
                     police = "GameFontNormalSmall", petit = true }) + 2
                 for _, c in ipairs(liste) do Suite(c) end
             end
@@ -2235,7 +2279,7 @@ function suivi.Rendre()
         if s.vue == "parcours" and (s.routeCategorie == "classe" or s.routeCategorie == "metiers") and CM and moi then
             -- Quetes de classe ou de metiers : ce qui se fait maintenant.
             local n, f, tot = CompterPermanent(CM.Tout(moi), s.routeCategorie)
-            Titre(string.format(L.PERM_BILAN_NOW, n), string.format("%d / %d", f, tot))
+            Titre(string.format(L.PERM_BILAN_NOW, n), tot > 0 and (PourcentPermanent(f, tot) .. " %") or nil)
         elseif s.vue == "parcours" and NS.parcours then
             local liste = NS.parcours.Liste(NS.ClePersonnage())
             -- Le bilan de ce qui est affiche : les parcours ouverts (a defaut,
