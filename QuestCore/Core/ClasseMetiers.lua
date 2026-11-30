@@ -596,6 +596,63 @@ do
     f:SetScript("OnEvent", function() cache = nil end)
 end
 
+-- Une quete de classe ou de metier qui devient prenable (un niveau, une
+-- quete rendue, un rang de metier) : le joueur est prevenu tout de suite,
+-- au centre de l'ecran et dans la discussion, avec son nom. Il n'a plus
+-- qu'a cliquer sur Guider dans l'onglet Classe et metiers. Lecture seule.
+do
+    local connues
+    local function Prenables(moi)
+        local ok, r = pcall(CM.Tout, moi)
+        local t = {}
+        if not ok or type(r) ~= "table" then return nil end
+        if r.attente then return nil end
+        for _, sec in ipairs(r.sections or {}) do
+            for _, c in ipairs(sec.chaines or {}) do
+                for _, e in ipairs(c.etapes or {}) do
+                    if e.etat == "prendre" then t[e.id] = e.nom end
+                end
+            end
+        end
+        return t
+    end
+    local function Verifier()
+        if not CM.Suivi() then connues = nil return end
+        local moi = NS.base and NS.base.Perso and NS.base.Perso(NS.ClePersonnage())
+        if not moi then return end
+        cache = nil
+        local maintenant = Prenables(moi)
+        if not maintenant then return end
+        if connues then
+            for id, nom in pairs(maintenant) do
+                if not connues[id] then
+                    local texte = string.format(L.PERM_UNLOCKED, tostring(nom))
+                    if _G.UIErrorsFrame and _G.UIErrorsFrame.AddMessage then
+                        pcall(_G.UIErrorsFrame.AddMessage, _G.UIErrorsFrame, texte, 1, 0.82, 0)
+                    end
+                    if _G.DEFAULT_CHAT_FRAME then
+                        pcall(_G.DEFAULT_CHAT_FRAME.AddMessage, _G.DEFAULT_CHAT_FRAME, "|cffffd100QuestCore|r : " .. texte)
+                    end
+                    if _G.PlaySound and _G.SOUNDKIT and _G.SOUNDKIT.UI_QUEST_ROLLING_FORWARD_01 then
+                        pcall(_G.PlaySound, _G.SOUNDKIT.UI_QUEST_ROLLING_FORWARD_01)
+                    end
+                end
+            end
+        end
+        connues = maintenant
+        if NS.suivi and NS.suivi.Rendre then pcall(NS.suivi.Rendre) end
+    end
+    local f = CreateFrame("Frame")
+    for _, ev in ipairs({ "PLAYER_ENTERING_WORLD", "QUEST_TURNED_IN", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED" }) do
+        pcall(f.RegisterEvent, f, ev)
+    end
+    -- Le niveau et les quetes rendues sont relus par le jeu un instant
+    -- apres l'evenement : on verifie deux secondes plus tard.
+    f:SetScript("OnEvent", function()
+        if C_Timer and C_Timer.After then C_Timer.After(2, function() pcall(Verifier) end) end
+    end)
+end
+
 -- Pour ClassCore et CraftCore (leurs boutons Suivre / Ne plus suivre).
 _G.QuestCoreAPI = _G.QuestCoreAPI or {}
 local api = _G.QuestCoreAPI

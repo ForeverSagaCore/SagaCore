@@ -509,6 +509,7 @@ L.PERM_UNFOLLOW_ASK = "Больше не отслеживать классовы
 L.PERM_UNFOLLOW_HELP = "Убирает эту цель из отслеживания. Ваши задания не меняются."
 L.PERM_NOT_FOLLOWED = "Пока ничего не отслеживается"
 L.PERM_FOLLOW_HERE = "Следить за заданиями класса и профессий"
+L.PERM_UNLOCKED = "Доступно задание : %s"
 L.PERM_NOT_FOLLOWED_HOW = "Кнопка «Отслеживать» : ClassCore или CraftCore"
 L.PERM_WHY_SEASON = "Только во время праздника"
 L.PERM_WHY_PROF = "Нужна профессия"

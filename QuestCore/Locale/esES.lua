@@ -509,6 +509,7 @@ L.PERM_UNFOLLOW_ASK = "¿Dejar de seguir las misiones de clase y de profesión ?
 L.PERM_UNFOLLOW_HELP = "Quita este objetivo del seguimiento. Tus misiones no cambian."
 L.PERM_NOT_FOLLOWED = "Nada seguido por ahora"
 L.PERM_FOLLOW_HERE = "Seguir misiones de clase y profesión"
+L.PERM_UNLOCKED = "Misión disponible : %s"
 L.PERM_NOT_FOLLOWED_HOW = "Botón Seguir : ClassCore o CraftCore"
 L.PERM_WHY_SEASON = "Solo durante la festividad"
 L.PERM_WHY_PROF = "Requiere una profesión"
