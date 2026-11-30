@@ -1672,9 +1672,12 @@ local function RendreClasseMetiers(moi, index, y)
     if not (CM and moi and CM.Suivi()) then
         index = index + 1
         y = Poser(index, y, L.PERM_NOT_FOLLOWED, { uneLigne = true, couleur = { 0.6, 0.6, 0.6 } })
-        index = index + 1
-        y = Poser(index, y, L.PERM_NOT_FOLLOWED_HOW, { uneLigne = true, couleur = { 0.5, 0.5, 0.55 },
-            police = "GameFontHighlightSmall", petit = true })
+        -- Suivre d'ici, sans passer par ClassCore ou CraftCore.
+        if CM and moi then
+            index = index + 1
+            y = Poser(index, y, L.PERM_FOLLOW_HERE, { uneLigne = true, couleur = { 1, 0.82, 0 },
+                auClic = function() CM.Suivre(nil, true) end })
+        end
         return index, y
     end
     s.permOuverts = type(s.permOuverts) == "table" and s.permOuverts or {}
@@ -2105,7 +2108,7 @@ function suivi.Rendre()
         -- Classe et metiers : un onglet de plus, tant que l'objectif est suivi.
         local CM = NS.classeMetiers
         local avecPermanent = CM ~= nil and CM.Suivi()
-        if s.routeCategorie == "classe" and not avecPermanent then s.routeCategorie = nil end
+        -- L'onglet Classe et metiers est toujours la ; non suivi, il propose de suivre.
         -- Premiere fois : la sorte du dernier parcours choisi.
         if not s.routeCategorie then
             local choisi = NS.parcours and NS.parcours.Trouver(NS.ClePersonnage(), s.parcoursChoisi)
@@ -2122,7 +2125,7 @@ function suivi.Rendre()
             -- Classe et metiers : ce qui se fait maintenant.
             local okP, toutP = pcall(function() return avecPermanent and moi and CM.Tout(moi) or nil end)
             cadre.vuesRoute.classe:Compter((okP and toutP) and toutP.maintenant or 0)
-            cadre.vuesRoute.classe:SetShown(not s.replie and enItineraire and avecPermanent)
+            cadre.vuesRoute.classe:SetShown(not s.replie and enItineraire)
         end
         cadre.filetHaut:SetShown(not s.replie)
         cadre.tout:Hide()
