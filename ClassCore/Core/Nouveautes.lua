@@ -2,12 +2,30 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 3000001
+local VERSION = 3000002
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
-    { cle = "s3.0", titre = "3.0 : GloryCore et l'itinéraire qui choisit", periode = "28/11 au 28/11/2026", resume = "GloryCore rejoint la suite (des points pour chaque haut fait, des objectifs à votre rythme réel). L'itinéraire de QuestCore pèse les visites, les sacs et les rendus pour choisir le meilleur ordre. Toutes les fenêtres partagent le même pied : Commandes, Aide, Dernière mise à jour, Réglages, Fermer.", versions = {
+    { cle = "s3.0", titre = "3.0 : GloryCore et l'itinéraire qui choisit", periode = "28/11 au 30/11/2026", resume = "GloryCore rejoint la suite (des points pour chaque haut fait, des objectifs à votre rythme réel). L'itinéraire de QuestCore pèse les visites, les sacs et les rendus pour choisir le meilleur ordre. Toutes les fenêtres partagent le même pied : Commandes, Aide, Dernière mise à jour, Réglages, Fermer.", versions = {
+        { v = "3.0.2", date = "30/11/2026", titre = "Vider une zone, quêtes de classe et de métiers", blocs = {
+            { "p", "Vider une zone la finit vraiment, les quêtes de classe et de métiers ont leur suivi, et les quêtes se lisent mieux." },
+            { "h", "QuestCore" },
+            { "li", "**Vider une zone, refait.** Chaque quête restante est rangée : à faire ici, à faire ailleurs pour débloquer la suite de la zone, à faire ailleurs, ou bloquée. Tant qu'il reste quelque chose à faire dans la zone, la flèche ne quitte pas la zone. Le suivi dit en une ligne pourquoi une quête est bloquée (« Niveau 40 requis », « Après : … »), et « Rien à faire pour l'instant dans la zone » quand c'est le cas." },
+            { "li", "**Quêtes lancées par un objet.** La flèche mène aux monstres qui lâchent l'objet (« Objet à ramasser sur … »), et la carte les marque." },
+            { "li", "**Quêtes retirées du jeu.** Celles que Questie retire (absentes du jeu, doublons) ne sont plus jamais proposées." },
+            { "li", "**Disponibles et Mon histoire.** Disponibles montre toutes les quêtes à prendre maintenant, partout, par continent puis par distance, votre zone en tête. Mon histoire montre ce qui est à votre portée et ce que vous avez fait, zone par zone. Chaque quête : voir sur la carte, guider, toute la suite." },
+            { "li", "**Classe et métiers.** Un nouvel élément du suivi, à côté des itinéraires et du donjon : toutes vos quêtes de classe et de métiers dans l'ordre, avec leur état et ce qui les bloque, et un guidage vers tout ce qui est faisable maintenant." },
+            { "li", "**Carte.** Le titre d'un trajet tient dans le menu ; son nom complet et l'explication passent dans une infobulle." },
+            { "h", "ClassCore (bêta)" },
+            { "li", "**Suivre les quêtes de classe** : un bouton en haut de l'onglet Quêtes de classe, qui crée l'objectif dans le suivi de QuestCore (et le retire)." },
+            { "h", "CraftCore" },
+            { "li", "**Suivre les quêtes de métiers** : le même bouton sur la page Monter un métier." },
+            { "h", "Toute la suite" },
+            { "li", "**Fondu en marche en champ de bataille.** Le jeu y cache la vitesse : les fenêtres s'estompent quand même dès que vous bougez." },
+            { "li", "**MapCore** montre les objectifs que le jeu pose sur la carte (bases, tours, cimetières), avec leur nom en infobulle." },
+            { "d", "Contenu : CraftCore, QuestCore, MapCore, LegacyCore, StuffCore, FriendsCore 3.0.2 ; AuraCore, ClassCore et GloryCore 3.0.2 (bêta)." },
+        } },
         { v = "3.0.1", date = "28/11/2026", titre = "Itinéraire de zone et GloryCore plus justes", blocs = {
             { "p", "Correctif : l'itinéraire de zone reste dans sa zone, et GloryCore compte plus juste." },
             { "h", "QuestCore" },
