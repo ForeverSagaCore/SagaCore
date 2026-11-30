@@ -468,7 +468,16 @@ local function Poser(index, y, texte, options)
     if options.droite or options.etoile then
         -- Place reservee a droite (pourcentage, etoile) ; le texte s'arrete
         -- avant. Les positions verticales sont fixees apres la police.
-        l.texte:SetPoint("TOPRIGHT", l, "TOPRIGHT", -40, 0)
+        -- La place exacte de ce qui est a droite (etat, longue-vue) : le
+        -- texte ne passe jamais dessous.
+        local place = 40
+        if options.droite and l.droite.GetStringWidth then
+            local ok, w = pcall(l.droite.GetStringWidth, l.droite)
+            if ok and tonumber(w) then
+                place = math.max(place, math.ceil(w) + 8 + ((options.voir and not options.pion) and 24 or 0))
+            end
+        end
+        l.texte:SetPoint("TOPRIGHT", l, "TOPRIGHT", -place, 0)
     elseif options.don then
         l.texte:SetPoint("TOPRIGHT", l.don, "TOPLEFT", -4, -1)
     elseif options.pion or options.margeDroite then
@@ -1711,29 +1720,36 @@ local function RendreClasseMetiers(moi, index, y, quoi)
         local c = COULEUR_PERM[e.etat] or COULEUR_PERM.bloquee
         local droite = DROITE_PERM[e.etat] and L[DROITE_PERM[e.etat]] or nil
         local idQ = e.id
+        local afaire = e.etat ~= "faite"
+        local d = afaire and DonjonDe(idQ)
+        -- Les lignes sous le titre, comme une etape d'itineraire.
+        local details = {}
+        if d and d.nom then
+            table.insert(details, { string.format(L.TRACK_IN_DUNGEON, d.nom), { 1, 0.82, 0 }, "GameFontNormalSmall" })
+        end
+        if afaire and e.texte and (e.etat == "bloquee" or e.code == "objet") then
+            table.insert(details, { e.texte, { 0.6, 0.6, 0.6 } })
+        end
+        -- La longue-vue : sur la premiere ligne sous le titre (sur le titre
+        -- s'il n'y en a pas), le texte s'arretant avant elle.
+        local voir = afaire and function() VoirSurCarte(idQ, moi) end or nil
+        local surTitre = voir and #details == 0
         index = index + 1
         local haut = index
-        y = Poser(index, y, (rang and (rang .. ". ") or "") .. string.format("|cff%02x%02x%02x[%d]|r %s", math.floor(r * 255),
+        y = Poser(index, y, (rang and (rang .. ". ") or "") .. ((d and d.nom) and (NS.ref.IconeDonjon() .. " ") or "")
+            .. string.format("|cff%02x%02x%02x[%d]|r %s", math.floor(r * 255),
             math.floor(g * 255), math.floor(b * 255), e.niveauQuete or 0, e.nom), { uneLigne = true, titre = true,
             police = Police("ObjectiveTrackerHeaderFont", "GameFontNormal"), marque = MARQUE_PERM[e.etat],
             couleur = c, droite = droite, couleurDroite = c,
-            -- Partout pareil : clic sur le nom = sa fiche ; la longue-vue = la carte.
-            voir = e.etat ~= "faite" and function() VoirSurCarte(idQ, moi) end or nil,
+            voir = surTitre and voir or nil, margeDroite = surTitre and 22 or nil,
             survol = function(tt) NS.ref.InfobulleDeLaBase(tt, idQ, moi) end,
             auClic = function()
                 if NS.fenetre and NS.fenetre.OuvrirQuete then NS.fenetre.OuvrirQuete(moi.cle, idQ) end
             end })
-        if e.etat ~= "faite" then
-            local d = DonjonDe(idQ)
-            if d and d.nom then
-                index = index + 1
-                y = Poser(index, y, string.format(L.TRACK_IN_DUNGEON, d.nom), { retrait = 22, couleur = { 1, 0.82, 0 },
-                    police = "GameFontNormalSmall", petit = true, uneLigne = true })
-            end
-            if e.texte and (e.etat == "bloquee" or e.code == "objet") then
-                index = index + 1
-                y = Poser(index, y, e.texte, { retrait = 22, couleur = { 0.6, 0.6, 0.6 }, uneLigne = true })
-            end
+        for k, l in ipairs(details) do
+            index = index + 1
+            y = Poser(index, y, l[1], { retrait = 22, couleur = l[2], police = l[3], petit = l[3] ~= nil, uneLigne = true,
+                voir = k == 1 and voir or nil, margeDroite = (k == 1 and voir) and 22 or nil })
         end
         y = y + 6
         return haut
@@ -1766,7 +1782,7 @@ local function RendreClasseMetiers(moi, index, y, quoi)
         -- L'en-tete, comme celui d'un itineraire : se replie au clic.
         local cleSec = sec.cle .. ":sec"
         local ouvert = ouverts[cleSec]
-        if ouvert == nil then ouvert = #maintenant > 0 or #montrees == 1 end
+        if ouvert == nil then ouvert = true end
         local etait = ouvert
         local total = sec.total or 0
         index = index + 1
