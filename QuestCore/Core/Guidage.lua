@@ -1838,25 +1838,38 @@ TYPES.parcours = Commun({
 -- qui se debloque (niveau, metier, quete d'avant) s'y ajoute de lui-meme.
 -- Plus rien de faisable : on le dit, avec ce qui se debloquera le plus tot,
 -- et le guidage attend. Atteint quand tout est fait, ou plus rien de suivi.
+-- quoi : "classe", "metiers" (Core/ClasseMetiers.lua) ou "remarquables"
+-- (Core/Remarquables.lua, memes fonctions) : un guidage par onglet.
+local function SourcePermanente(quoi)
+    if quoi == "remarquables" then return NS.remarquables end
+    return NS.classeMetiers
+end
 TYPES.classeMetiers = Commun({
+    -- Un guidage par onglet : la classe, les metiers ou les suites
+    -- remarquables ne se confondent pas (EstActif, Basculer).
+    Cle = function(p) return tostring(p and p.quoi or "") end,
     Evenements = { "QUEST_LOG_UPDATE", "QUEST_TURNED_IN", "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED" },
     Libelle = function(p)
         if p and p.quoi == "classe" then return L.PERM_CLASS elseif p and p.quoi == "metiers" then return L.PERM_PROFS end
+        if p and p.quoi == "remarquables" then return L.NOTABLE_TITLE end
         return L.PERM_TITLE
     end,
     Preparer = function(p)
         local moi = Moi()
-        local CM = NS.classeMetiers
+        local CM = SourcePermanente(p and p.quoi)
         local quoi = p and p.quoi
         if not (moi and CM and CM.Suivi(quoi)) then return false end
         local g = CM.AGuider(moi, quoi)
         if #g.ids == 0 then return false, g.attendre and g.attendre.texte or L.PERM_NOTHING_NOW end
         return true
     end,
-    Reprendre = function(p) return NS.classeMetiers ~= nil and NS.classeMetiers.Suivi(p and p.quoi) end,
+    Reprendre = function(p)
+        local CM = SourcePermanente(p and p.quoi)
+        return CM ~= nil and CM.Suivi(p and p.quoi)
+    end,
     Etapes = function(p, etat)
         local moi = Moi()
-        local CM = NS.classeMetiers
+        local CM = SourcePermanente(p and p.quoi)
         local quoi = p and p.quoi
         if not moi then return nil, "loin" end
         if not (CM and CM.Suivi(quoi)) then return nil, "atteint" end

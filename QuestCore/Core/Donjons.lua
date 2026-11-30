@@ -181,7 +181,7 @@ end
 -- Les donjons ou se font certains objectifs d'une quete qui n'est pas une
 -- quete de donjon (par exemple un objet qui ne tombe que dans une instance).
 -- Un objectif compte seulement si toutes ses sources sont dans des donjons.
--- Donnees fixes de la base : la reponse est gardee.
+-- Donnees fixes de la base : une reponse trouvee est gardee.
 local objectifsConnus = {}
 local function ZonesDe(entite, idE)
     local sp = Lire(entite, idE, "spawns")
@@ -190,11 +190,11 @@ local function ZonesDe(entite, idE)
     return z
 end
 function donjons.ObjectifsEnDonjon(id)
-    if objectifsConnus[id] ~= nil then return objectifsConnus[id] or nil end
+    if objectifsConnus[id] then return objectifsConnus[id] end
     if not enIndex then Index() end
     if not next(donjonParZone) then return nil end
     local o = Lire("QuestDB", id, "objectives")
-    if type(o) ~= "table" then objectifsConnus[id] = false return nil end
+    if type(o) ~= "table" then return nil end
     local trouves, vus = {}, {}
     -- Un objectif : ses sources { { entite, id } } ; le donjon s'il est le
     -- seul endroit ou elles se trouvent.
@@ -233,8 +233,11 @@ function donjons.ObjectifsEnDonjon(id)
             end
         end
     end
-    objectifsConnus[id] = (#trouves > 0) and trouves or false
-    return objectifsConnus[id] or nil
+    -- Seule une reponse trouvee est gardee : la base se charge peu a peu au
+    -- debut, un « rien » trop tot ne doit pas rester.
+    if #trouves == 0 then return nil end
+    objectifsConnus[id] = trouves
+    return trouves
 end
 
 -- Ce qu'on dit d'une quete et des donjons, en une ligne, ou nil : « Se fait

@@ -23,6 +23,7 @@ Core\Aides.lua
 Core\Nouveautes.lua
 Core\Messages.lua
 Data\Reveal.lua
+Data\Remarquables.lua
 Core\Objets.lua
 Core\Emplacements.lua
 Core\Equipement.lua
@@ -35,6 +36,7 @@ Core\Donjons.lua
 Core\Disponibles.lua
 Core\Pages.lua
 Core\ClasseMetiers.lua
+Core\Remarquables.lua
 UI\Charte.lua
 UI\Manette.lua
 UI\Equipement.lua

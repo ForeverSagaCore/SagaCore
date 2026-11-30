@@ -1688,21 +1688,35 @@ local DROITE_PERM = { rendre = "TRACK_SECTION_DONE", cours = "TRACK_SECTION_ACTI
 -- est fait, jamais avant.
 -- (Core/ClasseMetiers.lua : le meme calcul pour la fenetre.)
 local function PourcentPermanent(f, tot) return NS.classeMetiers.Pourcent(f, tot) end
+-- Les onglets permanents de l'itineraire et leur source : Classe et metiers
+-- (Core/ClasseMetiers.lua) ou les suites remarquables (Core/Remarquables.lua),
+-- qui ont les memes fonctions (Suivi, Suivre, Tout, AGuider). Pour chacun,
+-- ses textes (cles de langue) : suivre, guider, ne plus suivre.
+local PERMANENTS = {
+    classe = { source = function() return NS.classeMetiers end, suivre = "PERM_FOLLOW_CLASS", guider = "PERM_GUIDE_CLASS",
+        demander = "PERM_UNFOLLOW_ASK" },
+    metiers = { source = function() return NS.classeMetiers end, suivre = "PERM_FOLLOW_PROFS", guider = "PERM_GUIDE_PROFS",
+        demander = "PERM_UNFOLLOW_ASK" },
+    remarquables = { source = function() return NS.remarquables end, suivre = "NOTABLE_FOLLOW", guider = "NOTABLE_GUIDE",
+        demander = "NOTABLE_UNFOLLOW_ASK" },
+}
 -- Compte d'un onglet : faisables maintenant, faites, total. Le premier est
 -- le chiffre de l'onglet rond, et celui de « A faire maintenant (N) ».
 local function CompterPermanent(tout, quoi) return NS.classeMetiers.Compter(tout, quoi) end
 
--- quoi : "classe" (l'onglet Quetes de classe) ou "metiers" (Quetes de metiers).
+-- quoi : "classe" (l'onglet Quetes de classe), "metiers" (Quetes de metiers)
+-- ou "remarquables" (Suites remarquables) : une cle de PERMANENTS.
 local function RendreClasseMetiers(moi, index, y, quoi)
     local s = Reglages()
-    local CM = NS.classeMetiers
+    local def = PERMANENTS[quoi]
+    local CM = def and def.source()
     if not (CM and moi and CM.Suivi(quoi)) then
         index = index + 1
         y = Poser(index, y, L.PERM_NOT_FOLLOWED, { uneLigne = true, couleur = { 0.6, 0.6, 0.6 } })
         -- Suivre d'ici, sans passer par ClassCore ou CraftCore.
         if CM and moi then
             index = index + 1
-            y = Poser(index, y, quoi == "classe" and L.PERM_FOLLOW_CLASS or L.PERM_FOLLOW_PROFS,
+            y = Poser(index, y, L[def.suivre],
                 { uneLigne = true, couleur = { 1, 0.82, 0 }, auClic = function() CM.Suivre(quoi, true) end })
         end
         return index, y
@@ -1768,8 +1782,17 @@ local function RendreClasseMetiers(moi, index, y, quoi)
     -- place de la quete dans la suite (deux faites : la suite commence a 3).
     -- Rend { { e, rang, suivante } } et le nombre de quetes deroulees.
     -- (Core/ClasseMetiers.lua : la meme regle pour la fenetre.)
-    local function Lignes(c) return CM.LignesDeSuite(c) end
+    local function Lignes(c) return NS.classeMetiers.LignesDeSuite(c) end
     local function Suite(c)
+        -- Une suite remarquable : son nom, puis pourquoi elle l'est, une
+        -- ligne chacun, avant ses quetes.
+        if c.pourquoi then
+            index = index + 1
+            y = Poser(index, y, c.titre or "", { uneLigne = true, couleur = { 1, 1, 1 }, police = "GameFontNormal" }) + 2
+            index = index + 1
+            y = Poser(index, y, c.pourquoi, { uneLigne = true, couleur = { 0.6, 0.6, 0.6 }, police = "GameFontNormalSmall",
+                petit = true }) + 4
+        end
         local hauts = {}
         for _, l in ipairs((Lignes(c))) do table.insert(hauts, LigneQuete(l.e, l.rang, l.suivante)) end
         for k = 1, #hauts - 1 do Trait(Ligne(hauts[k]), Ligne(hauts[k + 1])) end
@@ -1777,10 +1800,10 @@ local function RendreClasseMetiers(moi, index, y, quoi)
     end
     local montrees = {}
     for _, sec in ipairs(tout.sections) do
-        if (quoi == "classe") == (sec.cle == "classe") then table.insert(montrees, sec) end
+        if NS.classeMetiers.DansOnglet(sec, quoi) then table.insert(montrees, sec) end
     end
     for _, sec in ipairs(montrees) do
-        local maintenant, plusTard, faites = CM.Grouper(sec)
+        local maintenant, plusTard, faites = NS.classeMetiers.Grouper(sec)
         -- L'en-tete, comme celui d'un itineraire : se replie au clic.
         local cleSec = sec.cle .. ":sec"
         local ouvert = ouverts[cleSec]
@@ -1831,7 +1854,7 @@ RendreVueParcours = function(moi, index, y)
     local s = Reglages()
     local categorie = s.routeCategorie or "divers"
     if categorie == "recolte" then return RendreTournee(index, y) end
-    if categorie == "classe" or categorie == "metiers" then return RendreClasseMetiers(moi, index, y, categorie) end
+    if PERMANENTS[categorie] then return RendreClasseMetiers(moi, index, y, categorie) end
     local cle = NS.ClePersonnage()
     -- Les parcours termines s'en vont d'eux-memes (et leur guidage avec).
     if moi and NS.parcours and NS.parcours.Nettoyer then
@@ -2205,12 +2228,13 @@ function suivi.Rendre()
         if cadre.vuesRoute then
             cadre.vuesRoute.divers:Compter(nDivers)
             cadre.vuesRoute.donjons:Compter(nDonjons)
-            -- Classe et metiers : ce qui se fait maintenant.
-            local okP, toutP = pcall(function() return avecPermanent and moi and CM.Tout(moi) or nil end)
-            cadre.vuesRoute.classe:Compter((okP and toutP) and (CompterPermanent(toutP, "classe")) or 0)
-            cadre.vuesRoute.metiers:Compter((okP and toutP) and (CompterPermanent(toutP, "metiers")) or 0)
-            cadre.vuesRoute.classe:SetShown(not s.replie and enItineraire)
-            cadre.vuesRoute.metiers:SetShown(not s.replie and enItineraire)
+            -- Classe, metiers et suites remarquables : ce qui se fait maintenant.
+            for quoi, def in pairs(PERMANENTS) do
+                local src = def.source()
+                local okP, toutP = pcall(function() return src and moi and src.Suivi(quoi) and src.Tout(moi) or nil end)
+                cadre.vuesRoute[quoi]:Compter((okP and toutP) and (CompterPermanent(toutP, quoi)) or 0)
+                cadre.vuesRoute[quoi]:SetShown(not s.replie and enItineraire)
+            end
         end
         cadre.filetHaut:SetShown(not s.replie)
         cadre.tout:Hide()
@@ -2239,9 +2263,11 @@ function suivi.Rendre()
         local function XP(n) return (n and n > 0) and (NS.ref.NombreLisible(n) .. " XP") or nil end
         local function Quetes(n) return string.format(n > 1 and L.TRACK_N_QUESTS or L.TRACK_1_QUEST, n) end
         -- Ce que montre l'onglet : le parcours choisi, ou les favoris.
-        if s.vue == "parcours" and (s.routeCategorie == "classe" or s.routeCategorie == "metiers") and CM and moi then
-            -- Quetes de classe ou de metiers : ce qui se fait maintenant.
-            local n, f, tot = CompterPermanent(CM.Tout(moi), s.routeCategorie)
+        local srcBilan = s.vue == "parcours" and PERMANENTS[s.routeCategorie] and PERMANENTS[s.routeCategorie].source()
+        if srcBilan and moi then
+            -- Quetes de classe, de metiers ou suites remarquables : ce qui se
+            -- fait maintenant.
+            local n, f, tot = CompterPermanent(srcBilan.Tout(moi), s.routeCategorie)
             Titre(string.format(L.PERM_BILAN_NOW, n), tot > 0 and (PourcentPermanent(f, tot) .. " %") or nil)
         elseif s.vue == "parcours" and NS.parcours then
             local liste = NS.parcours.Liste(NS.ClePersonnage())
@@ -2325,20 +2351,23 @@ function suivi.Rendre()
         end
         -- Classe et metiers : Guider (ou Arreter), et Ne plus suivre (apres
         -- confirmation) ; rien d'autre.
-        if s.vue == "parcours" and (categorie == "classe" or categorie == "metiers") and CM and CM.Suivi(categorie) then
+        local defPerm = PERMANENTS[categorie]
+        local srcPerm = defPerm and defPerm.source()
+        if s.vue == "parcours" and srcPerm and srcPerm.Suivi(categorie) then
             local SG = NS.suite or _G.CoreSuite
-            -- Un guidage par onglet : la classe seule, ou les metiers seuls.
+            -- Un guidage par onglet : la classe seule, les metiers seuls, ou
+            -- les suites remarquables seules.
             local params = { quoi = categorie }
             local ici = NS.guidage.EstActif("classeMetiers", params)
             -- Ce que Guider fera, dit precisement : combien de quetes, lesquelles.
             local moiG = NS.base.PersoParCle and NS.base.PersoParCle(NS.ClePersonnage())
-            local okG, ag = pcall(CM.AGuider, moiG, categorie)
+            local okG, ag = pcall(srcPerm.AGuider, moiG, categorie)
             local nG = (okG and ag and #ag.ids) or 0
             table.insert(boutons, { ici and L.GUIDE_STOP or L.GUIDE_START,
                 function() NS.guidage.Basculer("classeMetiers", params) end,
-                string.format(categorie == "classe" and L.PERM_GUIDE_CLASS or L.PERM_GUIDE_PROFS, nG) .. "\n\n" .. L.GUIDE_HELP })
+                string.format(L[defPerm.guider], nG) .. "\n\n" .. L.GUIDE_HELP })
             table.insert(boutons, { L.PERM_UNFOLLOW, function()
-                Demander(L.PERM_UNFOLLOW_ASK, function() CM.Suivre(categorie, false) end)
+                Demander(L[defPerm.demander], function() srcPerm.Suivre(categorie, false) end)
             end, L.PERM_UNFOLLOW_HELP })
             if ici and SG and SG.PeutChangerDeGuide and SG.PeutChangerDeGuide() then
                 table.insert(boutons, { L.GUIDE_SWITCH, function() SG.ChangerDeGuide() end, L.GUIDE_SWITCH_HELP })
@@ -3262,8 +3291,10 @@ local function Construire()
         { "donjons", L.TRACK_ROUTE_DUNGEON, "Dungeon", "Interface\\Minimap\\Dungeon" },
         -- Classe et metiers : l'objectif permanent (Core/ClasseMetiers.lua).
         { "classe", L.PERM_CLASS, nil, "Interface\\Icons\\INV_Misc_Book_09", true },
-        { "metiers", L.PERM_PROFS, nil, "Interface\\Icons\\Trade_BlackSmithing", true } }) do
-        local b = OngletRond(rang, v, 4)
+        { "metiers", L.PERM_PROFS, nil, "Interface\\Icons\\Trade_BlackSmithing", true },
+        -- Suites remarquables (Core/Remarquables.lua) : recompenses hors du commun.
+        { "remarquables", L.NOTABLE_TITLE, nil, "Interface\\Icons\\INV_Misc_Bag_10", true } }) do
+        local b = OngletRond(rang, v, 5)
         local cle = v[1]
         b:SetScript("OnClick", function()
             Reglages().routeCategorie = cle
