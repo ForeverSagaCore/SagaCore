@@ -77,10 +77,12 @@ end
 -- Index (une fois) : chaque donjon et toutes ses quetes, avec ses niveaux.
 local index
 local queteVersDonjon = {}
+local donjonParZone = {}
 local function Index()
     if index then return index end
     local base = TableDeLaBase()
     local liste, parZone = {}, {}
+    donjonParZone = parZone
     for zone, d in pairs(base or {}) do
         if not EXCLUS[zone] and type(d) == "table" then
             local entrees = {}
@@ -162,6 +164,79 @@ end
 function donjons.DeQuete(id)
     Index()
     return queteVersDonjon[id]
+end
+
+-- Les donjons ou se font certains objectifs d'une quete qui n'est pas une
+-- quete de donjon (par exemple un objet qui ne tombe que dans une instance).
+-- Un objectif compte seulement si toutes ses sources sont dans des donjons.
+-- Donnees fixes de la base : la reponse est gardee.
+local objectifsConnus = {}
+local function ZonesDe(entite, idE)
+    local sp = Lire(entite, idE, "spawns")
+    local z = {}
+    if type(sp) == "table" then for zone in pairs(sp) do table.insert(z, tonumber(zone)) end end
+    return z
+end
+function donjons.ObjectifsEnDonjon(id)
+    if objectifsConnus[id] ~= nil then return objectifsConnus[id] or nil end
+    Index()
+    if not next(donjonParZone) then return nil end
+    local o = Lire("QuestDB", id, "objectives")
+    if type(o) ~= "table" then objectifsConnus[id] = false return nil end
+    local trouves, vus = {}, {}
+    -- Un objectif : ses sources { { entite, id } } ; le donjon s'il est le
+    -- seul endroit ou elles se trouvent.
+    local function Objectif(sources)
+        local d1, dehors = nil, #sources == 0
+        for _, src in ipairs(sources) do
+            local zones = ZonesDe(src[1], src[2])
+            if #zones == 0 then dehors = true end
+            for _, zone in ipairs(zones) do
+                local d = donjonParZone[zone]
+                if d then d1 = d1 or d else dehors = true end
+            end
+        end
+        if d1 and not dehors and not vus[d1] then vus[d1] = true table.insert(trouves, d1) end
+    end
+    for _, c in ipairs(type(o[1]) == "table" and o[1] or {}) do
+        if type(c) == "table" and tonumber(c[1]) then Objectif({ { "NpcDB", tonumber(c[1]) } }) end
+    end
+    for _, c in ipairs(type(o[2]) == "table" and o[2] or {}) do
+        if type(c) == "table" and tonumber(c[1]) then Objectif({ { "ObjectDB", tonumber(c[1]) } }) end
+    end
+    for _, c in ipairs(type(o[3]) == "table" and o[3] or {}) do
+        local objet = type(c) == "table" and tonumber(c[1])
+        if objet then
+            local vendeurs, autres = Lire("ItemDB", objet, "vendors"), Lire("ItemDB", objet, "itemDrops")
+            local achetable = (type(vendeurs) == "table" and #vendeurs > 0) or (type(autres) == "table" and #autres > 0)
+            if not achetable then
+                local sources = {}
+                for _, n in ipairs(type(Lire("ItemDB", objet, "npcDrops")) == "table" and Lire("ItemDB", objet, "npcDrops") or {}) do
+                    table.insert(sources, { "NpcDB", n })
+                end
+                for _, n in ipairs(type(Lire("ItemDB", objet, "objectDrops")) == "table" and Lire("ItemDB", objet, "objectDrops") or {}) do
+                    table.insert(sources, { "ObjectDB", n })
+                end
+                Objectif(sources)
+            end
+        end
+    end
+    objectifsConnus[id] = (#trouves > 0) and trouves or false
+    return objectifsConnus[id] or nil
+end
+
+-- Ce qu'on dit d'une quete et des donjons, en une ligne, ou nil : « Se fait
+-- dans le donjon : X » pour une quete de donjon ; sinon, s'il y en a, les
+-- donjons ou se font certains de ses objectifs.
+function donjons.TexteDonjon(id)
+    local L = NS.L
+    local d = donjons.DeQuete(id)
+    if d and d.nom then return string.format(L.TRACK_IN_DUNGEON, d.nom) end
+    local liste = donjons.ObjectifsEnDonjon(id)
+    if not liste then return nil end
+    local noms = {}
+    for _, x in ipairs(liste) do table.insert(noms, x.nom or "?") end
+    return string.format(#noms > 1 and L.TRACK_PART_DUNGEONS or L.TRACK_PART_DUNGEON, table.concat(noms, ", "))
 end
 
 -- Quete qui se prend dans le donjon : un objet ramasse qui la donne, ou

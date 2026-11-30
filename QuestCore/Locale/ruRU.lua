@@ -522,3 +522,5 @@ L.PERM_NOT_FOLLOWED_HOW = "Кнопка «Отслеживать» : ClassCore �
 L.PERM_WHY_SEASON = "Только во время праздника"
 L.PERM_WHY_PROF = "Нужна профессия"
 L.PERM_WHY_LEVEL_SKILL = "Уровень %d и %s %d"
+L.TRACK_PART_DUNGEON = "Одна цель выполняется в подземелье : %s"
+L.TRACK_PART_DUNGEONS = "Некоторые цели выполняются в подземельях : %s"

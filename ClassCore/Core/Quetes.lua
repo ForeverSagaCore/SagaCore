@@ -80,9 +80,10 @@ function Q.Indexer()
             local id = ids[i]
             local classes = tonumber(Lire("QuestDB", id, "requiredClasses")) or 0
             if classes ~= 0 then
-                local special = tonumber(Lire("QuestDB", id, "specialFlags")) or 0
                 local debut = Lire("QuestDB", id, "startedBy")
-                if not Bit(special, 1) and not Retiree(debut) then
+                -- Les quetes a repeter d'une classe (par exemple une cargaison a
+                -- reprendre) en font partie : seule cette classe peut les faire.
+                if not Retiree(debut) then
                     index[id] = {
                         id = id, classes = classes,
                         races = tonumber(Lire("QuestDB", id, "requiredRaces")) or 0,

@@ -749,6 +749,12 @@ function suivi.PoserFavori(id, oui)
     suivi.Rendre()
 end
 
+-- Ce qu'une ligne de quete dit des donjons : quete de donjon, ou objectifs
+-- qui ne se font que dans un donjon (Core/Donjons.lua). nil sinon.
+local function TexteDonjon(id)
+    return NS.donjons and NS.donjons.TexteDonjon and NS.donjons.TexteDonjon(id) or nil
+end
+
 -- Longue-vue : la quete sur la carte de QuestCore (objectifs, rendu ou
 -- donneur), sans fleche de guidage.
 local function VoirSurCarte(id, moi)
@@ -784,7 +790,7 @@ local function RendreQuete(moi, quetes, id, index, y, prefixe)
     local ligneRendu, avecRecompense, yApresTitre, yFinMoi
     index = index + 1
     -- Quete qui se fait dans une instance : l'icone de donjon devant son niveau.
-    local donjonQ = NS.donjons and NS.donjons.DeQuete and NS.donjons.DeQuete(id) and (NS.ref.IconeDonjon() .. " ") or ""
+    local donjonQ = TexteDonjon(id) and (NS.ref.IconeDonjon() .. " ") or ""
     y = Poser(index, y, (prefixe or "") .. donjonQ .. string.format("|cff%02x%02x%02x[%d]|r %s", math.floor(r * 255),
         math.floor(g * 255), math.floor(b * 255), q.niveau or 0, q.titre or ("#" .. id)), { uneLigne = true,
         police = Police("ObjectiveTrackerHeaderFont", "GameFontNormal"), couleur = { 1, 0.82, 0 }, titre = true,
@@ -879,9 +885,10 @@ local function RendreQuete(moi, quetes, id, index, y, prefixe)
             -- sans objectif localise, qui reprend la quete.
             -- Une quete de donjon le dit en clair : elle se fait a l'interieur.
             local dQ = NS.donjons and NS.donjons.DeQuete and NS.donjons.DeQuete(id)
-            if dQ and dQ.nom then
+            local texteQ = TexteDonjon(id)
+            if texteQ then
                 index = index + 1
-                y = Poser(index, y, string.format(L.TRACK_IN_DUNGEON, dQ.nom), { retrait = 22,
+                y = Poser(index, y, texteQ, { retrait = 22,
                     couleur = { 1, 0.82, 0 }, police = "GameFontNormalSmall", petit = true, uneLigne = true })
             end
             local ou, parQui = NS.ref.OuSeFait(id)
@@ -1455,7 +1462,7 @@ RendreEtapeBase = function(moi, id, rang, e, index, y, pion)
         return { pion = p1, voir = v1, marge = p1 and 42 or nil }
     end
     index = index + 1
-    local donjonE = NS.donjons and NS.donjons.DeQuete and NS.donjons.DeQuete(id) and (NS.ref.IconeDonjon() .. " ") or ""
+    local donjonE = TexteDonjon(id) and (NS.ref.IconeDonjon() .. " ") or ""
     y = Poser(index, y, (rang and (rang .. ". ") or "") .. donjonE .. string.format("|cff%02x%02x%02x[%d]|r %s", math.floor(r * 255),
         math.floor(g * 255), math.floor(b * 255), niveau, NS.ref.NomDeQuete(id, moi)), { uneLigne = true,
         police = Police("ObjectiveTrackerHeaderFont", "GameFontNormal"), titre = true,
@@ -1482,11 +1489,11 @@ RendreEtapeBase = function(moi, id, rang, e, index, y, pion)
             suivi.Rendre()
         end })
     if not replieE then
-        local dE = NS.donjons and NS.donjons.DeQuete and NS.donjons.DeQuete(id)
-        if dE and dE.nom then
+        local texteE = TexteDonjon(id)
+        if texteE then
             index = index + 1
             local ic = Icones()
-            y = Poser(index, y, string.format(L.TRACK_IN_DUNGEON, dE.nom), { retrait = 22, couleur = { 1, 0.82, 0 },
+            y = Poser(index, y, texteE, { retrait = 22, couleur = { 1, 0.82, 0 },
                 police = "GameFontNormalSmall", petit = true, uneLigne = true, pion = ic.pion, voir = ic.voir, margeDroite = ic.marge })
         end
         local groupeE = TexteDuGroupe(id)
@@ -1734,11 +1741,11 @@ local function RendreClasseMetiers(moi, index, y, quoi)
         local droite = not suivante and DROITE_PERM[e.etat] and L[DROITE_PERM[e.etat]] or nil
         local idQ = e.id
         local afaire = e.etat ~= "faite"
-        local d = afaire and DonjonDe(idQ)
+        local texteD = afaire and TexteDonjon(idQ)
         -- Les lignes sous le titre, comme une etape d'itineraire.
         local details = {}
-        if d and d.nom then
-            table.insert(details, { string.format(L.TRACK_IN_DUNGEON, d.nom), { 1, 0.82, 0 }, "GameFontNormalSmall" })
+        if texteD then
+            table.insert(details, { texteD, { 1, 0.82, 0 }, "GameFontNormalSmall" })
         end
         if not suivante and afaire and e.texte and (e.etat == "bloquee" or e.code == "objet") then
             table.insert(details, { e.texte, { 0.6, 0.6, 0.6 } })
@@ -1753,7 +1760,7 @@ local function RendreClasseMetiers(moi, index, y, quoi)
             e.niveauQuete or 0)
         index = index + 1
         local haut = index
-        y = Poser(index, y, (rang and (rang .. ". ") or "") .. ((d and d.nom) and (NS.ref.IconeDonjon() .. " ") or "")
+        y = Poser(index, y, (rang and (rang .. ". ") or "") .. (texteD and (NS.ref.IconeDonjon() .. " ") or "")
             .. niveauTexte .. " " .. e.nom, { uneLigne = true, titre = true,
             police = Police("ObjectiveTrackerHeaderFont", "GameFontNormal"), marque = suivante and "suite" or MARQUE_PERM[e.etat],
             couleur = c, droite = droite, couleurDroite = c,
