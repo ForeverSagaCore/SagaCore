@@ -120,7 +120,7 @@ local function PointDeQuete(id, moi, continent, jx, jy, utilises, zoneSeule, ave
     local donjon = D and D.DeQuete and D.DeQuete(id)
     local EstInstance = NS.carte.EstInstance
     local entreesVues, entrees = {}, {}
-    local farmVu = false
+    local farmVu, objectifVu = false, false
     for _, pt in ipairs(points) do
         if zoneSeule and pt.carte and not DansLaCarte(pt.carte, zoneSeule) then
             -- Hors de la zone : pas vise.
@@ -132,6 +132,7 @@ local function PointDeQuete(id, moi, continent, jx, jy, utilises, zoneSeule, ave
             local deja = x and utilises and ((voulu == "objectif" and utilises[CleDePoint(id, x, y)])
                 or (pt.farm and utilises[CleDeFarm(id, x, y)]))
             if deja and pt.farm then farmVu = true end
+            if deja and voulu == "objectif" and not pt.farm then objectifVu = true end
             if x and not deja then
                 local d = (x - jx) ^ 2 + (y - jy) ^ 2
                 if not meilleur or d < meilleur then
@@ -146,6 +147,16 @@ local function PointDeQuete(id, moi, continent, jx, jy, utilises, zoneSeule, ave
     -- Tous les lieux de l'objet de depart vus : on refait le tour.
     if farmVu and not reprise and utilises then
         local prefixe = "f" .. tostring(id) .. ":"
+        for cle in pairs(utilises) do
+            if string.sub(cle, 1, #prefixe) == prefixe then utilises[cle] = nil end
+        end
+        return PointDeQuete(id, moi, continent, jx, jy, utilises, zoneSeule, avecObjets, true)
+    end
+    -- Tous les lieux d'un objectif visites, et la quete pas finie : etre
+    -- passe sur place ne la fait pas. On refait le tour (le plus proche
+    -- d'abord), le guidage continue de dire quoi y faire.
+    if objectifVu and enCours and not reprise and utilises then
+        local prefixe = tostring(id) .. ":"
         for cle in pairs(utilises) do
             if string.sub(cle, 1, #prefixe) == prefixe then utilises[cle] = nil end
         end
