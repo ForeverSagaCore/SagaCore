@@ -104,6 +104,7 @@ TITRES = {
     "2.5.6": "Détours, commerce des caisses et entre joueurs",
     "3.0.0": "GloryCore, itinéraire qui choisit, pied commun",
     "3.0.1": "Itinéraire de zone et GloryCore plus justes",
+    "3.0.2": "Vider une zone, quêtes de classe et de métiers",
 }
 
 # Versions sans fichier de notes : ce qu'elles ont apporte.
