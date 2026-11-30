@@ -186,7 +186,9 @@ end
 local CAMPS = { Alliance = 1 + 4 + 8 + 64, Horde = 2 + 16 + 32 + 128 }
 local function Admise(f, p)
     local idClasse = NS.classes.ID[p.classe or ""]
-    if not idClasse or not Bit(f.classes, idClasse) then return false end
+    -- Une quete de classe : reservee a cette seule classe. Celles ouvertes a
+    -- plusieurs classes (ensembles de raid, artisanat) n'en sont pas.
+    if not idClasse or f.classes ~= 2 ^ (idClasse - 1) then return false end
     if f.races ~= 0 then
         if p.race then return Bit(f.races, p.race) end
         if p.camp and CAMPS[p.camp] then return UnBitCommun(f.races, CAMPS[p.camp]) end
