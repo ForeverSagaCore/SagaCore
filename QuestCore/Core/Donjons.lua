@@ -78,6 +78,7 @@ end
 local index
 local queteVersDonjon = {}
 local donjonParZone = {}
+local enIndex = false
 local function Index()
     if index then return index end
     local base = TableDeLaBase()
@@ -96,7 +97,7 @@ local function Index()
             end
             local nomJeu = NS.Appeler(NS.Lecture("C_Map.GetAreaInfo"), zone)
             local entree = { zone = zone, nomBase = d[1], nom = (type(nomJeu) == "string" and nomJeu ~= "") and nomJeu or d[1],
-                raid = RAIDS[zone] == true, entrees = entrees, ids = {}, niveaux = {} }
+                raid = RAIDS[zone] == true, entrees = entrees, ids = {}, objectifs = {}, niveaux = {} }
             table.insert(liste, entree)
             parZone[zone] = entree
             for _, autre in ipairs(type(d[2]) == "table" and d[2] or {}) do parZone[autre] = entree end
@@ -114,12 +115,23 @@ local function Index()
             if niveau and niveau > 0 then table.insert(d.niveaux, niveau) end
         end
     end
+    -- Les quetes rangees ailleurs (classe, metier...) dont des objectifs ne
+    -- se font que dans un donjon : elles comptent aussi pour ce donjon.
+    enIndex = true
+    for _, id in ipairs(ids) do
+        local zone = tonumber(Lire("QuestDB", id, "zoneOrSort"))
+        if zone and zone < 0 and not queteVersDonjon[id] then
+            local ok, l = pcall(donjons.ObjectifsEnDonjon, id)
+            for _, d in ipairs(ok and l or {}) do table.insert(d.objectifs, id) end
+        end
+    end
+    enIndex = false
     -- Niveaux du donjon : ceux du Journal des donjons (en direct, sinon sa
     -- copie) ; a defaut seulement, ceux de ses quetes (15e au 85e centile).
     local journal = NiveauxDuJournal()
     local gardes = {}
     for _, d in ipairs(liste) do
-        if #d.ids > 0 then
+        if #d.ids > 0 or #d.objectifs > 0 then
             local ref = (journal and journal[Cle(d.nomBase)]) or NIVEAUX_REFERENCE[d.zone]
             if ref then
                 d.mini, d.maxi = ref[1], ref[2]
@@ -179,7 +191,7 @@ local function ZonesDe(entite, idE)
 end
 function donjons.ObjectifsEnDonjon(id)
     if objectifsConnus[id] ~= nil then return objectifsConnus[id] or nil end
-    Index()
+    if not enIndex then Index() end
     if not next(donjonParZone) then return nil end
     local o = Lire("QuestDB", id, "objectives")
     if type(o) ~= "table" then objectifsConnus[id] = false return nil end
@@ -268,7 +280,10 @@ end
 -- nil s'il n'a aucune quete pour lui.
 local function PourLePerso(p, d, avecRetirees)
     local restantes, faites, total, faitesIds = {}, 0, 0, {}
-    for _, id in ipairs(d.ids) do
+    local toutes = {}
+    for _, id in ipairs(d.ids) do table.insert(toutes, id) end
+    for _, id in ipairs(d.objectifs or {}) do table.insert(toutes, id) end
+    for _, id in ipairs(toutes) do
         local admise = not NS.histoire or NS.histoire.Admise(p, id)
         local faite = p.faites and p.faites[id]
         local retiree = NS.histoire and NS.histoire.Retiree and NS.histoire.Retiree(id)
