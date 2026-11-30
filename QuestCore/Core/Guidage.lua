@@ -1829,22 +1829,27 @@ TYPES.parcours = Commun({
 -- et le guidage attend. Atteint quand tout est fait, ou plus rien de suivi.
 TYPES.classeMetiers = Commun({
     Evenements = { "QUEST_LOG_UPDATE", "QUEST_TURNED_IN", "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED" },
-    Libelle = function() return L.PERM_TITLE end,
-    Preparer = function()
+    Libelle = function(p)
+        if p and p.quoi == "classe" then return L.PERM_CLASS elseif p and p.quoi == "metiers" then return L.PERM_PROFS end
+        return L.PERM_TITLE
+    end,
+    Preparer = function(p)
         local moi = Moi()
         local CM = NS.classeMetiers
-        if not (moi and CM and CM.Suivi()) then return false end
-        local g = CM.AGuider(moi)
+        local quoi = p and p.quoi
+        if not (moi and CM and CM.Suivi(quoi)) then return false end
+        local g = CM.AGuider(moi, quoi)
         if #g.ids == 0 then return false, g.attendre and g.attendre.texte or L.PERM_NOTHING_NOW end
         return true
     end,
-    Reprendre = function() return NS.classeMetiers ~= nil and NS.classeMetiers.Suivi() end,
-    Etapes = function(_, etat)
+    Reprendre = function(p) return NS.classeMetiers ~= nil and NS.classeMetiers.Suivi(p and p.quoi) end,
+    Etapes = function(p, etat)
         local moi = Moi()
         local CM = NS.classeMetiers
+        local quoi = p and p.quoi
         if not moi then return nil, "loin" end
-        if not (CM and CM.Suivi()) then return nil, "atteint" end
-        local g = CM.AGuider(moi)
+        if not (CM and CM.Suivi(quoi)) then return nil, "atteint" end
+        local g = CM.AGuider(moi, quoi)
         if #g.ids == 0 then
             if g.toutFait then return nil, "atteint" end
             if g.attente then return nil, "loin", L.PERM_READING end

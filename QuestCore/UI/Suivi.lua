@@ -1665,18 +1665,35 @@ end
 local MARQUE_PERM = { faite = "fait", rendre = true, cours = false, prendre = "prendre", bloquee = "suite" }
 local COULEUR_PERM = { faite = { 0.25, 0.9, 0.25 }, rendre = { 0.31, 0.82, 0.41 }, cours = { 1, 0.82, 0 },
     prendre = { 1, 0.82, 0 }, bloquee = { 0.6, 0.6, 0.6 } }
-local DROITE_PERM = { rendre = "TRACK_SECTION_DONE", cours = "TRACK_SECTION_ACTIVE", prendre = "STORY_TO_TAKE" }
-local function RendreClasseMetiers(moi, index, y)
+local DROITE_PERM = { rendre = "TRACK_SECTION_DONE", cours = "TRACK_SECTION_ACTIVE", prendre = "STORY_TO_TAKE", faite = "PERM_DONE" }
+-- Compte d'un onglet : faisables maintenant, faites, total.
+local function CompterPermanent(tout, quoi)
+    local n, f, tot = 0, 0, 0
+    for _, sec in ipairs(tout and tout.sections or {}) do
+        if (quoi == "classe") == (sec.cle == "classe") then
+            for _, c in ipairs(sec.chaines or {}) do
+                for _, e in ipairs(c.etapes or {}) do
+                    tot = tot + 1
+                    if e.etat == "faite" then f = f + 1 elseif e.etat ~= "bloquee" then n = n + 1 end
+                end
+            end
+        end
+    end
+    return n, f, tot
+end
+
+-- quoi : "classe" (l'onglet Quetes de classe) ou "metiers" (Quetes de metiers).
+local function RendreClasseMetiers(moi, index, y, quoi)
     local s = Reglages()
     local CM = NS.classeMetiers
-    if not (CM and moi and CM.Suivi()) then
+    if not (CM and moi and CM.Suivi(quoi)) then
         index = index + 1
         y = Poser(index, y, L.PERM_NOT_FOLLOWED, { uneLigne = true, couleur = { 0.6, 0.6, 0.6 } })
         -- Suivre d'ici, sans passer par ClassCore ou CraftCore.
         if CM and moi then
             index = index + 1
-            y = Poser(index, y, L.PERM_FOLLOW_HERE, { uneLigne = true, couleur = { 1, 0.82, 0 },
-                auClic = function() CM.Suivre(nil, true) end })
+            y = Poser(index, y, quoi == "classe" and L.PERM_FOLLOW_CLASS or L.PERM_FOLLOW_PROFS,
+                { uneLigne = true, couleur = { 1, 0.82, 0 }, auClic = function() CM.Suivre(quoi, true) end })
         end
         return index, y
     end
@@ -1704,7 +1721,25 @@ local function RendreClasseMetiers(moi, index, y)
                 police = "GameFontHighlightSmall", petit = true }) + 2
         end
     end
-    for k, sec in ipairs(tout.sections) do
+    local montrees = {}
+    for _, sec in ipairs(tout.sections) do
+        if (quoi == "classe") == (sec.cle == "classe") then table.insert(montrees, sec) end
+    end
+    -- Lisible d'un coup d'oeil : pour chaque partie (la classe, ou chaque
+    -- metier), d'abord « A faire maintenant », puis « Plus tard » (avec ce
+    -- qui debloque, par niveau), puis « Deja fait » replie en bas.
+    for k, sec in ipairs(montrees) do
+        local maintenant, plusTard, faites = {}, {}, {}
+        for _, c in ipairs(sec.chaines or {}) do
+            for _, e in ipairs(c.etapes or {}) do
+                if e.etat == "faite" then table.insert(faites, e)
+                elseif e.etat == "bloquee" then table.insert(plusTard, e)
+                else table.insert(maintenant, e) end
+            end
+        end
+        local function ParNiveau(x, y2) return (x.niveauQuete or 0) < (y2.niveauQuete or 0) end
+        table.sort(maintenant, ParNiveau)
+        table.sort(plusTard, function(x, y2) return (x.niveau or x.niveauQuete or 0) < (y2.niveau or y2.niveauQuete or 0) end)
         index = index + 1
         y = Poser(index, y, sec.titre, { police = "GameFontNormal", zone = true, uneLigne = true, couleur = { 1, 0.82, 0 },
             droite = (sec.total or 0) > 0 and string.format("%d / %d", sec.faites, sec.total) or nil,
@@ -1715,30 +1750,27 @@ local function RendreClasseMetiers(moi, index, y)
             y = Poser(index, y, sec.vide, { uneLigne = true, retrait = 22, couleur = { 0.6, 0.6, 0.6 },
                 police = "GameFontHighlightSmall", petit = true }) + 4
         end
-        for _, c in ipairs(sec.chaines) do
-            if c.total > 1 then
-                local cleC = c.cle
-                local ouvert = ouverts[cleC]
-                if ouvert == nil then ouvert = not c.finie end
-                index = index + 1
-                y = Poser(index, y, c.titre, { uneLigne = true, titre = true, police = "GameFontNormalSmall", petit = true,
-                    marqueTexture = ouvert and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up",
-                    couleur = c.finie and { 0.25, 0.9, 0.25 } or { 1, 0.82, 0 },
-                    droite = string.format("%d / %d", c.faites, c.total),
-                    couleurDroite = c.finie and { 0.31, 0.82, 0.41 } or { 1, 1, 1 },
-                    auClic = function()
-                        local o = ouverts[cleC]
-                        if o == nil then o = not c.finie end
-                        ouverts[cleC] = not o
-                        suivi.Rendre()
-                    end }) + 2
-                if ouvert then
-                    for _, e in ipairs(c.etapes) do LigneQuete(e, 12) end
-                end
-            else
-                LigneQuete(c.etapes[1], 0)
+        local function Groupe(titre, liste, couleur, cleOuvert, ouvertParDefaut)
+            if #liste == 0 then return end
+            local ouvert = ouverts[cleOuvert]
+            if ouvert == nil then ouvert = ouvertParDefaut end
+            index = index + 1
+            y = Poser(index, y, string.format("%s (%d)", titre, #liste), { uneLigne = true, titre = true,
+                police = "GameFontNormalSmall", petit = true, couleur = couleur, retrait = 6,
+                marqueTexture = ouvert and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up",
+                auClic = function() ouverts[cleOuvert] = not ouvert suivi.Rendre() end }) + 2
+            if ouvert then
+                for _, e in ipairs(liste) do LigneQuete(e, 12) end
             end
         end
+        Groupe(L.PERM_GROUP_NOW, maintenant, { 1, 0.82, 0 }, sec.cle .. ":now", true)
+        if #maintenant == 0 and #sec.chaines > 0 then
+            index = index + 1
+            y = Poser(index, y, L.PERM_NOTHING_NOW, { uneLigne = true, retrait = 18, couleur = { 0.6, 0.6, 0.6 },
+                police = "GameFontHighlightSmall", petit = true }) + 2
+        end
+        Groupe(L.PERM_GROUP_LATER, plusTard, { 0.75, 0.75, 0.75 }, sec.cle .. ":later", true)
+        Groupe(L.PERM_GROUP_DONE, faites, { 0.31, 0.82, 0.41 }, sec.cle .. ":done", false)
         y = y + 6
     end
     return index, y
@@ -1748,7 +1780,7 @@ RendreVueParcours = function(moi, index, y)
     local s = Reglages()
     local categorie = s.routeCategorie or "divers"
     if categorie == "recolte" then return RendreTournee(index, y) end
-    if categorie == "classe" then return RendreClasseMetiers(moi, index, y) end
+    if categorie == "classe" or categorie == "metiers" then return RendreClasseMetiers(moi, index, y, categorie) end
     local cle = NS.ClePersonnage()
     -- Les parcours termines s'en vont d'eux-memes (et leur guidage avec).
     if moi and NS.parcours and NS.parcours.Nettoyer then
@@ -2124,8 +2156,10 @@ function suivi.Rendre()
             cadre.vuesRoute.donjons:Compter(nDonjons)
             -- Classe et metiers : ce qui se fait maintenant.
             local okP, toutP = pcall(function() return avecPermanent and moi and CM.Tout(moi) or nil end)
-            cadre.vuesRoute.classe:Compter((okP and toutP) and toutP.maintenant or 0)
+            cadre.vuesRoute.classe:Compter((okP and toutP) and (CompterPermanent(toutP, "classe")) or 0)
+            cadre.vuesRoute.metiers:Compter((okP and toutP) and (CompterPermanent(toutP, "metiers")) or 0)
             cadre.vuesRoute.classe:SetShown(not s.replie and enItineraire)
+            cadre.vuesRoute.metiers:SetShown(not s.replie and enItineraire)
         end
         cadre.filetHaut:SetShown(not s.replie)
         cadre.tout:Hide()
@@ -2154,12 +2188,10 @@ function suivi.Rendre()
         local function XP(n) return (n and n > 0) and (NS.ref.NombreLisible(n) .. " XP") or nil end
         local function Quetes(n) return string.format(n > 1 and L.TRACK_N_QUESTS or L.TRACK_1_QUEST, n) end
         -- Ce que montre l'onglet : le parcours choisi, ou les favoris.
-        if s.vue == "parcours" and s.routeCategorie == "classe" and CM and moi then
-            -- Classe et metiers : ce qui se fait maintenant, puis ce qui se
-            -- debloquera le plus tot.
-            local t = CM.Tout(moi)
-            Titre(string.format(L.PERM_BILAN_NOW, t.maintenant), string.format("%d / %d", t.fait, t.total))
-            if t.maintenant == 0 and t.attendre then Detail(t.attendre.texte, { 0.6, 0.6, 0.6 }) end
+        if s.vue == "parcours" and (s.routeCategorie == "classe" or s.routeCategorie == "metiers") and CM and moi then
+            -- Quetes de classe ou de metiers : ce qui se fait maintenant.
+            local n, f, tot = CompterPermanent(CM.Tout(moi), s.routeCategorie)
+            Titre(string.format(L.PERM_BILAN_NOW, n), string.format("%d / %d", f, tot))
         elseif s.vue == "parcours" and NS.parcours then
             local liste = NS.parcours.Liste(NS.ClePersonnage())
             -- Le bilan de ce qui est affiche : les parcours ouverts (a defaut,
@@ -2242,13 +2274,15 @@ function suivi.Rendre()
         end
         -- Classe et metiers : Guider (ou Arreter), et Ne plus suivre (apres
         -- confirmation) ; rien d'autre.
-        if s.vue == "parcours" and categorie == "classe" and CM and avecPermanent then
+        if s.vue == "parcours" and (categorie == "classe" or categorie == "metiers") and CM and CM.Suivi(categorie) then
             local SG = NS.suite or _G.CoreSuite
-            local ici = NS.guidage.EstActif("classeMetiers", {})
+            -- Un guidage par onglet : la classe seule, ou les metiers seuls.
+            local params = { quoi = categorie }
+            local ici = NS.guidage.EstActif("classeMetiers", params)
             table.insert(boutons, { ici and L.GUIDE_STOP or L.GUIDE_START,
-                function() NS.guidage.Basculer("classeMetiers", {}) end, L.PERM_GUIDE_HELP .. "\n\n" .. L.GUIDE_HELP })
+                function() NS.guidage.Basculer("classeMetiers", params) end, L.PERM_GUIDE_HELP .. "\n\n" .. L.GUIDE_HELP })
             table.insert(boutons, { L.PERM_UNFOLLOW, function()
-                Demander(L.PERM_UNFOLLOW_ASK, function() CM.Suivre(nil, false) end)
+                Demander(L.PERM_UNFOLLOW_ASK, function() CM.Suivre(categorie, false) end)
             end, L.PERM_UNFOLLOW_HELP })
             if ici and SG and SG.PeutChangerDeGuide and SG.PeutChangerDeGuide() then
                 table.insert(boutons, { L.GUIDE_SWITCH, function() SG.ChangerDeGuide() end, L.GUIDE_SWITCH_HELP })
@@ -3170,7 +3204,8 @@ local function Construire()
         { "divers", L.TRACK_ROUTE_MISC, nil, "Interface\\Icons\\INV_Misc_Map_01", true },
         { "donjons", L.TRACK_ROUTE_DUNGEON, "Dungeon", "Interface\\Minimap\\Dungeon" },
         -- Classe et metiers : l'objectif permanent (Core/ClasseMetiers.lua).
-        { "classe", L.TRACK_ROUTE_PERM, nil, "Interface\\Icons\\INV_Misc_Book_09", true } }) do
+        { "classe", L.PERM_CLASS, nil, "Interface\\Icons\\INV_Misc_Book_09", true },
+        { "metiers", L.PERM_PROFS, nil, "Interface\\Icons\\Trade_BlackSmithing", true } }) do
         local b = OngletRond(rang, v)
         local cle = v[1]
         b:SetScript("OnClick", function()
@@ -3402,13 +3437,13 @@ end
 
 -- Montrer l'objectif Classe et metiers dans le suivi (son onglet de
 -- l'itineraire), apres un clic sur Suivre dans ClassCore ou CraftCore.
-function suivi.MontrerClasseMetiers()
+function suivi.MontrerClasseMetiers(quoi)
     if not cadre then Construire() end
     local s = Reglages()
     s.vuePerso = nil
     if s.vue ~= "parcours" and s.vue ~= "pvp" then s.vueAvantItineraire = s.vue end
     s.vue = "parcours"
-    s.routeCategorie = "classe"
+    s.routeCategorie = quoi == "metiers" and "metiers" or "classe"
     s.afficher = true
     cadre:Show()
     suivi.Rendre()

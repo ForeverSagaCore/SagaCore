@@ -567,11 +567,30 @@ end
 -- Pour le guidage : les quetes a viser maintenant (en cours, a rendre, a
 -- prendre ; toutes les alternatives d'une etape a prendre, la plus proche
 -- l'emporte), le compte fait / total, et ce qu'on attend sinon.
-function CM.AGuider(moi)
+function CM.AGuider(moi, quoi)
     local r = CM.Tout(moi)
     local ids, vus = {}, {}
     local function Ajouter(id) if not vus[id] then vus[id] = true table.insert(ids, id) end end
+    local fait, total, attendre = 0, 0, nil
     for _, s in ipairs(r.sections) do
+      -- Un onglet, un guidage : la classe, ou les metiers, jamais melanges.
+      if not quoi or (quoi == "classe") == (s.cle == "classe") then
+        for _, c in ipairs(s.chaines) do
+            for _, e in ipairs(c.etapes) do
+                total = total + 1
+                if e.etat == "faite" then fait = fait + 1
+                elseif e.etat == "bloquee" and e.code ~= "echouee" and e.code ~= "saison" then
+                    local cle = e.niveau or 1e6
+                    if not attendre or cle < attendre.cle then
+                        attendre = { id = e.id, texte = e.nom .. " : " .. tostring(e.texte or ""), cle = cle }
+                    end
+                end
+            end
+        end
+      end
+    end
+    for _, s in ipairs(r.sections) do
+      if not quoi or (quoi == "classe") == (s.cle == "classe") then
         for _, c in ipairs(s.chaines) do
             for _, e in ipairs(c.etapes) do
                 if e.etat == "cours" or e.etat == "rendre" then Ajouter(e.id)
@@ -582,9 +601,10 @@ function CM.AGuider(moi)
                 end
             end
         end
+      end
     end
-    return { ids = ids, fait = r.fait, total = r.total, attendre = r.attendre, attente = r.attente,
-        toutFait = r.total > 0 and r.fait >= r.total and not r.attente }
+    return { ids = ids, fait = fait, total = total, attendre = attendre, attente = r.attente,
+        toutFait = total > 0 and fait >= total and not r.attente }
 end
 
 -- Le suivi se tient a jour : une quete prise, rendue, un niveau, un metier.
@@ -660,7 +680,7 @@ api.SuiviPermanent = function(quoi) return CM.Suivi(quoi) end
 -- Poser : le suivi montre aussitot l'onglet Classe et metiers.
 api.SuivrePermanent = function(quoi, oui)
     local r = CM.Suivre(quoi, oui)
-    if oui and NS.suivi and NS.suivi.MontrerClasseMetiers then pcall(NS.suivi.MontrerClasseMetiers) end
+    if oui and NS.suivi and NS.suivi.MontrerClasseMetiers then pcall(NS.suivi.MontrerClasseMetiers, quoi) end
     return r
 end
 api.BasculerPermanent = function(quoi) return api.SuivrePermanent(quoi, not CM.Suivi(quoi)) end
