@@ -501,7 +501,7 @@ local function Poser(index, y, texte, options)
         l.marque:SetPoint("CENTER", l, "TOPLEFT", options.marqueTexture and 7 or 10, milieu)
     end
     l.droite:ClearAllPoints()
-    l.droite:SetPoint("RIGHT", l, "TOPRIGHT", options.etoile and -18 or 0, milieu)
+    l.droite:SetPoint("RIGHT", l, "TOPRIGHT", options.etoile and -18 or ((options.voir and not options.pion) and -24 or 0), milieu)
     if options.etoile then
         l.etoile:ClearAllPoints()
         l.etoile:SetPoint("RIGHT", l, "TOPRIGHT", 0, milieu - 1)
@@ -1467,7 +1467,8 @@ RendreEtapeBase = function(moi, id, rang, e, index, y, pion)
                 end
             end
         end,
-        auClic = function()
+        auClic = function(_, bouton)
+            if bouton == "RightButton" then NS.fenetre.OuvrirQuete(moi.cle, idE) return end
             s.replies[idE] = not s.replies[idE] or nil
             suivi.Rendre()
         end })
@@ -1700,6 +1701,15 @@ local function RendreClasseMetiers(moi, index, y, quoi)
     s.permOuverts = type(s.permOuverts) == "table" and s.permOuverts or {}
     local ouverts = s.permOuverts
     local tout = CM.Tout(moi)
+    local VIOLET = { 0.78, 0.6, 1 }
+    local PLUS, MOINS = "Interface\\Buttons\\UI-PlusButton-Up", "Interface\\Buttons\\UI-MinusButton-Up"
+    local function DonjonDe(id) return NS.donjons and NS.donjons.DeQuete and NS.donjons.DeQuete(id) end
+    local function Ouvert(cle, parDefaut)
+        local o = ouverts[cle]
+        if o == nil then return parDefaut end
+        return o
+    end
+    local function Basculer(cle, etait) return function() ouverts[cle] = not etait suivi.Rendre() end end
     local function LigneQuete(e, retrait)
         local r, g, b = NS.ref.CouleurDeNiveau(e.niveauQuete or 0, moi.niveau)
         local c = COULEUR_PERM[e.etat] or COULEUR_PERM.bloquee
@@ -1711,67 +1721,127 @@ local function RendreClasseMetiers(moi, index, y, quoi)
             police = Police("ObjectiveTrackerHeaderFont", "GameFontNormal"), marque = MARQUE_PERM[e.etat],
             couleur = c, droite = droite, couleurDroite = c,
             survol = function(tt) NS.ref.InfobulleDeLaBase(tt, idQ, moi) end,
+            -- Partout pareil : clic sur le nom = sa fiche ; la longue-vue = la carte.
+            voir = e.etat ~= "faite" and function() VoirSurCarte(idQ, moi) end or nil,
             auClic = function()
-                if NS.fenetre and NS.fenetre.VoirQuete then NS.fenetre.VoirQuete(idQ, moi, true) end
+                if NS.fenetre and NS.fenetre.OuvrirQuete then NS.fenetre.OuvrirQuete(moi.cle, idQ) end
             end }) + 2
+        -- Une quete de donjon le dit toujours, en clair, sous son nom.
+        local d = e.etat ~= "faite" and DonjonDe(idQ)
+        if d then
+            index = index + 1
+            y = Poser(index, y, NS.ref.IconeDonjon() .. " " .. string.format(L.TRACK_IN_DUNGEON, d.nom or "?"),
+                { uneLigne = true, retrait = retrait + 22, couleur = VIOLET, police = "GameFontHighlightSmall", petit = true }) + 2
+        end
         -- Bloquee : la raison ; lancee par un objet : ou le ramasser.
         if e.texte and (e.etat == "bloquee" or e.code == "objet") then
             index = index + 1
             y = Poser(index, y, e.texte, { uneLigne = true, retrait = retrait + 22, couleur = { 0.5, 0.5, 0.55 },
                 police = "GameFontHighlightSmall", petit = true }) + 2
         end
+        y = y + 4
     end
     local montrees = {}
     for _, sec in ipairs(tout.sections) do
         if (quoi == "classe") == (sec.cle == "classe") then table.insert(montrees, sec) end
     end
-    -- Lisible d'un coup d'oeil : pour chaque partie (la classe, ou chaque
-    -- metier), d'abord « A faire maintenant », puis « Plus tard » (avec ce
-    -- qui debloque, par niveau), puis « Deja fait » replie en bas.
+    -- Aere et rangé : chaque partie (la classe, ou chaque metier) se replie ;
+    -- dedans, « A faire maintenant », « Plus tard », « Deja fait », chacun
+    -- repliable ; une suite de quetes est un bloc repliable : son nom, puis ses
+    -- etapes numerotees dans l'ordre, avec le donjon dit en clair.
+    local function Bloc(c, cleGroupe, ouvertParDefaut)
+        local enDonjon = false
+        for _, e in ipairs(c.etapes) do
+            if e.etat ~= "faite" and DonjonDe(e.id) then enDonjon = true end
+        end
+        if (c.total or #c.etapes) <= 1 then
+            LigneQuete(c.etapes[1], 16)
+            y = y + 6
+            return
+        end
+        local cle = cleGroupe .. ":" .. (c.titre or "?")
+        local ouvert = Ouvert(cle, ouvertParDefaut)
+        index = index + 1
+        y = Poser(index, y, c.titre .. (enDonjon and ("  " .. NS.ref.IconeDonjon()) or ""), { uneLigne = true, titre = true,
+            police = "GameFontNormal", marqueTexture = ouvert and MOINS or PLUS, retrait = 16,
+            couleur = c.finie and { 0.31, 0.82, 0.41 } or { 1, 0.82, 0 },
+            droite = string.format("%d / %d", c.faites, c.total),
+            couleurDroite = c.finie and { 0.31, 0.82, 0.41 } or { 1, 1, 1 },
+            auClic = Basculer(cle, ouvert) }) + 4
+        if ouvert then
+            for n, e in ipairs(c.etapes) do
+                local copie = {}
+                for k2, v in pairs(e) do copie[k2] = v end
+                copie.nom = string.format("%d. %s", n, e.nom or "")
+                LigneQuete(copie, 36)
+            end
+        elseif not c.finie then
+            -- Replie : ce qui la debloque, en une ligne.
+            for _, e in ipairs(c.etapes) do
+                if e.etat ~= "faite" then
+                    local texte = e.etat == "bloquee" and e.texte or nil
+                    if texte then
+                        index = index + 1
+                        y = Poser(index, y, texte, { uneLigne = true, retrait = 38, couleur = { 0.5, 0.5, 0.55 },
+                            police = "GameFontHighlightSmall", petit = true }) + 2
+                    end
+                    break
+                end
+            end
+        end
+        y = y + 10
+    end
     for k, sec in ipairs(montrees) do
         local maintenant, plusTard, faites = {}, {}, {}
         for _, c in ipairs(sec.chaines or {}) do
+            local faisable, cle = false, nil
             for _, e in ipairs(c.etapes or {}) do
-                if e.etat == "faite" then table.insert(faites, e)
-                elseif e.etat == "bloquee" then table.insert(plusTard, e)
-                else table.insert(maintenant, e) end
+                if e.etat ~= "faite" and e.etat ~= "bloquee" then faisable = true end
+                if e.etat == "bloquee" then cle = math.min(cle or 1e6, e.niveau or e.niveauQuete or 1e6) end
             end
+            c.cleTri = cle or 0
+            if c.finie then table.insert(faites, c)
+            elseif faisable then table.insert(maintenant, c)
+            else table.insert(plusTard, c) end
         end
-        local function ParNiveau(x, y2) return (x.niveauQuete or 0) < (y2.niveauQuete or 0) end
-        table.sort(maintenant, ParNiveau)
-        table.sort(plusTard, function(x, y2) return (x.niveau or x.niveauQuete or 0) < (y2.niveau or y2.niveauQuete or 0) end)
+        table.sort(plusTard, function(x, y2) return x.cleTri < y2.cleTri end)
+        local cleSec = sec.cle .. ":sec"
+        local secOuverte = Ouvert(cleSec, #maintenant > 0 or #montrees == 1)
         index = index + 1
-        y = Poser(index, y, sec.titre, { police = "GameFontNormal", zone = true, uneLigne = true, couleur = { 1, 0.82, 0 },
+        y = Poser(index, y, sec.titre, { police = "GameFontNormalLarge", zone = true, uneLigne = true, couleur = { 1, 0.82, 0 },
+            marqueTexture = secOuverte and MOINS or PLUS, auClic = Basculer(cleSec, secOuverte),
             droite = (sec.total or 0) > 0 and string.format("%d / %d", sec.faites, sec.total) or nil,
             couleurDroite = (sec.total or 0) > 0 and sec.faites >= sec.total and { 0.31, 0.82, 0.41 } or { 1, 1, 1 },
-            separateur = k > 1, apres = 4 })
-        if sec.vide then
-            index = index + 1
-            y = Poser(index, y, sec.vide, { uneLigne = true, retrait = 22, couleur = { 0.6, 0.6, 0.6 },
-                police = "GameFontHighlightSmall", petit = true }) + 4
-        end
-        local function Groupe(titre, liste, couleur, cleOuvert, ouvertParDefaut)
-            if #liste == 0 then return end
-            local ouvert = ouverts[cleOuvert]
-            if ouvert == nil then ouvert = ouvertParDefaut end
-            index = index + 1
-            y = Poser(index, y, string.format("%s (%d)", titre, #liste), { uneLigne = true, titre = true,
-                police = "GameFontNormalSmall", petit = true, couleur = couleur, retrait = 6,
-                marqueTexture = ouvert and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up",
-                auClic = function() ouverts[cleOuvert] = not ouvert suivi.Rendre() end }) + 2
-            if ouvert then
-                for _, e in ipairs(liste) do LigneQuete(e, 12) end
+            separateur = k > 1, apres = 6 }) + 6
+        if secOuverte then
+            if sec.vide then
+                index = index + 1
+                y = Poser(index, y, sec.vide, { uneLigne = true, retrait = 22, couleur = { 0.6, 0.6, 0.6 },
+                    police = "GameFontHighlightSmall", petit = true }) + 6
             end
+            local function Groupe(titre, liste, couleur, suffixe, ouvertParDefaut, blocsOuverts)
+                if #liste == 0 then return end
+                local cleG = sec.cle .. ":" .. suffixe
+                local ouvert = Ouvert(cleG, ouvertParDefaut)
+                index = index + 1
+                y = Poser(index, y, string.format("%s (%d)", titre, #liste), { uneLigne = true, titre = true,
+                    police = "GameFontNormal", couleur = couleur, retrait = 4,
+                    marqueTexture = ouvert and MOINS or PLUS, auClic = Basculer(cleG, ouvert) }) + 8
+                if ouvert then
+                    for _, c in ipairs(liste) do Bloc(c, cleG, blocsOuverts) end
+                end
+                y = y + 8
+            end
+            Groupe(L.PERM_GROUP_NOW, maintenant, { 1, 0.82, 0 }, "now", true, true)
+            if #maintenant == 0 and #(sec.chaines or {}) > 0 then
+                index = index + 1
+                y = Poser(index, y, L.PERM_NOTHING_NOW, { uneLigne = true, retrait = 22, couleur = { 0.6, 0.6, 0.6 },
+                    police = "GameFontHighlightSmall", petit = true }) + 12
+            end
+            Groupe(L.PERM_GROUP_LATER, plusTard, { 0.75, 0.75, 0.75 }, "later", true, false)
+            Groupe(L.PERM_GROUP_DONE, faites, { 0.31, 0.82, 0.41 }, "done", false, false)
         end
-        Groupe(L.PERM_GROUP_NOW, maintenant, { 1, 0.82, 0 }, sec.cle .. ":now", true)
-        if #maintenant == 0 and #sec.chaines > 0 then
-            index = index + 1
-            y = Poser(index, y, L.PERM_NOTHING_NOW, { uneLigne = true, retrait = 18, couleur = { 0.6, 0.6, 0.6 },
-                police = "GameFontHighlightSmall", petit = true }) + 2
-        end
-        Groupe(L.PERM_GROUP_LATER, plusTard, { 0.75, 0.75, 0.75 }, sec.cle .. ":later", true)
-        Groupe(L.PERM_GROUP_DONE, faites, { 0.31, 0.82, 0.41 }, sec.cle .. ":done", false)
-        y = y + 6
+        y = y + 14
     end
     return index, y
 end
