@@ -1810,7 +1810,23 @@ local function RendreClasseMetiers(moi, index, y, quoi)
                 petit = true }) + 4
         end
         local hauts = {}
-        for _, l in ipairs((Lignes(c))) do table.insert(hauts, LigneQuete(l.e, l.rang, l.suivante)) end
+        for _, l in ipairs((Lignes(c))) do
+            local e = l.e
+            local prefixe = l.rang and (l.rang .. ". ") or nil
+            -- Le detail complet, comme partout dans le suivi : une quete du
+            -- journal comme dans l'onglet Quetes (objectifs, recompenses...),
+            -- une quete a prendre comme une etape d'itineraire (recompense,
+            -- objectifs, chez qui la prendre). Les autres : une ligne et sa raison.
+            if not l.suivante and (e.etat == "cours" or e.etat == "rendre") and moi.quetes and moi.quetes[e.id] then
+                table.insert(hauts, index + 1)
+                index, y = RendreQuete(moi, moi.quetes, e.id, index, y, prefixe)
+            elseif not l.suivante and e.etat == "prendre" then
+                table.insert(hauts, index + 1)
+                index, y = RendreEtapeBase(moi, e.id, l.rang, "prendre", index, y)
+            else
+                table.insert(hauts, LigneQuete(e, l.rang, l.suivante))
+            end
+        end
         for k = 1, #hauts - 1 do Trait(Ligne(hauts[k]), Ligne(hauts[k + 1])) end
         y = y + 4
     end
