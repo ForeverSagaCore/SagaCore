@@ -2,6 +2,8 @@
 
 **La suite complète pour World of Warcraft : Forever** : des add-ons qui suivent toute l'aventure de vos personnages et fonctionnent ensemble, en un seul téléchargement.
 
+**Le site de la suite** : [foreversagacore.pages.dev](https://foreversagacore.pages.dev), chaque add-on expliqué en images, en 7 langues.
+
 | Add-on | Ce qu'il fait |
 |---|---|
 | **QuestCore** | Suivi des quêtes, trajets guidés, progression de niveau, donjons, quêtes de groupe. |
@@ -61,6 +63,6 @@ Mes principaux personnages sont **Beurkman** et **Paltank**, côté Alliance. C�
 
 ## Soutenir le projet
 
-Forever SagaCore est et restera gratuit, sans rien à acheter dans le jeu. Si la suite vous rend service, un café sur Ko-fi m'aide à y passer plus de temps.
+Forever SagaCore est et restera gratuit, sans rien à acheter dans le jeu. Si la suite vous rend service, un café sur Ko-fi m'aide à y passer plus de temps. Tout est présenté sur [le site de la suite](https://foreversagacore.pages.dev).
 
 [![Soutenir sur Ko-fi](https://img.shields.io/badge/Soutenir%20sur-Ko--fi-72A4F2?style=for-the-badge&logo=kofi&logoColor=white)](https://ko-fi.com/foreversagacore)
