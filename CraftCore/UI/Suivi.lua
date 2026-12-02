@@ -439,8 +439,18 @@ local function ObjectifsDeProjets(liste)
       do
         if #lignes > 0 then
             -- Besoin complet (sans rien en stock), puis ce qui manque vraiment.
-            local _, requis = NS.moteur.DecomposerPlusieurs(catalogue, {}, lignes, EstApprise)
-            local arbres, manques = NS.moteur.DecomposerPlusieurs(catalogue, NS.projets.StocksDuCompte(), lignes, EstApprise)
+            -- Le besoin, depuis ce qui reste a fabriquer : ce qui est deja
+            -- fabrique (barres, pieces) n'a plus besoin de ses matieres, qui
+            -- diminuent au fil des fabrications puis disparaissent.
+            local stockCompte = NS.projets.StocksDuCompte()
+            local index = NS.moteur.IndexDesProductions(catalogue, EstApprise)
+            local fabriques = {}
+            for objet, n in pairs(stockCompte) do
+                local rec = index[tonumber(objet) or objet]
+                if rec and EstApprise(rec) and (tonumber(n) or 0) > 0 then fabriques[objet] = n end
+            end
+            local _, requis = NS.moteur.DecomposerPlusieurs(catalogue, fabriques, lignes, EstApprise)
+            local arbres, manques = NS.moteur.DecomposerPlusieurs(catalogue, stockCompte, lignes, EstApprise)
             local pct = NS.moteur.Couverture(arbres) or 0
             -- Le pourcentage dit ce qui est reuni, comme les comptes des
             -- matieres (ce qui reste a fabriquer en route n'en fait pas partie).
