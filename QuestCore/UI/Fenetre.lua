@@ -1288,7 +1288,7 @@ local function LigneQuetePage(contenu, p, index, y, q, retrait)
     if q.suivante then droite = nil end
     local rr, gg, bb = NS.ref.CouleurDeNiveau(q.niveau, p.niveau)
     local options = { retrait = retrait, texte = (q.rang and (q.rang .. ". ") or "")
-            .. (q.donjon and (NS.ref.IconeDonjon() .. " ") or "") .. string.format("[%d] %s", q.niveau, NS.ref.NomDeQuete(id, p)),
+            .. (q.donjon and (NS.ref.IconeDonjon(18) .. " ") or "") .. string.format("[%d] %s", q.niveau, NS.ref.NomDeQuete(id, p)),
         couleur = q.suivante and GRIS_SUITE or { rr, gg, bb }, droite = droite, couleurDroite = couleurDroite, decalageDroite = 28,
         survol = SurvolEtape(p, id),
         auClic = function()

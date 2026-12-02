@@ -504,13 +504,18 @@ end
 -- Icone des quetes de donjon : celle de l'entree de donjon sur la carte.
 -- Taille 0 : a la hauteur du texte, pour ne pas decaler la ligne.
 local iconeDonjon
-function ref.IconeDonjon()
-    if iconeDonjon then return iconeDonjon end
-    local ct = _G.C_Texture
-    local ok, info = false, nil
-    if ct and ct.GetAtlasInfo then ok, info = pcall(ct.GetAtlasInfo, "Dungeon") end
-    iconeDonjon = (ok and info) and "|A:Dungeon:0:0|a" or "|TInterface\\Icons\\INV_Misc_Key_14:0|t"
-    return iconeDonjon
+-- taille : en pixels (sinon la hauteur du texte), pour qu'une ligne en
+-- petite police montre la meme icone que le suivi.
+function ref.IconeDonjon(taille)
+    if iconeDonjon == nil then
+        local ct = _G.C_Texture
+        local ok, info = false, nil
+        if ct and ct.GetAtlasInfo then ok, info = pcall(ct.GetAtlasInfo, "Dungeon") end
+        iconeDonjon = (ok and info) and true or false
+    end
+    local t = tonumber(taille) or 0
+    if iconeDonjon then return "|A:Dungeon:" .. t .. ":" .. t .. "|a" end
+    return "|TInterface\\Icons\\INV_Misc_Key_14:" .. t .. "|t"
 end
 
 -- Infobulle d'une quete : titre, niveau, puis les recompenses connues.

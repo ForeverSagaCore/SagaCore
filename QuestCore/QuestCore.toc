@@ -24,7 +24,6 @@ Core\Nouveautes.lua
 Core\Messages.lua
 Data\Reveal.lua
 Data\Remarquables.lua
-Data\Conseils.lua
 Core\Objets.lua
 Core\Emplacements.lua
 Core\Equipement.lua
@@ -34,7 +33,6 @@ Core\Memoire.lua
 Core\Parcours.lua
 Core\Histoire.lua
 Core\Donjons.lua
-Core\Explications.lua
 Core\Disponibles.lua
 Core\Pages.lua
 Core\ClasseMetiers.lua

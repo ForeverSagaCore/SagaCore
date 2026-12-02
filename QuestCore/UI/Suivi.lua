@@ -877,6 +877,14 @@ local function RendreQuete(moi, quetes, id, index, y, prefixe)
                     rangObjet = rangObjet + 1
                     local requis = objets[rangObjet]
                     objetParRang[rang] = requis and requis.objet
+                    -- Quete de classe, de metier ou remarquable : d'ou vient l'objet.
+                    local X = NS.explications
+                    local source = requis and not o.fait and X and X.Concernee(id) and X.SourceDObjet(requis.objet)
+                    if source then
+                        index = index + 1
+                        y = Poser(index, y, source, { retrait = 32, couleur = { 0.7, 0.7, 0.7 },
+                            police = "GameFontNormalSmall", petit = true, uneLigne = true })
+                    end
                     local autres = requis and not o.fait and AutresDetenteurs(requis.objet, moi)
                     if autres then
                         index = index + 1
@@ -1537,6 +1545,19 @@ RendreEtapeBase = function(moi, id, rang, e, index, y, pion)
                     local ic = Icones()
                     y = Poser(index, y, "- " .. ligne, { retrait = 22, couleur = { 0.85, 0.85, 0.85 },
                         pion = ic.pion, voir = ic.voir, margeDroite = ic.marge })
+                end
+            end
+        end
+        -- Comment faire (classe, metier, remarquable) : d'ou vient chaque
+        -- objectif ; le conseil complet est dans l'infobulle et la fenetre.
+        if NS.explications then
+            local okX, lignesX = pcall(NS.explications.Lignes, id)
+            for _, lx in ipairs(okX and lignesX or {}) do
+                if not lx.conseil and not lx.rendu then
+                    index = index + 1
+                    local ic = Icones()
+                    y = Poser(index, y, lx.texte, { retrait = 32, couleur = { 0.7, 0.7, 0.7 }, police = "GameFontNormalSmall",
+                        petit = true, uneLigne = true, pion = ic.pion, voir = ic.voir, margeDroite = ic.marge })
                 end
             end
         end
