@@ -2,12 +2,26 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 3000003
+local VERSION = 3000004
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
     { cle = "s3.0", titre = "3.0 : GloryCore et l'itinéraire qui choisit", periode = "28/11 au 02/12/2026", resume = "GloryCore rejoint la suite (des points pour chaque haut fait, des objectifs à votre rythme réel). L'itinéraire de QuestCore pèse les visites, les sacs et les rendus pour choisir le meilleur ordre. Toutes les fenêtres partagent le même pied : Commandes, Aide, Dernière mise à jour, Réglages, Fermer.", versions = {
+        { v = "3.0.4", date = "02/12/2026", titre = "Qui donne l'information, comment faire les quêtes de classe", blocs = {
+            { "p", "Chaque information dit quel add-on la donne, les quêtes de classe s'expliquent, et les projets de CraftCore se suivent juste." },
+            { "h", "Toute la suite" },
+            { "li", "**Qui le dit.** Chaque information ajoutée par la suite porte le nom de l'add-on qui la donne, à la couleur de sa famille : QuestCore en jaune, CraftCore en orange, MapCore en vert, GloryCore et LegacyCore en violet, StuffCore en bleu, AuraCore, ClassCore et PvPCore en rouge. Dans les infobulles des objets de vos sacs, du courrier, des adversaires, et dans toutes les fenêtres de la suite." },
+            { "li", "**Le site.** Le lien du site de la suite, foreversagacore.pages.dev, est en bas de la fenêtre Aide, Commandes et Dernière mise à jour : un clic le sélectionne, Ctrl + C le copie. Chaque add-on y est expliqué en images, en sept langues." },
+            { "h", "QuestCore" },
+            { "li", "**Comment faire.** Les quêtes de classe, de métier et des suites remarquables ont un bloc « QuestCore : Comment faire », dans leur infobulle et dans la fenêtre : un conseil écrit à la main pour les étapes que le jeu n'explique pas (purifier une gemme, attendre une forge, un rituel en groupe...), puis, d'après la base de quêtes (QuestieDB), d'où vient chaque objet et à qui rendre la quête." },
+            { "li", "**Dans le suivi.** Sous chaque objectif de ces quêtes, une ligne dit où trouver l'objet." },
+            { "li", "**Icône de donjon.** Plus grande dans la fenêtre, à la taille de celle du suivi." },
+            { "h", "CraftCore" },
+            { "li", "**Projets à étapes.** Une fois les barres (ou toute pièce intermédiaire) fabriquées, le bouton Créer revient pour l'étape suivante." },
+            { "li", "**Matières à jour.** Les matières d'un projet diminuent à chaque fabrication et disparaissent quand il n'en faut plus : plus de minerai réclamé une fois changé en barres." },
+            { "li", "**Nom juste.** Un projet nommé d'après une fabrication qu'il ne contient plus prend le nom de ce qu'il contient ; une commande dit « Commande de » et le nom du personnage." },
+        } },
         { v = "3.0.3", date = "02/12/2026", titre = "Tournée de récolte et page Itinéraires refaites", blocs = {
             { "p", "La tournée de récolte de MapCore refaite, une page Itinéraires claire, et QuestCore qui montre mieux les quêtes de classe, de métiers et les suites remarquables." },
             { "h", "MapCore" },

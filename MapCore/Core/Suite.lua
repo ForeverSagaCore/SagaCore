@@ -226,7 +226,7 @@ if not _G.SagaCoreUnifieur then
     end)
 end
 
-local VERSION = 157
+local VERSION = 158
 
 local Suite = _G.CoreSuite
 if Suite and (Suite.version or 0) >= VERSION then
@@ -2304,6 +2304,7 @@ do
         return Suite.Langue() == "frFR" and (t.fr or t[1] or "") or (t.en or t[2] or t.fr or t[1] or "")
     end
     Suite.ONGLETS_INFO = { "aide", "commandes", "nouveautes" }
+    Suite.SITE = "foreversagacore.pages.dev"
     local function LibelleInfo(onglet)
         if onglet == "aide" then return TRi("Aide", "Help") end
         if onglet == "commandes" then return TRi("Commandes", "Controls") end
@@ -2550,6 +2551,8 @@ do
         Poser(f, "detail", TRi("Toutes les versions de Forever SagaCore, de la plus récente à la première. Cliquez sur une version pour la déplier.",
             "Every version of Forever SagaCore, newest first. Click a version to unfold it. The notes are written in French.")
             .. (v and ("  " .. TRi("Version installée : ", "Installed version : ") .. v) or ""), nil, 0, 0)
+        Poser(f, "detail", TRi("Chaque nouveauté, en images et en détail, sur le site : ", "Every new feature, with pictures and details, on the website : ")
+            .. "|cffffd100" .. Suite.SITE .. "|r" .. TRi("  (lien à copier en haut à droite)", "  (link to copy at the top right)"), nil, 0, 4)
         if type(donnees) ~= "table" then return end
         if not f.ouvertsPoses then
             f.ouvertsPoses = true
@@ -2699,6 +2702,33 @@ do
             table.insert(f.onglets, b)
             precedent = b
         end
+        -- Le site de la suite, sur la ligne des onglets, a droite : le lien
+        -- dans un champ, selectionne d'un clic, a copier (Ctrl + C).
+        local site = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
+        site:SetSize(190, 20)
+        site:SetAutoFocus(false)
+        -- (place posee plus bas, a gauche du bouton Fermer)
+        site:SetText(Suite.SITE)
+        site:SetCursorPosition(0)
+        site:SetScript("OnEditFocusGained", function(self) self:SetText(Suite.SITE) self:HighlightText() end)
+        site:SetScript("OnMouseUp", function(self) self:SetFocus() self:HighlightText() end)
+        site:SetScript("OnTextChanged", function(self, parUtilisateur)
+            if parUtilisateur then self:SetText(Suite.SITE) self:HighlightText() end
+        end)
+        site:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+        site:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+        site:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+            GameTooltip:SetText(TRi("Le site de Forever SagaCore", "The Forever SagaCore website"), 1, 0.82, 0)
+            GameTooltip:AddLine(TRi("Chaque add-on expliqué, en images, en sept langues.", "Every add-on explained, with pictures, in seven languages."), 1, 1, 1, true)
+            GameTooltip:AddLine(TRi("Cliquez, puis Ctrl + C pour copier le lien.", "Click, then Ctrl + C to copy the link."), 0.7, 0.7, 0.7, true)
+            GameTooltip:Show()
+        end)
+        site:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        local siteLib = site:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        siteLib:SetPoint("RIGHT", site, "LEFT", -10, 0)
+        siteLib:SetText(TRi("Tout est expliqué sur le site :", "Everything explained on the website :"))
+        f.site, f.siteLib = site, siteLib
         local okD, defil = pcall(CreateFrame, "ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
         if not okD or not defil then defil = CreateFrame("ScrollFrame", nil, f) end
         defil:SetPoint("TOPLEFT", f.zone, "TOPLEFT", 0, -34)
@@ -2710,6 +2740,9 @@ do
         local fermer = charte.BoutonDePied(f, TX("Close"), 110)
         fermer:SetScript("OnClick", function() f:Hide() end)
         f.fermerBas = fermer
+        -- Le lien du site sur la ligne du pied, a gauche de Fermer.
+        site:SetPoint("RIGHT", fermer, "LEFT", -14, 0)
+        site:SetFrameLevel((fermer:GetFrameLevel() or 1) + 1)
         f:SetScript("OnShow", function() Suite.RendreInfo() end)
         -- Manette : LB / RB changent d'onglet, la croix choisit une version
         -- (ou fait defiler), A deplie, B ferme.
