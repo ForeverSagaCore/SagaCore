@@ -2,12 +2,29 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 3000002
+local VERSION = 3000003
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
-    { cle = "s3.0", titre = "3.0 : GloryCore et l'itinéraire qui choisit", periode = "28/11 au 30/11/2026", resume = "GloryCore rejoint la suite (des points pour chaque haut fait, des objectifs à votre rythme réel). L'itinéraire de QuestCore pèse les visites, les sacs et les rendus pour choisir le meilleur ordre. Toutes les fenêtres partagent le même pied : Commandes, Aide, Dernière mise à jour, Réglages, Fermer.", versions = {
+    { cle = "s3.0", titre = "3.0 : GloryCore et l'itinéraire qui choisit", periode = "28/11 au 02/12/2026", resume = "GloryCore rejoint la suite (des points pour chaque haut fait, des objectifs à votre rythme réel). L'itinéraire de QuestCore pèse les visites, les sacs et les rendus pour choisir le meilleur ordre. Toutes les fenêtres partagent le même pied : Commandes, Aide, Dernière mise à jour, Réglages, Fermer.", versions = {
+        { v = "3.0.3", date = "02/12/2026", titre = "Tournée de récolte et page Itinéraires refaites", blocs = {
+            { "p", "La tournée de récolte de MapCore refaite, une page Itinéraires claire, et QuestCore qui montre mieux les quêtes de classe, de métiers et les suites remarquables." },
+            { "h", "MapCore" },
+            { "li", "**Tournée de récolte refaite.** Les matières se cochent dans le menu de gauche, seules les principales (minerais, plantes) par défaut. Clic droit sur un lieu : l'ajouter à la tournée, ou l'en retirer. Guider et Effacer sont sur la ligne du titre." },
+            { "li", "**La tournée suit vos pas.** L'ordre se recalcule en marchant, le lieu le plus proche d'abord, sans trajet qui se croise. Un lieu récolté ne revient qu'après avoir pu repousser." },
+            { "li", "**Page Itinéraires.** Une page comme celles de la suite : le titre et son filet en haut, une ligne par itinéraire avec son avancement et un vrai bouton Guider. La carte ne passe plus dessous." },
+            { "li", "**Munitions.** Le filtre des marchands de munitions n'apparaît que pour les classes qui tirent." },
+            { "h", "QuestCore" },
+            { "li", "**Classe et métiers.** Onglets séparés Quêtes de classe et Quêtes de métiers : à faire maintenant, plus tard, déjà fait, avec un guidage par onglet et une alerte dès qu'une quête devient prenable." },
+            { "li", "**Suites remarquables.** Un onglet pour les quêtes aux récompenses hors du commun (sac de couchage, clés, mascottes, monture, jouets)." },
+            { "li", "**Quêtes en donjon.** Une quête dont des objectifs ne se font qu'en donjon le dit, et compte dans ce donjon." },
+            { "li", "**À quelle quête sert cet objet.** Déposez un objet ou cherchez-le par son nom." },
+            { "h", "CraftCore" },
+            { "li", "**Ajouter une recette en une ligne** : la liste, la quantité, Ajouter. Les composants manquants sont dits en clair." },
+            { "h", "FriendsCore" },
+            { "li", "**Shortest Path Forever** reçoit les trajets par son interface officielle : plus de « aucun trajet ne peut être planifié »." },
+        } },
         { v = "3.0.2", date = "30/11/2026", titre = "Vider une zone, quêtes de classe et de métiers", blocs = {
             { "p", "Vider une zone la finit vraiment, les quêtes de classe et de métiers ont leur suivi, et les quêtes se lisent mieux." },
             { "h", "QuestCore" },

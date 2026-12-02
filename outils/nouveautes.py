@@ -105,6 +105,7 @@ TITRES = {
     "3.0.0": "GloryCore, itinéraire qui choisit, pied commun",
     "3.0.1": "Itinéraire de zone et GloryCore plus justes",
     "3.0.2": "Vider une zone, quêtes de classe et de métiers",
+    "3.0.3": "Tournée de récolte et page Itinéraires refaites",
 }
 
 # Versions sans fichier de notes : ce qu'elles ont apporte.
