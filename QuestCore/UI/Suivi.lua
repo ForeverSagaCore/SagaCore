@@ -786,6 +786,9 @@ end
 local function RendreQuete(moi, quetes, id, index, y, prefixe)
     local s = Reglages()
     local q = quetes[id]
+    -- Quete sortie du journal entre deux rafraichissements : rien a montrer,
+    -- et surtout pas d'arret du reste du suivi.
+    if not q then return index, y end
     local replieQ = s.replies[id] == true
     local r, g, b = NS.ref.CouleurDeNiveau(q.niveau, moi.niveau)
     local idQuete = id
@@ -1047,6 +1050,12 @@ local function RendreAvecChaine(moi, quetes, id, index, y, prefixe, opts)
     local chaine = Chaine(moi, id)
     if not chaine then
         dejaRendues[id] = true
+        -- Une suite seule, pas encore prise (pas dans le journal) : elle se
+        -- montre comme une etape a prendre, jamais comme une quete du journal.
+        if not quetes[id] then
+            local rang = prefixe and tonumber(prefixe:match("^(%d+)")) or nil
+            return RendreEtapeBase(moi, id, rang, NS.parcours.EtatEtape(moi, id), index, y)
+        end
         return RendreQuete(moi, quetes, id, index, y, prefixe)
     end
     -- Les quetes deja rendues ne s'affichent plus : la premiere qui reste
