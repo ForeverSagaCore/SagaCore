@@ -465,7 +465,7 @@ do
                 { "mono", function() return T("Une cible", "One target") end }, { "multi", function() return T("Plusieurs cibles", "Several targets") end } },
               function() return NS.combat.Reglages().cibles end, function(v) NS.combat.Reglages().cibles = v pcall(NS.combat.Relire) pcall(NS.combat.Dessiner) end },
             { "valeur", function() return T("Hauteur du cycle à l'écran", "Cycle height on screen") end,
-              function() return NS.combat.Reglages().hauteurCycle end, function(v) NS.combat.Reglages().hauteurCycle = v pcall(NS.combat.Dessiner) end, 10, -500, 300 },
+              function() return NS.combat.Reglages().hauteurCycle end, function(v) local r = NS.combat.Reglages() r.hauteurCycle = v r.cycleX, r.cycleY = nil, nil pcall(NS.combat.Dessiner) end, 10, -500, 300 },
         }
         return liste
     end }

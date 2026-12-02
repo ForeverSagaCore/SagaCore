@@ -200,11 +200,18 @@ do
         p.texte:SetText(n.court())
         p.texte:SetTextColor(n.couleur[1], n.couleur[2], n.couleur[3])
         p:ClearAllPoints()
-        local portrait = _G.TargetFramePortrait
-        if portrait and _G.TargetFrame and _G.TargetFrame:IsVisible() then
-            p:SetPoint("BOTTOM", portrait, "TOP", -6, 2)
+        -- Toujours accrochee au portrait de la cible (cadre du jeu), jamais
+        -- au milieu de l'ecran : sans portrait visible, pas de pastille.
+        local tf = _G.TargetFrame
+        local portrait = _G.TargetFramePortrait or (tf and (tf.portrait or tf.Portrait
+            or (tf.TargetFrameContainer and tf.TargetFrameContainer.Portrait)))
+        if portrait and portrait.IsVisible and portrait:IsVisible() then
+            p:SetPoint("BOTTOM", portrait, "TOP", 0, 4)
+        elseif tf and tf:IsVisible() then
+            p:SetPoint("BOTTOMRIGHT", tf, "TOPRIGHT", -40, -6)
         else
-            p:SetPoint("TOP", UIParent, "TOP", 0, -140)
+            p:Hide()
+            return
         end
         p:Show()
     end
@@ -325,35 +332,84 @@ do
         if barre then return barre end
         local b = CreateFrame("Frame", "AuraCoreCycle", UIParent)
         b:SetSize(TAILLE * 6, TAILLE + 18)
-        b.titre = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        b:SetMovable(true)
+        b:SetClampedToScreen(true)
+        -- La poignee : le titre. On le glisse a la souris ; la place est
+        -- gardee (le reglage de hauteur la remet sous l'anneau).
+        b.poignee = CreateFrame("Button", nil, b)
+        b.poignee:SetPoint("BOTTOMLEFT", b, "TOPLEFT", 0, 0)
+        b.poignee:SetPoint("BOTTOMRIGHT", b, "TOPRIGHT", 0, 0)
+        b.poignee:SetHeight(16)
+        b.poignee:RegisterForDrag("LeftButton")
+        b.titre = b.poignee:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         b.titre:SetPoint("BOTTOM", b, "TOP", 0, 2)
         b.titre:SetShadowColor(0, 0, 0, 1)
+        b.poignee:SetScript("OnDragStart", function()
+            local S = NS.suite or _G.CoreSuite
+            if S and S.Libre and not S.Libre("AuraCoreCycle") then return end
+            b:StartMoving()
+        end)
+        b.poignee:SetScript("OnDragStop", function()
+            b:StopMovingOrSizing()
+            local x, y = b:GetCenter()
+            local ux, uy = UIParent:GetCenter()
+            local e = b:GetEffectiveScale() / UIParent:GetEffectiveScale()
+            if x and ux then
+                local r = C.Reglages()
+                r.cycleX, r.cycleY = math.floor(x * e - ux + 0.5), math.floor(y * e - uy + 0.5)
+            end
+            pcall(C.Dessiner)
+        end)
+        b.poignee:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(Signe() .. "|cffffd100 : " .. T("Cycle de sorts", "Spell cycle") .. "|r")
+            GameTooltip:AddLine(T("Glisser pour déplacer.", "Drag to move."), 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        b.poignee:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        local S = NS.suite or _G.CoreSuite
+        if S and S.Ancrable then pcall(S.Ancrable, "AuraCoreCycle", b, "AuraCore : " .. T("Cycle de sorts", "Spell cycle")) end
         b.icones = {}
         b:Hide()
         barre = b
         return b
     end
+    -- Une icone du cycle : la meme pastille ronde que l'anneau (fond sombre,
+    -- icone ronde, anneau dore du jeu), gris quand le sort est deja lance.
     local function Icone(i)
         local b = ConstruireBarre()
         local f = b.icones[i]
         if f then return f end
         f = CreateFrame("Frame", nil, b)
         f:SetSize(TAILLE, TAILLE)
+        f.fond = f:CreateTexture(nil, "BACKGROUND")
+        f.fond:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
+        f.fond:SetPoint("CENTER")
+        f.fond:SetSize(TAILLE * 19 / 24, TAILLE * 19 / 24)
         f.t = f:CreateTexture(nil, "ARTWORK")
-        f.t:SetAllPoints()
+        f.t:SetPoint("CENTER")
+        f.t:SetSize(TAILLE * 16 / 24, TAILLE * 16 / 24)
+        f.t:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        if f.CreateMaskTexture then
+            local m = f:CreateMaskTexture()
+            if m then
+                m:SetTexture("Interface\\Masks\\CircleMaskScalable", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+                m:SetAllPoints(f.t)
+                f.t:AddMaskTexture(m)
+            end
+        end
+        f.bordure = f:CreateTexture(nil, "OVERLAY", nil, 1)
+        f.bordure:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+        f.bordure:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+        f.bordure:SetSize(TAILLE * 41 / 24, TAILLE * 41 / 24)
         f.coche = f:CreateTexture(nil, "OVERLAY", nil, 7)
-        f.coche:SetSize(18, 18)
+        f.coche:SetSize(14, 14)
         f.coche:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 2, -2)
         f.coche:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
-        f.lueur = f:CreateTexture(nil, "OVERLAY", nil, 5)
-        f.lueur:SetTexture("Interface\\Buttons\\CheckButtonHilight")
-        f.lueur:SetBlendMode("ADD")
-        f.lueur:SetPoint("TOPLEFT", f, "TOPLEFT", -4, 4)
-        f.lueur:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 4, -4)
-        f.rang = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        f.rang:SetPoint("TOPLEFT", f, "TOPLEFT", 2, -2)
-        f.rang:SetShadowColor(0, 0, 0, 1)
+        f.rang = f:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+        f.rang:SetPoint("TOP", f, "BOTTOM", 0, -1)
         f:EnableMouse(true)
+        if f.SetMouseClickEnabled then f:SetMouseClickEnabled(false) end
         f:SetScript("OnEnter", function(self)
             if not self.nom then return end
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -362,11 +418,10 @@ do
                 or (self.prochain and T("le prochain à lancer", "the next one to cast") or T("à lancer ensuite", "to cast later"))), 0.85, 0.85, 0.85, true)
             GameTooltip:AddLine(T("Le cycle repart quand tous ses sorts ont été lancés. La mana reste à votre main : le jeu la cache en combat.",
                 "The cycle starts again once all its spells are cast. Mana is up to you : the game hides it in combat."), 0.6, 0.6, 0.6, true)
+            GameTooltip:AddLine(T("Glisser le titre pour déplacer le cycle.", "Drag the title to move the cycle."), 0.6, 0.6, 0.6, true)
             GameTooltip:Show()
         end)
         f:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        local S = NS.suite or _G.CoreSuite
-        if S and S.HabillerIcone then pcall(S.HabillerIcone, f, f.t) end
         b.icones[i] = f
         return f
     end
@@ -398,7 +453,8 @@ do
         local n = #etat.liste
         b:SetSize(n * (TAILLE + 8), TAILLE + 18)
         b:ClearAllPoints()
-        b:SetPoint("CENTER", UIParent, "CENTER", 0, r.hauteurCycle)
+        if r.cycleX and r.cycleY then b:SetPoint("CENTER", UIParent, "CENTER", r.cycleX, r.cycleY)
+        else b:SetPoint("CENTER", UIParent, "CENTER", 0, r.hauteurCycle) end
         b.titre:SetText(Signe() .. "|cffffd100 : " .. (NOMS_MODES[etat.mode] and NOMS_MODES[etat.mode]() or "") .. "|r")
         for i, s in ipairs(etat.liste) do
             local f = Icone(i)
@@ -409,8 +465,9 @@ do
             f.t:SetDesaturated(f.fait)
             f:SetAlpha(f.fait and 0.45 or 1)
             f.coche:SetShown(f.fait)
-            f.lueur:SetShown(f.prochain)
-            f:SetScale(f.prochain and 1.15 or 1)
+            -- Le prochain : plus grand, anneau dore vif ; les autres, anneau terne.
+            f:SetScale(f.prochain and 1.25 or 1)
+            f.bordure:SetVertexColor(f.prochain and 1 or 0.7, f.prochain and 0.85 or 0.7, f.prochain and 0.3 or 0.7)
             f.rang:SetText(i)
             f:Show()
         end
