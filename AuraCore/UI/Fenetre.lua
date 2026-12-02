@@ -385,6 +385,54 @@ function F.Construire()
                       l.case:SetChecked(NS.donnees.Choisi(l.e))
                   end
               end },
+            -- Seul contre la cible, et cycle de sorts (AuraCore.lua).
+            { cle = "combat", icone = "Interface\\Icons\\Ability_DualWield",
+              libelle = function() return T("Combat", "Combat") end,
+              construire = function(page, O)
+                  local function C() return NS.combat.Reglages() end
+                  local function Maj() pcall(NS.combat.Relire) pcall(NS.combat.MettreAJourPastille) pcall(NS.combat.Dessiner) end
+                  page.t1 = O.Section()
+                  page.intro = O.Detail(40)
+                  page.sPastille = O.Section()
+                  page.dPastille = O.Detail(40)
+                  page.rPastille = O.Rangee()
+                  page.cPastille = O.Case(page.rPastille, function(oui) C().pastille = oui and true or false Maj() end)
+                  page.cPastille:SetPoint("RIGHT", page.rPastille, "RIGHT", -8, 0)
+                  page.sCycle = O.Section()
+                  page.dCycle = O.Detail(56)
+                  page.rCycle = O.Rangee()
+                  page.cCycle = O.Case(page.rCycle, function(oui) C().cycle = oui and true or false Maj() end)
+                  page.cCycle:SetPoint("RIGHT", page.rCycle, "RIGHT", -8, 0)
+                  page.rRole = O.Rangee()
+                  O.Liste(page.rRole, function() return { { "auto", T("Selon la posture ou la forme", "From stance or form") },
+                      { "degats", T("Dégâts", "Damage") }, { "tank", T("Tank", "Tank") } } end,
+                      function() return C().role end, function(v) C().role = v Maj() end)
+                  page.rCibles = O.Rangee()
+                  O.Liste(page.rCibles, function() return { { "auto", T("Selon les ennemis autour", "From enemies around") },
+                      { "mono", T("Une cible", "One target") }, { "multi", T("Plusieurs cibles", "Several targets") } } end,
+                      function() return C().cibles end, function(v) C().cibles = v Maj() end)
+                  page.rHauteur = O.Rangee()
+                  O.Curseur(page.rHauteur, -500, 300, 10, function() return C().hauteurCycle end,
+                      function(v) C().hauteurCycle = v C().cycleX, C().cycleY = nil, nil Maj() end, nil, true)
+              end,
+              rendre = function(page)
+                  page.t1:SetText(T("Le combat", "Combat"))
+                  page.intro:SetText(T("Deux aides, à côté de la cible et sous l'anneau. Le jeu cache la vie et la mana en combat : elles se lisent avant et après.",
+                      "Two aids, next to the target and under the ring. The game hides health and mana in combat : they are read before and after."))
+                  page.sPastille:SetText(T("Seul contre la cible", "Alone against the target"))
+                  page.dPastille:SetText(T("À gauche des barres de la cible : facile, à risque ou à éviter seul, d'après son niveau, son rang et vos combats passés.",
+                      "Left of the target's bars : easy, risky or avoid alone, from its level, its rank and your past fights."))
+                  page.rPastille.nom:SetText(T("Afficher la pastille", "Show the badge"))
+                  page.cPastille:SetChecked(NS.combat.Reglages().pastille)
+                  page.sCycle:SetText(T("Cycle de sorts", "Spell cycle"))
+                  page.dCycle:SetText(T("Vos sorts dans l'ordre conseillé. Un sort lancé se coche, le cycle recommence après le dernier. Glissez-le à la souris pour le placer.",
+                      "Your spells in the advised order. A cast spell is ticked, the cycle starts again after the last one. Drag it with the mouse to place it."))
+                  page.rCycle.nom:SetText(T("Afficher le cycle", "Show the cycle"))
+                  page.cCycle:SetChecked(NS.combat.Reglages().cycle)
+                  page.rRole.nom:SetText(T("Rôle", "Role"))
+                  page.rCibles.nom:SetText(T("Cibles", "Targets"))
+                  page.rHauteur.nom:SetText(T("Remettre sous l'anneau, à cette hauteur", "Put back under the ring, at this height"))
+              end },
     }
     -- Seul (sans la suite) : une page pour faire connaitre la suite complete.
     if S.Seul and S.Seul() then table.insert(pages, F.PageSuite()) end
