@@ -144,6 +144,9 @@ local posesTomTom = {}
 -- Efface ce que les add-ons de trajet guident encore : une seule fleche a
 -- l'ecran quand la suite guide elle-meme, ou quand le guidage s'arrete.
 local function Effacer()
+    local spf = _G.ShortestPathForever
+    local api = type(spf) == "table" and type(spf.API) == "table" and spf.API
+    if api and type(api.Cancel) == "function" then pcall(api.Cancel, "ForeverSagaCore") end
     if SPF() then pcall(SPF(), "way reset all") end
     if TomTomPret() and type(_G.TomTom.RemoveWaypoint) == "function" then
         for _, uid in ipairs(posesTomTom) do pcall(_G.TomTom.RemoveWaypoint, _G.TomTom, uid) end
@@ -156,6 +159,15 @@ local function Envoyer(dest)
     if not (moyen and type(dest) == "table" and dest.carte and dest.x and dest.y) then return false end
     local titre = string.gsub(tostring(dest.titre or ""), "[\r\n]", " ")
     if moyen == "spf" then
+        -- D'abord l'interface officielle de Shortest Path pour les autres
+        -- add-ons : le point lui arrive tel quel (carte, x, y de 0 a 1), sans
+        -- passer par sa ligne de commande.
+        local spf = _G.ShortestPathForever
+        local api = type(spf) == "table" and type(spf.API) == "table" and spf.API
+        if api and type(api.Navigate) == "function" then
+            local ok, pris = pcall(api.Navigate, "ForeverSagaCore", dest.carte, dest.x, dest.y, titre ~= "" and titre or nil)
+            if ok and pris then return true end
+        end
         -- La carte par son numero (#1429), jamais par son nom : un nom de zone
         -- traduit (accents, apostrophes) peut ne pas etre reconnu, ou l'etre
         -- comme une autre carte, et le trajet n'est alors pas planifie.

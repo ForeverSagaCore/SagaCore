@@ -240,6 +240,69 @@ function page.EffacerTournee()
     page.Rendre()
 end
 
+-- Les matieres recoltables de cette carte (celles que le personnage sait
+-- recolter), avec leurs lieux notes : { objet, nom, icone, lieux, dans }.
+-- dans : tous leurs lieux sont dans la tournee.
+function page.MatieresDeLaCarte(idCarte)
+    local cc = _G.CraftCoreAPI
+    if not (idCarte and cc and cc.Lieux) then return {} end
+    local S = NS.suite or _G.CoreSuite
+    local ok, lieux = pcall(cc.Lieux, idCarte)
+    local parObjet, liste = {}, {}
+    for _, l in ipairs(ok and lieux or {}) do
+        if l.objet and not l.repere and not (S and S.LieuVisible and not S.LieuVisible(l)) then
+            local m = parObjet[l.objet]
+            if not m then
+                local nom, icone
+                if cc.Objet then nom, icone = cc.Objet(l.objet) end
+                m = { objet = l.objet, nom = nom or l.nomType or ("#" .. tostring(l.objet)), icone = icone, lieux = {} }
+                parObjet[l.objet] = m
+                table.insert(liste, m)
+            end
+            table.insert(m.lieux, l)
+        end
+    end
+    local t = Tournee()
+    for _, m in ipairs(liste) do
+        local tous = t.carte == idCarte and #m.lieux > 0
+        if tous then
+            for _, l in ipairs(m.lieux) do if not RangDansTournee(l) then tous = false break end end
+        end
+        m.dans = tous
+    end
+    table.sort(liste, function(a, b) return tostring(a.nom) < tostring(b.nom) end)
+    return liste
+end
+
+-- Coche ou decoche une matiere : tous ses lieux entrent dans la tournee, ou
+-- en sortent.
+function page.BasculerMatiere(m)
+    if not (vue and vue.idCarte and m) then return end
+    local t = Tournee()
+    if t.carte ~= vue.idCarte then t.carte, t.points = vue.idCarte, {} end
+    if m.dans then
+        for _, l in ipairs(m.lieux) do
+            local r = RangDansTournee(l)
+            if r then table.remove(t.points, r) end
+        end
+    else
+        for _, l in ipairs(m.lieux) do
+            if not RangDansTournee(l) then table.insert(t.points, { objet = l.objet, x = l.x, y = l.y }) end
+        end
+    end
+    if #t.points == 0 then
+        local S = NS.suite or _G.CoreSuite
+        if S and S.EstActif and S.EstActif("MapCore", "tournee", {}) then S.Arreter("joueur") end
+        t.carte = nil
+    end
+    local faits = Faits()
+    for k in pairs(faits) do faits[k] = nil end
+    Ordonner()
+    local S = NS.suite or _G.CoreSuite
+    if S and S.Invalider then S.Invalider() end
+    page.Rendre()
+end
+
 local COULEUR_TOURNEE = { 0.5, 0.95, 0.4 }
 
 local function DessinerTrajet()
@@ -978,6 +1041,18 @@ local function Construire(parent, basDroite)
     end)
     vue.outilChanger:Hide()
 
+    -- La tournee de recolte, sur la ligne du titre, a droite : son nombre
+    -- de lieux, Guider (ou Arreter) et Effacer.
+    vue.tourEffacer = Bouton(vue, L.FARM_CLEAR, 60)
+    vue.tourEffacer:SetPoint("BOTTOMRIGHT", bord, "TOPRIGHT", 0, 6)
+    vue.tourEffacer:SetScript("OnClick", function() page.EffacerTournee() end)
+    vue.tourGuider = Bouton(vue, L.FARM_GUIDE, 60)
+    vue.tourGuider:SetPoint("RIGHT", vue.tourEffacer, "LEFT", -6, 0)
+    vue.tourGuider:SetScript("OnClick", function() page.BasculerTournee() end)
+    vue.tourInfo = vue:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    vue.tourInfo:SetPoint("RIGHT", vue.tourGuider, "LEFT", -10, 0)
+    vue.tourEffacer:Hide() vue.tourGuider:Hide() vue.tourInfo:Hide()
+
     -- Aide, sous la carte.
     vue.aide = vue:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     vue.aide:SetPoint("BOTTOM", vue, "BOTTOM", 0, 2)
@@ -1260,11 +1335,14 @@ local function PoserReperes(idCarte)
             local b = vue.lieux[vue.nLieux]
             if not b then
                 b = Suite.PionRecolte(vue.toile)
-                -- Clic droit : ajouter a la tournee (Maj : toute la matiere).
+                -- Clic droit : ce lieu entre dans la tournee, ou en sort.
                 b:SetScript("OnMouseUp", function(self, bouton)
-                    if bouton == "RightButton" and self.lieu then
-                        page.ChoisirLieu(self.lieu, IsShiftKeyDown and IsShiftKeyDown())
-                    end
+                    if bouton == "RightButton" and self.lieu and self.lieu.objet then page.ChoisirLieu(self.lieu) end
+                end)
+                b:HookScript("OnEnter", function(self)
+                    if not (self.lieu and self.lieu.objet) then return end
+                    GameTooltip:AddLine(NS.L.FARM_HELP, 0.6, 0.6, 0.6, true)
+                    GameTooltip:Show()
                 end)
                 if Suite.PastilleNumero then
                     b.numero = Suite.PastilleNumero(b, 17)
@@ -1765,21 +1843,33 @@ local function LignePanneau(p, rang)
     local l = p.lignes[rang]
     if l then return l end
     l = CreateFrame("Button", nil, p)
-    l:SetHeight(26)
+    l:SetHeight(28)
     l:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     l.icone = l:CreateTexture(nil, "ARTWORK")
-    l.icone:SetSize(16, 16)
+    l.icone:SetSize(18, 18)
     l.icone:SetPoint("LEFT", l, "LEFT", 4, 0)
+    -- Le bouton de la ligne, a droite : Guider ou Arreter.
+    l.bouton = Bouton(l, "", 60)
+    l.bouton:SetPoint("RIGHT", l, "RIGHT", -4, 0)
+    l.droite = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    l.droite:SetPoint("RIGHT", l.bouton, "LEFT", -12, 0)
     l.texte = l:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     l.texte:SetPoint("LEFT", l.icone, "RIGHT", 8, 0)
+    l.texte:SetPoint("RIGHT", l.droite, "LEFT", -10, 0)
     l.texte:SetJustifyH("LEFT")
     l.texte:SetWordWrap(false)
-    l.droite = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    l.droite:SetPoint("RIGHT", l, "RIGHT", -6, 0)
-    l.texte:SetPoint("RIGHT", l.droite, "LEFT", -10, 0)
     p.lignes[rang] = l
     return l
 end
+
+-- Retour sur la carte, apres un guidage lance depuis la liste : celle de la
+-- tournee, ou celle ou l'on est.
+local function VoirLaCarte(carte)
+    page.itineraires = nil
+    carteChoisie, continentChoisi = carte, nil
+    pcall(page.Rendre)
+end
+
 function page.RendrePanneauItin()
     if not vue then return end
     if not page.itineraires then
@@ -1795,39 +1885,55 @@ function page.RendrePanneauItin()
         or (f.type == "zone" and L0.ROUTES_ZONES)
         or (f.type == "niveau" and L0.ROUTES_LEVEL) or L0.ROUTES_FARM)
     p.titre:SetText(titre)
-    p.aide:SetText(L0.ROUTES_HELP)
+    p.aide:SetText("")
+    p.aide:Hide()
+    local parchemin = NS.charte.Fond() == "parchemin"
     local n = 0
-    local function Ajouter(icone, texte, droite, guide, auClic)
+    -- Une ligne : son nom, son avancement, et un vrai bouton. guide : elle
+    -- est guidee (le bouton dit Arreter). carte : un clic sur son nom ouvre
+    -- sa carte.
+    local function Ajouter(icone, texte, droite, guide, action, carte)
         n = n + 1
         local l = LignePanneau(p, n)
         l:ClearAllPoints()
-        l:SetPoint("TOPLEFT", p, "TOPLEFT", 20, -(56 + (n - 1) * 28))
+        l:SetPoint("TOPLEFT", p, "TOPLEFT", 20, -(48 + (n - 1) * 32))
         l:SetPoint("RIGHT", p, "RIGHT", -20, 0)
         l.icone:SetTexture(icone)
         l.texte:SetText(texte)
-        if guide then l.texte:SetTextColor(1, 0.82, 0) else l.texte:SetTextColor(1, 1, 1) end
+        if guide then l.texte:SetTextColor(parchemin and 0.55 or 1, parchemin and 0.36 or 0.82, 0)
+        elseif parchemin then l.texte:SetTextColor(0.14, 0.08, 0.03)
+        else l.texte:SetTextColor(1, 1, 1) end
+        if parchemin then l.droite:SetTextColor(0.3, 0.22, 0.12) else l.droite:SetTextColor(0.75, 0.75, 0.75) end
+        for _, fs in ipairs({ l.texte, l.droite }) do fs:SetShadowColor(0, 0, 0, parchemin and 0 or 1) end
         l.droite:SetText(droite or "")
-        -- Une fois guide (ou arrete), on retourne sur la carte : l'itineraire
-        -- s'y voit, sur sa zone (la tournee) ou la ou l'on est.
-        l:SetScript("OnClick", function(self, ...)
-            if auClic then auClic(self, ...) end
-            if not auClic or self.resteDansLaListe then return end
-            page.itineraires = nil
-            local t = Tournee and Tournee()
-            if self.surLaTournee and t and t.carte then carteChoisie, continentChoisi = t.carte, nil
-            else carteChoisie, continentChoisi = nil, nil end
-            pcall(page.Rendre)
-        end)
-        l.surLaTournee, l.resteDansLaListe = nil, nil
+        if action then
+            l.bouton:SetText(guide and L0.FARM_STOP or L0.FARM_GUIDE)
+            l.bouton:SetWidth((l.bouton:GetTextWidth() or 60) + 24)
+            l.bouton:SetScript("OnClick", function()
+                action()
+                -- Guide : on va voir l'itineraire sur la carte. Arrete : on
+                -- reste dans la liste.
+                if guide then pcall(page.Rendre) else VoirLaCarte(carte) end
+            end)
+            l.bouton:Show()
+        else
+            l.bouton:Hide()
+        end
+        if carte then
+            l:SetScript("OnClick", function() VoirLaCarte(carte) end)
+        else
+            l:SetScript("OnClick", nil)
+        end
+        local h = l:GetHighlightTexture()
+        if h then h:SetAlpha(carte and 1 or 0) end
         l:Show()
         return l
     end
     local api = d.api
     if f.type == "niveau" then
         local niv = (UnitLevel and UnitLevel("player") or 0) + 1
-        Ajouter("Interface\\Icons\\Spell_Holy_SurgeOfLight", string.format(L0.ROUTES_TO_LEVEL, niv), L0.ROUTES_CLICK_GUIDE, false, function()
+        Ajouter("Interface\\Icons\\Spell_Holy_SurgeOfLight", string.format(L0.ROUTES_TO_LEVEL, niv), nil, false, function()
             if api and api.GuiderNiveau then pcall(api.GuiderNiveau, niv) end
-            page.Rendre()
         end)
     elseif f.type == "recolte" then
         if d.recolteEnCours then
@@ -1835,16 +1941,16 @@ function page.RendrePanneauItin()
             local S = NS.suite or _G.CoreSuite
             local qui = a.proprietaire or ""
             local libelle = type(a.libelle) == "string" and a.libelle or L0.ROUTES_FARM
-            Ajouter("Interface\\Icons\\Trade_Herbalism", qui .. " : " .. libelle, L0.ROUTES_CLICK_STOP, true, function()
+            Ajouter("Interface\\Icons\\Trade_Herbalism", qui .. " : " .. libelle, nil, true, function()
                 if S and S.Arreter then S.Arreter("joueur") end
-                page.Rendre()
             end)
         end
         if d.tournee then
             local enCours = page.EnGuidage and page.EnGuidage() or false
-            local l = Ajouter("Interface\\Icons\\Trade_Herbalism", L0.ROUTES_FARM_ROUND,
-                enCours and L0.ROUTES_CLICK_STOP or L0.ROUTES_CLICK_GUIDE, enCours, function() page.BasculerTournee() end)
-            l.surLaTournee = true
+            local t = d.tournee
+            local nomZone = t.carte and NomDeCarte(t.carte)
+            Ajouter("Interface\\Icons\\Trade_Mining", L0.FARM_TITLE .. (nomZone and (" (" .. nomZone .. ")") or ""),
+                string.format(L0.FARM_SPOTS, #t.points), enCours, function() page.BasculerTournee() end, t.carte)
         end
     else
         for _, it in ipairs(d.liste) do
@@ -1855,12 +1961,11 @@ function page.RendrePanneauItin()
                 local droite = it.faites .. " / " .. it.total .. (it.zone and ("   " .. it.zone) or "")
                 Ajouter(icone, it.nom, droite, it.guide, function()
                     if api and api.GuiderItineraire then pcall(api.GuiderItineraire, uid) end
-                    page.Rendre()
                 end)
             end
         end
     end
-    if n == 0 then Ajouter("Interface\\Icons\\INV_Misc_QuestionMark", L0.ROUTES_NONE, nil, false, function() end).resteDansLaListe = true end
+    if n == 0 then Ajouter("Interface\\Icons\\INV_Misc_QuestionMark", L0.ROUTES_NONE) end
     p:Show()
 end
 
@@ -1994,6 +2099,24 @@ local function RendreMenu(idCarte)
         end, confirmer and { 1, 0.35, 0.3 } or { 0.9, 0.9, 0.9 })
     end
     y = y + 8
+    -- La tournee de recolte : les matieres de cette carte, une case chacune.
+    -- Cocher pose tous leurs lieux, numerotes et relies, sur la carte.
+    local matieres = page.MatieresDeLaCarte(idCarte)
+    if #matieres > 0 then
+        y = y + 8
+        Titre(NS.L.FARM_TITLE)
+        for _, m in ipairs(matieres) do
+            local mat = m
+            local texte = (m.icone and ("|T" .. tostring(m.icone) .. ":14|t ") or "") .. tostring(m.nom)
+                .. "  |cff8c8c8c" .. string.format(NS.L.FARM_SPOTS, #m.lieux) .. "|r"
+            Ligne(texte, m.dans, false, function() page.BasculerMatiere(mat) end, { 0.9, 0.9, 0.9 }, function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetText(tostring(mat.nom), 1, 0.82, 0)
+                GameTooltip:AddLine(NS.L.FARM_HELP, 0.6, 0.6, 0.6, true)
+                GameTooltip:Show()
+            end)
+        end
+    end
     -- Ou aller : une seule couche. On choisit ce qu'on montre (tout, les
     -- quetes, la recolte, ses reperes), puis les destinations les plus
     -- proches ; un clic lance la fleche.
@@ -2641,6 +2764,7 @@ function page.Rendre(parent, basDroite, menuParent, menuHaut, mere)
     pcall(RendrePortraits)
     pcall(RendreOnglets, idCarte)
     if NS.fenetre and NS.fenetre.ApresRendu then pcall(NS.fenetre.ApresRendu) end
+    vue.tourInfo:Hide() vue.tourGuider:Hide() vue.tourEffacer:Hide()
     -- Dans un donjon qui a un plan : le plan, a la place de la carte.
     vue.plan = nil
     local cleP, donneesP, nomP = PlanCourant()
@@ -2659,6 +2783,21 @@ function page.Rendre(parent, basDroite, menuParent, menuHaut, mere)
         vue.remonter:Show()
     else
         vue.remonter:Hide()
+    end
+    -- La tournee de cette carte : ses boutons sur la ligne du titre.
+    do
+        local t = Tournee()
+        local ici = not page.itineraires and t.carte == idCarte and #t.points > 0
+        if ici then
+            local enCours = page.EnGuidage()
+            vue.tourInfo:SetText(NS.L.FARM_TITLE .. " : " .. string.format(NS.L.FARM_SPOTS, #t.points))
+            if NS.charte.Fond() == "parchemin" then vue.tourInfo:SetTextColor(0.14, 0.08, 0.03) vue.tourInfo:SetShadowColor(0, 0, 0, 0)
+            else vue.tourInfo:SetTextColor(1, 1, 1) vue.tourInfo:SetShadowColor(0, 0, 0, 1) end
+            vue.tourGuider:SetText(enCours and NS.L.FARM_STOP or NS.L.FARM_GUIDE)
+            vue.tourGuider:SetWidth((vue.tourGuider:GetTextWidth() or 60) + 24)
+            vue.tourEffacer:SetWidth((vue.tourEffacer:GetTextWidth() or 60) + 24)
+        end
+        vue.tourInfo:SetShown(ici) vue.tourGuider:SetShown(ici) vue.tourEffacer:SetShown(ici)
     end
     -- Ailleurs que chez soi : un bouton pour revenir a sa position.
     if carteChoisie then
