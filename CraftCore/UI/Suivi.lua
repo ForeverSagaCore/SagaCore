@@ -1981,6 +1981,9 @@ local function DessinerObjectifs(y, objectifs, vue)
                     -- cote choisi (la suite place l'infobulle).
                     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                     GameTooltip:SetText(objectif.nom or "", 1, 1, 1)
+                    -- Qui donne l'information : CraftCore, a sa couleur.
+                    local S = NS.suite or _G.CoreSuite
+                    if S and S.Signe and NS.L.INFO_BY then GameTooltip:AddLine(string.format(NS.L.INFO_BY, S.Signe("CraftCore")), 0.6, 0.6, 0.6) end
                     if e then
                         local pret = NS.actions and NS.actions.EtatPourFabriquer and NS.actions.EtatPourFabriquer(e.recette)
                         if pret == nil then

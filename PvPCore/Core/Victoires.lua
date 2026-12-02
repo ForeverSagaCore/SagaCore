@@ -205,8 +205,11 @@ local function SurUnite(tooltip)
     local n = V.VictoiresSur(nom, royaume)
     if n <= 0 then return end
     local r = V.Rendement(n + 1)
-    if r > 0 then tooltip:AddLine(V.TexteInfobulle(n), 1, 0.82, 0)
-    else tooltip:AddLine(V.TexteInfobulle(n), 0.6, 0.6, 0.6) end
+    -- Qui le dit : PvPCore, a sa couleur.
+    local S = NS.suite or _G.CoreSuite
+    local qui = ((S and S.Signe) and S.Signe("PvPCore") or "PvPCore") .. " : "
+    if r > 0 then tooltip:AddLine(qui .. V.TexteInfobulle(n), 1, 0.82, 0)
+    else tooltip:AddLine(qui .. V.TexteInfobulle(n), 0.6, 0.6, 0.6) end
     if tooltip.Show then tooltip:Show() end
 end
 function V.InstallerInfobulle()

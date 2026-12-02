@@ -35,7 +35,10 @@ local function Ajouter(tooltip, donnees)
     if #lignes == 0 then return end
     dejaMis[tooltip] = true
     tooltip:AddLine(" ")
-    for _, ligne in ipairs(lignes) do tooltip:AddLine(ligne, 1, 0.82, 0) end
+    -- Qui le dit : QuestCore, a sa couleur.
+    local S = NS.suite or _G.CoreSuite
+    tooltip:AddLine((S and S.Signe) and S.Signe("QuestCore") or "QuestCore", 1, 0.82, 0)
+    for _, ligne in ipairs(lignes) do tooltip:AddLine("  " .. ligne, 1, 0.82, 0) end
     if tooltip.Show then tooltip:Show() end
 end
 

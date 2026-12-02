@@ -749,3 +749,4 @@ L.PROG_FOLLOW_QUESTS_TIP = "在 QuestCore 追踪（职业与专业）中显示�
 L.ADD_TO_LABEL = "添加到："
 L.ADD_QTY_LABEL = "数量："
 L.ADD_BUTTON = "添加"
+L.INFO_BY = "信息来自 %s"

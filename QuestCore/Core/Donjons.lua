@@ -871,8 +871,9 @@ function X.Infobulle(tt, id)
             tt:AddLine(debut .. morceau, r, g, b)
         end
     end
-    tt:AddLine(" ")
-    tt:AddLine(L.EXPLAIN_TITLE, 1, 0.82, 0)
+    local S = NS.suite or _G.CoreSuite
+    if S and S.EnTete then S.EnTete(tt, "QuestCore", L.EXPLAIN_TITLE)
+    else tt:AddLine(" ") tt:AddLine("QuestCore : " .. L.EXPLAIN_TITLE, 1, 0.82, 0) end
     local base, rendu = false, nil
     for _, l in ipairs(lignes) do
         if l.conseil then

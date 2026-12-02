@@ -612,7 +612,7 @@ L.SEARCH_ROLE_STARTS = "Avvia la missione"
 L.SEARCH_WITH = "%s, con: %s"
 
 -- Comment faire (quetes de classe, de metier, suites remarquables)
-L.EXPLAIN_TITLE = "Come fare (QuestCore)"
+L.EXPLAIN_TITLE = "Come fare"
 L.EXPLAIN_DUNGEON = "spedizione : %s"
 L.EXPLAIN_MORE = "e altri %d"
 L.EXPLAIN_DROP = "lo lasciano %s"
@@ -625,3 +625,4 @@ L.EXPLAIN_ITEM = "%s : %s"
 L.EXPLAIN_NO_SOURCE = "né creature né mercanti nel database (si fabbrica o lo dà un'altra tappa)"
 L.EXPLAIN_REWARD = "ricompensa di %s"
 L.EXPLAIN_FROM_DB = "Secondo il database delle missioni (QuestieDB)"
+L.INFO_BY = "Informazioni di %s"

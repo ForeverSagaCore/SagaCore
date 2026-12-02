@@ -749,3 +749,4 @@ L.PROG_FOLLOW_QUESTS_TIP = "Все задания ваших профессий 
 L.ADD_TO_LABEL = "Добавить в :"
 L.ADD_QTY_LABEL = "Количество :"
 L.ADD_BUTTON = "Добавить"
+L.INFO_BY = "Сведения: %s"

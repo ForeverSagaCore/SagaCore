@@ -749,3 +749,4 @@ L.PROG_FOLLOW_QUESTS_TIP = "Tutte le missioni delle tue professioni nel monitora
 L.ADD_TO_LABEL = "Aggiungi a :"
 L.ADD_QTY_LABEL = "Quantità :"
 L.ADD_BUTTON = "Aggiungi"
+L.INFO_BY = "Informazioni di %s"

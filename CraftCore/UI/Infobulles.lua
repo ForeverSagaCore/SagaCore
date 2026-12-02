@@ -204,7 +204,8 @@ local function Ajouter(tooltip, donnees)
     if sacs + banque + autres == 0 and not projets and not sertA then return end
 
     dejaMis[tooltip] = objet
-    tooltip:AddDoubleLine("CraftCore", string.format(L.TIP_LINE, sacs, banque, autres),
+    local S = NS.suite or _G.CoreSuite
+    tooltip:AddDoubleLine((S and S.Signe) and S.Signe("CraftCore") or "CraftCore", string.format(L.TIP_LINE, sacs, banque, autres),
         1, 0.82, 0, 1, 1, 1)
     if projets then
         local noms = {}
@@ -373,7 +374,8 @@ do
         local envoyes, restes, releve = NS.inventaire.BoiteConnue(cle)
         local L = NS.L
         tt:AddLine(" ")
-        tt:AddLine("CraftCore", 1, 0.82, 0)
+        local S = NS.suite or _G.CoreSuite
+        tt:AddLine((S and S.Signe) and S.Signe("CraftCore") or "CraftCore", 1, 0.82, 0)
         local rien = true
         if #envoyes > 0 then
             rien = false

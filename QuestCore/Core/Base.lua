@@ -518,10 +518,17 @@ function ref.IconeDonjon(taille)
     return "|TInterface\\Icons\\INV_Misc_Key_14:" .. t .. "|t"
 end
 
+-- Sous le titre d'une infobulle de QuestCore : qui donne l'information.
+function ref.SigneQuestCore(tt)
+    local S = NS.suite or _G.CoreSuite
+    if S and S.Signe then tt:AddLine(string.format(NS.L.INFO_BY, S.Signe("QuestCore")), 0.6, 0.6, 0.6) end
+end
+
 -- Infobulle d'une quete : titre, niveau, puis les recompenses connues.
 function ref.InfobulleDeQuete(tt, q, id, p)
     local L = NS.L
     tt:AddLine(q.titre or ref.NomDeQuete(id, p), 1, 0.82, 0)
+    ref.SigneQuestCore(tt)
     if q.niveau and q.niveau > 0 then tt:AddLine(string.format(L.LEVEL, q.niveau), 0.7, 0.7, 0.7) end
     -- Qui donne la quete, comme pour les quetes pas encore prises.
     local donneurs = ref.Donneurs(id)
@@ -832,6 +839,7 @@ end
 function ref.InfobulleDeLaBase(tt, id, p)
     local L = NS.L
     tt:AddLine(ref.NomDeQuete(id, p), 1, 0.82, 0)
+    ref.SigneQuestCore(tt)
     local niveau = Lire("QuestDB", id, "questLevel")
     if niveau then tt:AddLine(string.format(L.LEVEL, niveau), 0.7, 0.7, 0.7) end
     local donneurs = ref.Donneurs(id)

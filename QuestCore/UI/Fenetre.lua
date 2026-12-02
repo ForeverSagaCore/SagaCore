@@ -1355,7 +1355,11 @@ local function LigneQuetePage(contenu, p, index, y, q, retrait)
                 end
             end
             index = index + 1
-            y = Poser(contenu, index, y + 6, { retrait = sous, texte = L.EXPLAIN_TITLE, couleur = { 1, 0.82, 0 } }) + 2
+            -- Qui le dit : QuestCore, a sa couleur (encre sur le parchemin).
+            local S = NS.suite or _G.CoreSuite
+            -- La couleur claire : l'encrage du parchemin la fonce comme le reste.
+            local qui = (S and S.Signe) and S.Signe("QuestCore") or "QuestCore"
+            y = Poser(contenu, index, y + 6, { retrait = sous, texte = qui .. " : " .. L.EXPLAIN_TITLE, couleur = { 1, 0.82, 0 } }) + 2
             local base, rendu = false, nil
             for _, lx in ipairs(lignesX) do
                 if lx.conseil then

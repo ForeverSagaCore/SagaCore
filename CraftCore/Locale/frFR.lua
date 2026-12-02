@@ -1177,3 +1177,4 @@ L.PROG_FOLLOW_QUESTS_TIP = "Toutes les quêtes de vos métiers dans le suivi de 
 L.ADD_TO_LABEL = "Ajouter à :"
 L.ADD_QTY_LABEL = "Quantité :"
 L.ADD_BUTTON = "Ajouter"
+L.INFO_BY = "Infos de %s"

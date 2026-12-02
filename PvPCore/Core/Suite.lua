@@ -226,7 +226,7 @@ if not _G.SagaCoreUnifieur then
     end)
 end
 
-local VERSION = 155
+local VERSION = 156
 
 local Suite = _G.CoreSuite
 if Suite and (Suite.version or 0) >= VERSION then
@@ -242,6 +242,29 @@ NS.suite = Suite
 -- chacun. Un add-on absent reste montre, grise : on sait qu'il existe.
 -- L'icone de MacroCore, la meme partout (colonne de gauche, fenetre,
 -- pastille) : celle des macros du jeu.
+-- La couleur de chaque add-on : celle de sa famille sur le site (quetes,
+-- artisanat, carte, gloire, equipement, combat, outils). Claire sur fond
+-- sombre (infobulles), encre sur le parchemin.
+Suite.COULEURS = {
+    QuestCore = { "e2b75a", "b8891f" }, CraftCore = { "e08a4e", "b0602a" }, MapCore = { "6cc283", "3f8a4f" },
+    GloryCore = { "a98ae0", "7c55b8" }, LegacyCore = { "a98ae0", "7c55b8" }, StuffCore = { "6aa6e8", "2f6fb4" },
+    AuraCore = { "e06a63", "b23b35" }, ClassCore = { "e06a63", "b23b35" }, PvPCore = { "e06a63", "b23b35" },
+    FriendsCore = { "9aa4b3", "6e7887" }, MacroCore = { "9aa4b3", "6e7887" }, SagaCore = { "9aa4b3", "6e7887" },
+}
+-- Le nom d'un add-on a sa couleur : qui donne l'information.
+function Suite.Signe(addon, parchemin)
+    local c = Suite.COULEURS[addon]
+    if not c then return tostring(addon) end
+    return "|cff" .. (parchemin and c[2] or c[1]) .. tostring(addon) .. "|r"
+end
+-- L'en-tete d'un bloc d'information dans une infobulle : l'add-on a sa
+-- couleur, puis ce qu'il dit (« QuestCore : Comment faire »).
+function Suite.EnTete(tt, addon, titre, sansBlanc)
+    if not (tt and tt.AddLine) then return end
+    if not sansBlanc then tt:AddLine(" ") end
+    tt:AddLine(Suite.Signe(addon) .. (titre and ("|cffffd100 : " .. titre .. "|r") or ""), 1, 0.82, 0)
+end
+
 Suite.ICONE_MACROCORE = "Interface\\MacroFrame\\MacroFrame-Icon"
 Suite.ORDRE = {
     { cle = "CraftCore", icone = "Interface\\Icons\\INV_Misc_Gear_01" },

@@ -612,7 +612,7 @@ L.SEARCH_ROLE_STARTS = "Начинает задание"
 L.SEARCH_WITH = "%s, вместе с: %s"
 
 -- Comment faire (quetes de classe, de metier, suites remarquables)
-L.EXPLAIN_TITLE = "Как выполнить (QuestCore)"
+L.EXPLAIN_TITLE = "Как выполнить"
 L.EXPLAIN_DUNGEON = "подземелье: %s"
 L.EXPLAIN_MORE = "и ещё %d"
 L.EXPLAIN_DROP = "добыча: %s"
@@ -625,3 +625,4 @@ L.EXPLAIN_ITEM = "%s: %s"
 L.EXPLAIN_NO_SOURCE = "нет ни существ, ни торговцев в базе (изготовить или получить на другом этапе)"
 L.EXPLAIN_REWARD = "награда за %s"
 L.EXPLAIN_FROM_DB = "По базе заданий (QuestieDB)"
+L.INFO_BY = "Сведения: %s"

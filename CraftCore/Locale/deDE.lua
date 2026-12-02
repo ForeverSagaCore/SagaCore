@@ -749,3 +749,4 @@ L.PROG_FOLLOW_QUESTS_TIP = "Alle Quests deiner Berufe in der QuestCore-Verfolgun
 L.ADD_TO_LABEL = "Hinzufügen zu :"
 L.ADD_QTY_LABEL = "Menge :"
 L.ADD_BUTTON = "Hinzufügen"
+L.INFO_BY = "Infos von %s"

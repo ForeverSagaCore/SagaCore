@@ -1178,3 +1178,4 @@ L.PROG_FOLLOW_QUESTS_TIP = "Every quest of your professions in the QuestCore tra
 L.ADD_TO_LABEL = "Add to :"
 L.ADD_QTY_LABEL = "Quantity :"
 L.ADD_BUTTON = "Add"
+L.INFO_BY = "Info from %s"

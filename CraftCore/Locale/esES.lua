@@ -749,3 +749,4 @@ L.PROG_FOLLOW_QUESTS_TIP = "Todas las misiones de tus profesiones en el seguimie
 L.ADD_TO_LABEL = "Añadir a :"
 L.ADD_QTY_LABEL = "Cantidad :"
 L.ADD_BUTTON = "Añadir"
+L.INFO_BY = "Información de %s"
