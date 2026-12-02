@@ -356,6 +356,66 @@ end
 
 local COULEUR_TOURNEE = { 0.5, 0.95, 0.4 }
 
+-- L'ordre de la tournee, recalcule en marchant : depuis la ou est le
+-- personnage, le lieu le plus proche, puis le plus proche du precedent, et
+-- le trajet decroise. Les lieux deja visites ce tour-ci sortent ; une fois
+-- tous visites, un nouveau tour repart. Le meme ordre sert aux numeros de la
+-- carte, aux pointilles et au guidage. Renvoie l'ordre, et vrai s'il vient
+-- de changer.
+local ordreTournee = { cle = nil, ordre = {} }
+function page.OrdreTournee()
+    local t = Tournee()
+    if not t.carte or #t.points == 0 then ordreTournee.cle, ordreTournee.ordre = nil, {} return {}, false end
+    local S = NS.suite or _G.CoreSuite
+    local Lx = S and S.Lieux
+    local faits = Faits()
+    local reste = {}
+    for _, p in ipairs(t.points) do if not faits[CleLieu(p)] then table.insert(reste, p) end end
+    if #reste == 0 then for _, p in ipairs(t.points) do table.insert(reste, p) end end
+    local jx, jy = PositionJoueur(t.carte)
+    local cle = table.concat({ tostring(t.carte), #t.points, #reste, CleLieu(reste[1]),
+        jx and math.floor(jx * 200) or "-", jy and math.floor(jy * 200) or "-" }, ":")
+    if cle == ordreTournee.cle then return ordreTournee.ordre, false end
+    local depart
+    if jx then
+        depart = { x = jx, y = jy }
+        if Lx and Lx.Monde then depart.wx, depart.wy = Lx.Monde(t.carte, jx, jy) end
+    end
+    local pts = {}
+    for _, p in ipairs(reste) do
+        local q = { carte = t.carte, x = p.x, y = p.y, objet = p.objet, cle = CleLieu(p) }
+        if Lx and Lx.Monde and (not depart or depart.wx) then q.wx, q.wy = Lx.Monde(t.carte, p.x, p.y) end
+        table.insert(pts, q)
+    end
+    local ordre = pts
+    if Lx and Lx.Chaine then
+        ordre = Lx.Chaine(pts, depart)
+        if depart and Lx.Decroiser then Lx.Decroiser(ordre, depart) end
+    end
+    ordreTournee.cle, ordreTournee.ordre = cle, ordre
+    return ordre, true
+end
+
+-- Le rang de chaque lieu dans l'ordre du moment.
+local function RangsTournee()
+    local rangs = {}
+    for rang, q in ipairs((page.OrdreTournee())) do rangs[q.cle] = rang end
+    return rangs
+end
+
+-- Les numeros des lieux sur la carte, quand l'ordre change en marchant.
+local function RenumeroterLieux()
+    if not vue or not vue.lieux then return end
+    local rangs = RangsTournee()
+    for i = 1, vue.nLieux or 0 do
+        local b = vue.lieux[i]
+        if b and b.lieu and b.numero then
+            local r = RangDansTournee(b.lieu) and rangs[CleLieu(b.lieu)]
+            b.numero:SetText(r and tostring(r) or "")
+        end
+    end
+end
+
 local function DessinerTrajet()
     if not calque or not vue or not vue.largeur then return end
     calque:SetFrameStrata((_G.MapCoreFenetre and _G.MapCoreFenetre:GetFrameStrata()) or "MEDIUM")
@@ -379,12 +439,12 @@ local function DessinerTrajet()
         end
         return
     end
+    local ordre, change = page.OrdreTournee()
+    if change then RenumeroterLieux() end
     local chemin = {}
     local jx, jy = PositionJoueur(vue.idCarte)
     if jx then table.insert(chemin, { jx, jy }) end
-    for _, p in ipairs(t.points) do
-        if not Faits()[CleLieu(p)] then table.insert(chemin, { p.x, p.y }) end
-    end
+    for _, p in ipairs(ordre) do table.insert(chemin, { p.x, p.y }) end
     local rang = 0
     for i = 2, #chemin do
         local ax, ay = VersCalque(chemin[i - 1][1], chemin[i - 1][2])
@@ -1382,6 +1442,7 @@ local function PoserReperes(idCarte)
         -- sa plante, pas forcement ce qui tombe en plus.
         local secondaires = page.Secondaires(ok and lieux or {})
         NettoyerTournee(idCarte, secondaires)
+        local rangsTournee = RangsTournee()
         for _, l in ipairs(ok and lieux or {}) do
             if not secondaires[l.objet or false] and (not Suite.LieuVisible or Suite.LieuVisible(l)) then table.insert(garder, l) end
         end
@@ -1413,7 +1474,8 @@ local function PoserReperes(idCarte)
             local fait = rangT and Faits()[CleLieu(l)]
             if rangT then b.cercle:SetVertexColor(COULEUR_TOURNEE[1], COULEUR_TOURNEE[2], COULEUR_TOURNEE[3], 1)
             else b.cercle:SetVertexColor(0.75, 0.6, 0.35, 1) end
-            b.numero:SetText(rangT and tostring(rangT) or "")
+            local rangO = rangT and rangsTournee[CleLieu(l)]
+            b.numero:SetText(rangO and tostring(rangO) or "")
             b:SetAlpha(fait and 0.5 or 1)
             b:SetFrameLevel(vue.toile:GetFrameLevel() + 1)
             b:Show()

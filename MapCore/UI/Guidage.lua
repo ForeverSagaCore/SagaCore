@@ -30,33 +30,34 @@ TYPES.tournee = {
     end,
     Etapes = function(p, etat)
         etat.faits = type(etat.faits) == "table" and etat.faits or {}
-        etat.chaine = type(etat.chaine) == "table" and etat.chaine or {}
         local t = page.Tournee()
         if not t.carte or #t.points == 0 then return nil, "inconnu" end
         local Lx = S().Lieux
         local ici = Lx.Ici()
-        local cc = _G.CraftCoreAPI
-        for passe = 1, 2 do
-            local reste = {}
+        -- Passer pres d'un lieu le compte comme visite, dans n'importe quel
+        -- ordre : la tournee se recalcule depuis la ou l'on est.
+        if ici and ici.wx then
             for _, pt in ipairs(t.points) do
                 local cle = page.CleLieu(pt)
                 if not etat.faits[cle] then
                     local wx, wy = Lx.Monde(t.carte, pt.x, pt.y)
-                    local nom = cc and cc.Objet and cc.Objet(pt.objet)
-                    table.insert(reste, { carte = t.carte, x = pt.x, y = pt.y, wx = wx, wy = wy, cle = cle,
-                        qui = nom, titre = NS.L and NS.L.FARM_TITLE })
+                    if wx and math.sqrt((wx - ici.wx) ^ 2 + (wy - ici.wy) ^ 2) < 15 then etat.faits[cle] = true end
                 end
             end
-            if #reste > 0 then
-                local ordre = Lx.Chaine(reste, (ici and ici.wx) and ici or nil, nil, etat.chaine)
-                local fait = 0
-                for _ in pairs(etat.faits) do fait = fait + 1 end
-                return ordre, nil, nil, { fait = fait, total = #t.points }
-            end
-            -- Tous visites : un nouveau tour (les noeuds repoussent).
-            etat.faits = {}
         end
-        return nil, "inconnu"
+        local fait = 0
+        for _ in pairs(etat.faits) do fait = fait + 1 end
+        -- Tous visites : un nouveau tour (les noeuds repoussent).
+        if fait >= #t.points then etat.faits = {} fait = 0 end
+        local cc = _G.CraftCoreAPI
+        local ordre = {}
+        for _, q in ipairs((page.OrdreTournee())) do
+            local nom = cc and cc.Objet and cc.Objet(q.objet)
+            table.insert(ordre, { carte = q.carte, x = q.x, y = q.y, wx = q.wx, wy = q.wy, cle = q.cle,
+                qui = nom, titre = NS.L and NS.L.FARM_TITLE })
+        end
+        if #ordre == 0 then return nil, "inconnu" end
+        return ordre, nil, nil, { fait = fait, total = #t.points }
     end,
     Arrivee = function(p, etat, etape)
         etat.faits = type(etat.faits) == "table" and etat.faits or {}
