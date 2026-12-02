@@ -2,12 +2,18 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 3000005
+local VERSION = 3000006
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
     { cle = "s3.0", titre = "3.0 : GloryCore et l'itinéraire qui choisit", periode = "28/11 au 03/12/2026", resume = "GloryCore rejoint la suite (des points pour chaque haut fait, des objectifs à votre rythme réel). L'itinéraire de QuestCore pèse les visites, les sacs et les rendus pour choisir le meilleur ordre. Toutes les fenêtres partagent le même pied : Commandes, Aide, Dernière mise à jour, Réglages, Fermer.", versions = {
+        { v = "3.0.6", date = "03/12/2026", titre = "Le suivi des quêtes montre de nouveau tout", blocs = {
+            { "p", "Correctif urgent de QuestCore : le suivi des quêtes montre de nouveau toutes vos quêtes." },
+            { "h", "QuestCore" },
+            { "li", "**Le suivi ne s'arrête plus à la première suite.** Une suite d'une seule quête, pas encore prise, faisait s'arrêter le suivi : seules les premières lignes s'affichaient. Elle se montre maintenant comme une étape à prendre." },
+            { "li", "**Verrouillé pour la suite.** Chaque quête et chaque suite se dessine à part : si l'une pose un souci, elle seule est sautée (et notée dans le journal d'incidents), toutes les autres restent affichées." },
+        } },
         { v = "3.0.5", date = "03/12/2026", titre = "CraftCore compte juste ce qu'il reste à faire", blocs = {
             { "p", "CraftCore compte juste ce qu'il reste à faire, et se fait plus discret." },
             { "h", "CraftCore" },

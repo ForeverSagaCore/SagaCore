@@ -1154,6 +1154,23 @@ do
     end)
 end
 
+-- Verrou : une quete ou une suite qui echoue est sautee (et notee) ; les
+-- autres se dessinent quand meme. Jamais un suivi vide pour une seule quete.
+do
+    local quete, chaine = RendreQuete, RendreAvecChaine
+    RendreQuete = function(moi, quetes, id, index, y, prefixe)
+        local ok, i2, y2 = pcall(quete, moi, quetes, id, index, y, prefixe)
+        if ok and i2 then return i2, y2 end
+        if not ok then NS.base.NoterIncident("suivi, quete " .. tostring(id), i2) end
+        return index, y
+    end
+    RendreAvecChaine = function(moi, quetes, id, index, y, prefixe, opts)
+        local ok, i2, y2 = pcall(chaine, moi, quetes, id, index, y, prefixe, opts)
+        if ok and i2 then return i2, y2 end
+        if not ok then NS.base.NoterIncident("suivi, suite " .. tostring(id), i2) end
+        return index, y
+    end
+end
 local function RendreQueteMembre(moi, e, id, index, y)
     local titres = e.titres or {}
     local function Niveau(i)
@@ -1587,6 +1604,17 @@ RendreEtapeBase = function(moi, id, rang, e, index, y, pion)
             auClic = (NS.fenetre and NS.fenetre.VoirQuete) and function() NS.fenetre.VoirQuete(idE, moi, true) end or nil })
     end
     return index, y + 6
+end
+-- Verrou : une etape qui echoue est sautee (et notee), le reste du suivi
+-- se dessine quand meme.
+do
+    local brut = RendreEtapeBase
+    RendreEtapeBase = function(moi, id, rang, e, index, y, pion)
+        local ok, i2, y2 = pcall(brut, moi, id, rang, e, index, y, pion)
+        if ok and i2 then return i2, y2 end
+        if not ok then NS.base.NoterIncident("suivi, etape " .. tostring(id), i2) end
+        return index, y
+    end
 end
 
 -- La tournee de recolte de MapCore : ses lieux par matiere, et ceux deja
