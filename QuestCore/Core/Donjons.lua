@@ -764,7 +764,7 @@ function X.Lignes(id)
     local depart = tonumber(Lire("QuestDB", id, "sourceItemId"))
     if depart and depart > 0 then
         local n = Lire("ItemDB", depart, "name")
-        if n then table.insert(lignes, { texte = string.format(L.EXPLAIN_GIVEN, n) }) end
+        if n then table.insert(lignes, { texte = string.format(L.EXPLAIN_GIVEN, n), nom = string.format(L.EXPLAIN_GIVEN, n) }) end
     end
     local o = Liste(Lire("QuestDB", id, "objectives"))
     for _, c in ipairs(Liste(o[1])) do
@@ -772,7 +772,7 @@ function X.Lignes(id)
         local nom = pnj and Lire("NpcDB", pnj, "name")
         if nom then
             local z = ZoneDe("NpcDB", pnj)
-            table.insert(lignes, { texte = z and string.format(L.EXPLAIN_KILL, nom, z) or nom })
+            table.insert(lignes, { texte = z and string.format(L.EXPLAIN_KILL, nom, z) or nom, nom = nom, detail = z })
         end
     end
     for _, c in ipairs(Liste(o[2])) do
@@ -780,7 +780,7 @@ function X.Lignes(id)
         local nom = ob and Lire("ObjectDB", ob, "name")
         if nom then
             local z = ZoneDe("ObjectDB", ob)
-            table.insert(lignes, { texte = z and string.format(L.EXPLAIN_USE, nom, z) or nom })
+            table.insert(lignes, { texte = z and string.format(L.EXPLAIN_USE, nom, z) or nom, nom = nom, detail = z })
         end
     end
     for _, c in ipairs(Liste(o[3])) do
@@ -788,7 +788,8 @@ function X.Lignes(id)
         local nom = objet and Lire("ItemDB", objet, "name")
         if nom and objet ~= depart then
             local src = SourceDObjet(objet)
-            table.insert(lignes, { texte = string.format(L.EXPLAIN_ITEM, nom, src or L.EXPLAIN_NO_SOURCE), inconnu = src == nil })
+            table.insert(lignes, { texte = string.format(L.EXPLAIN_ITEM, nom, src or L.EXPLAIN_NO_SOURCE), inconnu = src == nil,
+                nom = nom, detail = src or L.EXPLAIN_NO_SOURCE })
         end
     end
     -- Ou la rendre, toujours (le receveur n'est pas toujours le donneur).
@@ -801,26 +802,98 @@ end
 
 function X.Invalider() cache = {} end
 
--- Le bloc « Comment faire » d'une infobulle : notre conseil sous le titre,
--- puis ce que dit la base de quetes, en retrait.
+-- Le conseil en morceaux lisibles : une phrase par paragraphe ; une
+-- enumeration (« ... : a ; b ; c ») en une introduction puis une puce par
+-- element. Rend { { texte, puce } }.
+function X.Morceaux(conseil)
+    local res = {}
+    local reste = tostring(conseil or "")
+    local phrases = {}
+    while true do
+        local a, b = reste:find("%.%s+")
+        if not a then break end
+        table.insert(phrases, reste:sub(1, a))
+        reste = reste:sub(b + 1)
+    end
+    if reste ~= "" then table.insert(phrases, reste) end
+    for _, ph in ipairs(phrases) do
+        if ph:find(" ; ", 1, true) then
+            local intro, liste = ph:match("^(.-%s:)%s+(.+)$")
+            if intro then table.insert(res, { texte = intro }) else liste = ph end
+            for el in (liste .. " ; "):gmatch("(.-)%s;%s") do
+                el = el:gsub("^%s+", ""):gsub("%.$", "")
+                if el ~= "" then table.insert(res, { texte = el:sub(1, 1):upper() .. el:sub(2), puce = true }) end
+            end
+        else
+            table.insert(res, { texte = ph })
+        end
+    end
+    return res
+end
+
+-- Un texte en lignes d'au plus n caracteres, coupees aux mots.
+function X.Couper(texte, n)
+    local lignes, cour = {}, ""
+    -- La ponctuation reste avec son mot : jamais un « : » ou un « » » seul
+    -- en debut de ligne, ni un « « » seul en fin.
+    local mots = {}
+    for mot in tostring(texte or ""):gmatch("%S+") do
+        local n0 = #mots
+        if n0 > 0 and (mot == ":" or mot == ";" or mot == "»" or mot == "!" or mot == "?") then
+            mots[n0] = mots[n0] .. " " .. mot
+        elseif n0 > 0 and mots[n0] == "«" then
+            mots[n0] = "« " .. mot
+        else
+            table.insert(mots, mot)
+        end
+    end
+    for _, mot in ipairs(mots) do
+        local essai = cour == "" and mot or (cour .. " " .. mot)
+        if cour ~= "" and #essai > n then table.insert(lignes, cour) cour = mot else cour = essai end
+    end
+    if cour ~= "" then table.insert(lignes, cour) end
+    return lignes
+end
+
+-- Le bloc « Comment faire » d'une infobulle, aere : le titre, notre
+-- conseil (une idee par ligne, en puces), puis ce que dit la base de
+-- quetes (chaque objet en blanc, d'ou il vient en gris dessous), et a qui
+-- la rendre. Chaque ligne est coupee a la main : les retraits tiennent.
+local LARGEUR_BULLE = 54
 function X.Infobulle(tt, id)
     local lignes = X.Lignes(id)
     if #lignes == 0 then return end
     local L = NS.L
+    local function Ecrire(texte, retrait, r, g, b, puce)
+        local marge = string.rep(" ", retrait)
+        for rang, morceau in ipairs(X.Couper(texte, LARGEUR_BULLE - retrait)) do
+            local debut = (rang == 1 and puce) and (marge .. "• ") or (marge .. (puce and "   " or ""))
+            tt:AddLine(debut .. morceau, r, g, b)
+        end
+    end
     tt:AddLine(" ")
     tt:AddLine(L.EXPLAIN_TITLE, 1, 0.82, 0)
-    local base = false
+    local base, rendu = false, nil
     for _, l in ipairs(lignes) do
         if l.conseil then
-            tt:AddLine("  " .. l.texte, 1, 1, 1, true)
+            for _, m in ipairs(X.Morceaux(l.texte)) do
+                Ecrire(m.texte, m.puce and 4 or 2, 1, 1, 1, m.puce)
+            end
+        elseif l.rendu then
+            rendu = l.texte
         else
             if not base then
                 base = true
+                tt:AddLine(" ")
                 tt:AddLine("  " .. L.EXPLAIN_FROM_DB, 0.6, 0.6, 0.6)
             end
-            if l.rendu then tt:AddLine("     " .. l.texte, 0.31, 0.82, 0.41, true)
-            else tt:AddLine("     - " .. l.texte, 0.85, 0.85, 0.85, true) end
+            Ecrire(l.nom or l.texte, 4, 1, 1, 1, true)
+            if l.detail then Ecrire(l.detail, 9, 0.7, 0.7, 0.7) end
         end
+    end
+    if rendu then
+        tt:AddLine(" ")
+        Ecrire(rendu, 2, 0.31, 0.82, 0.41)
     end
 end
 end

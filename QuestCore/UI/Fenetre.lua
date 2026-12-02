@@ -1338,37 +1338,47 @@ local function LigneQuetePage(contenu, p, index, y, q, retrait)
         index = index + 1
         y = Poser(contenu, index, y, { retrait = sous, texte = L.PAGES_NOWHERE, couleur = GRIS })
     end
-    -- Comment faire (quetes de classe, de metier, suites remarquables) :
-    -- notre conseil sous le titre, puis ce que dit la base de quetes, en
-    -- retrait ; une idee par ligne.
+    -- Comment faire (quetes de classe, de metier, suites remarquables), aere
+    -- comme l'infobulle : le titre ; notre conseil, une idee par ligne ; ce
+    -- que dit la base de quetes (chaque objet, puis d'ou il vient dessous) ;
+    -- a qui la rendre.
     if NS.explications and q.etat ~= "faite" then
-        local okX, lignesX = pcall(NS.explications.Lignes, id)
+        local X = NS.explications
+        local okX, lignesX = pcall(X.Lignes, id)
         if okX and #lignesX > 0 then
+            local largeur = (contenu:GetWidth() or 600) - 60
+            local function Ecrire(texte, retraitX, couleur, puce)
+                for rangM, morceau in ipairs(Decouper(contenu, texte, math.max(200, largeur - retraitX))) do
+                    index = index + 1
+                    y = Poser(contenu, index, y, { retrait = retraitX + ((rangM > 1 and puce) and 10 or 0),
+                        texte = ((rangM == 1 and puce) and "• " or "") .. morceau, couleur = couleur })
+                end
+            end
             index = index + 1
-            y = Poser(contenu, index, y + 4, { retrait = sous, texte = L.EXPLAIN_TITLE, couleur = { 1, 0.82, 0 } }) + 2
-            local largeur = (contenu:GetWidth() or 600) - sous - 60
-            local base = false
+            y = Poser(contenu, index, y + 6, { retrait = sous, texte = L.EXPLAIN_TITLE, couleur = { 1, 0.82, 0 } }) + 2
+            local base, rendu = false, nil
             for _, lx in ipairs(lignesX) do
-                local retraitX, couleur, puce = sous + 16, { 0.85, 0.85, 0.85 }, ""
-                if not lx.conseil then
+                if lx.conseil then
+                    for _, m in ipairs(X.Morceaux(lx.texte)) do
+                        Ecrire(m.texte, sous + (m.puce and 28 or 16), { 1, 1, 1 }, m.puce)
+                    end
+                elseif lx.rendu then
+                    rendu = lx.texte
+                else
                     if not base then
                         base = true
                         index = index + 1
-                        y = Poser(contenu, index, y + 4, { retrait = sous + 16, texte = L.EXPLAIN_FROM_DB, couleur = GRIS })
+                        y = Poser(contenu, index, y + 8, { retrait = sous + 16, texte = L.EXPLAIN_FROM_DB, couleur = GRIS }) + 2
                     end
-                    retraitX = sous + 32
-                    couleur = lx.rendu and { 0.31, 0.82, 0.41 } or { 0.85, 0.85, 0.85 }
-                    puce = lx.rendu and "" or "- "
+                    Ecrire(lx.nom or lx.texte, sous + 28, { 1, 1, 1 }, true)
+                    if lx.detail then Ecrire(lx.detail, sous + 48, GRIS) end
                 end
-                for rangM, morceau in ipairs(Decouper(contenu, lx.texte, math.max(200, largeur - (retraitX - sous)))) do
-                    index = index + 1
-                    -- La suite d'une idee coupee s'aligne sous son debut.
-                    y = Poser(contenu, index, y, { retrait = retraitX + ((rangM > 1 and puce ~= "") and 8 or 0),
-                        texte = (rangM == 1 and puce or "") .. morceau, couleur = couleur })
-                end
-                if lx.conseil then y = y + 2 end
             end
-            y = y + 4
+            if rendu then
+                y = y + 6
+                Ecrire(rendu, sous + 16, { 0.31, 0.82, 0.41 })
+            end
+            y = y + 6
         end
     end
     -- Les actions : voir, guider (cette quete seule, annulable par le meme
