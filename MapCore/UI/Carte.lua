@@ -171,6 +171,18 @@ local function Faits()
 end
 page.FaitsTournee = Faits
 
+-- Un lieu visite ne revient pas avant d'avoir pu repousser : son heure de
+-- passage est notee, il reste hors de la tournee pendant ce temps.
+local REPOUSSE = 300
+local function Recent(cle)
+    local v = Faits()[cle]
+    if not v then return false end
+    if type(v) ~= "number" then return true end
+    return ((GetTime and GetTime()) or 0) - v < REPOUSSE
+end
+page.LieuRecent = Recent
+page.REPOUSSE = REPOUSSE
+
 local function CleLieu(l) return tostring(l.objet) .. ":" .. tostring(l.x) .. ":" .. tostring(l.y) end
 page.CleLieu = CleLieu
 
@@ -225,7 +237,7 @@ function page.ChoisirLieu(l, toute)
     end
     -- La tournee change : un nouveau tour commence.
     local faits = Faits()
-    for k in pairs(faits) do faits[k] = nil end
+    -- Les lieux deja visites restent notes : ils n'ont pas encore repousse.
     Ordonner()
     local S = NS.suite or _G.CoreSuite
     if S and S.Invalider then S.Invalider() end
@@ -347,7 +359,7 @@ function page.BasculerMatiere(m)
         t.carte = nil
     end
     local faits = Faits()
-    for k in pairs(faits) do faits[k] = nil end
+    -- Les lieux deja visites restent notes : ils n'ont pas encore repousse.
     Ordonner()
     local S = NS.suite or _G.CoreSuite
     if S and S.Invalider then S.Invalider() end
@@ -370,8 +382,15 @@ function page.OrdreTournee()
     local Lx = S and S.Lieux
     local faits = Faits()
     local reste = {}
-    for _, p in ipairs(t.points) do if not faits[CleLieu(p)] then table.insert(reste, p) end end
-    if #reste == 0 then for _, p in ipairs(t.points) do table.insert(reste, p) end end
+    for _, p in ipairs(t.points) do if not Recent(CleLieu(p)) then table.insert(reste, p) end end
+    -- Tous visites il y a peu : d'abord celui passe le plus tot, le premier a
+    -- repousser ; jamais celui qu'on vient de quitter.
+    local attente = #reste == 0
+    if attente then
+        for _, p in ipairs(t.points) do table.insert(reste, p) end
+        local function Quand(p) local v = faits[CleLieu(p)] return type(v) == "number" and v or 0 end
+        table.sort(reste, function(a, b) return Quand(a) < Quand(b) end)
+    end
     local jx, jy = PositionJoueur(t.carte)
     local cle = table.concat({ tostring(t.carte), #t.points, #reste, CleLieu(reste[1]),
         jx and math.floor(jx * 200) or "-", jy and math.floor(jy * 200) or "-" }, ":")
@@ -388,7 +407,7 @@ function page.OrdreTournee()
         table.insert(pts, q)
     end
     local ordre = pts
-    if Lx and Lx.Chaine then
+    if not attente and Lx and Lx.Chaine then
         ordre = Lx.Chaine(pts, depart)
         if depart and Lx.Decroiser then Lx.Decroiser(ordre, depart) end
     end
@@ -1471,7 +1490,7 @@ local function PoserReperes(idCarte)
             end
             b:Poser(l)
             local rangT = RangDansTournee(l)
-            local fait = rangT and Faits()[CleLieu(l)]
+            local fait = rangT and Recent(CleLieu(l))
             if rangT then b.cercle:SetVertexColor(COULEUR_TOURNEE[1], COULEUR_TOURNEE[2], COULEUR_TOURNEE[3], 1)
             else b.cercle:SetVertexColor(0.75, 0.6, 0.35, 1) end
             local rangO = rangT and rangsTournee[CleLieu(l)]

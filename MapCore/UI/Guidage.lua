@@ -39,16 +39,16 @@ TYPES.tournee = {
         if ici and ici.wx then
             for _, pt in ipairs(t.points) do
                 local cle = page.CleLieu(pt)
-                if not etat.faits[cle] then
+                if not page.LieuRecent(cle) then
                     local wx, wy = Lx.Monde(t.carte, pt.x, pt.y)
-                    if wx and math.sqrt((wx - ici.wx) ^ 2 + (wy - ici.wy) ^ 2) < 15 then etat.faits[cle] = true end
+                    if wx and math.sqrt((wx - ici.wx) ^ 2 + (wy - ici.wy) ^ 2) < 15 then etat.faits[cle] = GetTime() end
                 end
             end
         end
+        -- Les lieux visites il y a peu ; une fois repousses, ils reviennent
+        -- d'eux-memes dans la tournee.
         local fait = 0
-        for _ in pairs(etat.faits) do fait = fait + 1 end
-        -- Tous visites : un nouveau tour (les noeuds repoussent).
-        if fait >= #t.points then etat.faits = {} fait = 0 end
+        for _, pt in ipairs(t.points) do if page.LieuRecent(page.CleLieu(pt)) then fait = fait + 1 end end
         local cc = _G.CraftCoreAPI
         local ordre = {}
         for _, q in ipairs((page.OrdreTournee())) do
@@ -61,7 +61,7 @@ TYPES.tournee = {
     end,
     Arrivee = function(p, etat, etape)
         etat.faits = type(etat.faits) == "table" and etat.faits or {}
-        if etape and etape.cle then etat.faits[etape.cle] = true end
+        if etape and etape.cle then etat.faits[etape.cle] = GetTime() end
         pcall(page.Rendre)
         return "suivante"
     end,
