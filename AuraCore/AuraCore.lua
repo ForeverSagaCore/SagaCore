@@ -86,11 +86,11 @@ do
     -- La pastille
     -- -----------------------------------------------------------------------
     local NIVEAUX = {
-        { icone = "Interface\\RaidFrame\\ReadyCheck-Ready", couleur = { 0.31, 0.82, 0.41 },
+        { icone = "Interface\\COMMON\\Indicator-Green", couleur = { 0.31, 0.82, 0.41 },
           nom = function() return T("Facile seul", "Easy alone") end, court = function() return T("Facile", "Easy") end },
-        { icone = "Interface\\DialogFrame\\UI-Dialog-Icon-AlertNew", couleur = { 1, 0.6, 0.1 },
+        { icone = "Interface\\COMMON\\Indicator-Yellow", couleur = { 1, 0.82, 0 },
           nom = function() return T("À risque seul", "Risky alone") end, court = function() return T("À risque", "Risky") end },
-        { icone = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull", couleur = { 0.9, 0.25, 0.2 },
+        { icone = "Interface\\COMMON\\Indicator-Red", couleur = { 0.95, 0.3, 0.25 },
           nom = function() return T("À éviter seul", "Avoid alone") end, court = function() return T("À éviter", "Avoid") end },
     }
 
@@ -147,27 +147,18 @@ do
     local pastille
     local function Construire()
         if pastille then return pastille end
-        -- Proportions des pastilles de l'anneau (bouton 24 : fond 19, icone
-        -- 16, anneau 41 pose en haut a gauche) : l'icone tombe au centre.
-        local t = 24
+        -- Une gemme de couleur du jeu (vert, jaune, rouge) et le niveau en
+        -- clair, a sa couleur : pose au-dessus du nom de la cible, sans cadre.
         local p = CreateFrame("Frame", "AuraCorePastilleCible", UIParent)
-        p:SetSize(t, t)
+        p:SetSize(120, 16)
         p:SetFrameStrata("MEDIUM")
-        p.fond = p:CreateTexture(nil, "BACKGROUND")
-        p.fond:SetSize(t * 19 / 24, t * 19 / 24)
-        p.fond:SetPoint("CENTER")
-        p.fond:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
-        p.fond:SetVertexColor(0, 0, 0, 0.85)
         p.icone = p:CreateTexture(nil, "ARTWORK")
-        p.icone:SetSize(t * 13 / 24, t * 13 / 24)
-        p.icone:SetPoint("CENTER")
-        p.anneau = p:CreateTexture(nil, "OVERLAY")
-        p.anneau:SetSize(t * 41 / 24, t * 41 / 24)
-        p.anneau:SetPoint("TOPLEFT", p, "TOPLEFT", 0, 0)
-        p.anneau:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+        p.icone:SetSize(14, 14)
+        p.icone:SetPoint("LEFT", p, "LEFT", 0, 0)
         p.texte = p:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        p.texte:SetPoint("RIGHT", p, "LEFT", -3, 0)
+        p.texte:SetPoint("LEFT", p.icone, "RIGHT", 3, 0)
         p.texte:SetShadowColor(0, 0, 0, 1)
+        p.texte:SetShadowOffset(1, -1)
         p:EnableMouse(true)
         p:SetScript("OnEnter", function(self)
             if not self.niveau then return end
@@ -200,7 +191,7 @@ do
         p.niveau, p.raisons, p.cle = niveau, raisons, c.cle
         local n = NIVEAUX[niveau]
         p.icone:SetTexture(n.icone)
-        p.texte:SetText(n.court())
+        p.texte:SetText(n.nom())
         p.texte:SetTextColor(n.couleur[1], n.couleur[2], n.couleur[3])
         p:ClearAllPoints()
         -- Toujours accrochee au portrait de la cible (cadre du jeu), jamais
@@ -208,22 +199,20 @@ do
         local tf = _G.TargetFrame
         local portrait = _G.TargetFramePortrait or (tf and (tf.portrait or tf.Portrait
             or (tf.TargetFrameContainer and tf.TargetFrameContainer.Portrait)))
-        -- A gauche des barres de la cible, a la hauteur de son nom : loin du
-        -- dragon d'elite et du portrait.
-        local nom = tf and (_G.TargetFrameTextureFrameName or tf.name or (tf.TargetFrameContent and tf.TargetFrameContent.TargetFrameContentMain
-            and tf.TargetFrameContent.TargetFrameContentMain.Name))
-        if tf and tf:IsVisible() then
-            if nom and nom.GetLeft and nom:GetLeft() then
-                p:SetPoint("RIGHT", nom, "LEFT", -8, 0)
-            else
-                p:SetPoint("RIGHT", tf, "LEFT", 4, 8)
-            end
-        elseif portrait and portrait.IsVisible and portrait:IsVisible() then
-            p:SetPoint("RIGHT", portrait, "LEFT", -150, 0)
+        -- Au-dessus du nom de la cible, cale a gauche sur son bandeau.
+        local fond = _G.TargetFrameNameBackground or (tf and tf.nameBackground)
+        local nom = _G.TargetFrameTextureFrameName or (tf and tf.name)
+        if fond and fond.IsVisible and fond:IsVisible() then
+            p:SetPoint("BOTTOMLEFT", fond, "TOPLEFT", 2, 2)
+        elseif nom and nom.IsVisible and nom:IsVisible() then
+            p:SetPoint("BOTTOMLEFT", nom, "TOPLEFT", 0, 4)
+        elseif tf and tf:IsVisible() then
+            p:SetPoint("BOTTOMLEFT", tf, "TOPLEFT", 8, -10)
         else
             p:Hide()
             return
         end
+        p:SetWidth(14 + 3 + (p.texte:GetStringWidth() or 80) + 2)
         p:Show()
     end
 
