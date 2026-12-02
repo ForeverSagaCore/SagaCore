@@ -1625,11 +1625,13 @@ do
     f:SetScript("OnEvent", function(self, evenement, premiere, recharge)
         if evenement == "PLAYER_LOGOUT" then pcall(suivi.MemoriserFeuilles) return end
         if not (premiere or recharge) then return end
-        -- Un peu apres l'arrivee, quand les sacs sont releves.
+        -- Un peu apres l'arrivee, quand les sacs sont releves. La consigne
+        -- (ce que ce personnage doit faire) seulement a la connexion du
+        -- personnage, jamais apres un /reload.
         if _G.C_Timer and _G.C_Timer.After then
             _G.C_Timer.After(4, function()
                 pcall(suivi.MemoriserFeuilles)
-                pcall(suivi.ConsigneConnexion)
+                if premiere then pcall(suivi.ConsigneConnexion) end
             end)
         end
     end)
