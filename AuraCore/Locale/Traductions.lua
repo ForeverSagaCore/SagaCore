@@ -428,3 +428,8 @@ TRAD.ruRU["As soon as every spell is cast, everything is to do again, in the sam
 TRAD.zhCN["Next : "] = "下一个："
 TRAD.zhCN["Click : restart the cycle now."] = "点击：立即重新开始循环。"
 TRAD.zhCN["As soon as every spell is cast, everything is to do again, in the same order. What is already active on you (buff, aura, armour) is no longer asked."] = "所有法术施放完后，按相同顺序重新开始。你身上已生效的（增益、光环、护甲）不再提示。"
+TRAD.deDE["« Next » line under the cycle"] = "Zeile « Als Nächstes » unter dem Zyklus"
+TRAD.esES["« Next » line under the cycle"] = "Línea « Siguiente » bajo el ciclo"
+TRAD.itIT["« Next » line under the cycle"] = "Riga « Prossimo » sotto il ciclo"
+TRAD.ruRU["« Next » line under the cycle"] = "Строка «Следующее» под циклом"
+TRAD.zhCN["« Next » line under the cycle"] = "循环下方的“下一个”行"

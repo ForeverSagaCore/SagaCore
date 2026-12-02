@@ -71,6 +71,7 @@ do
         local c = r.combat
         if c.pastille == nil then c.pastille = true end
         if c.cycle == nil then c.cycle = true end
+        if c.explication == nil then c.explication = true end
         c.role = c.role or "auto"
         c.cibles = c.cibles or "auto"
         c.hauteurCycle = c.hauteurCycle or -230
@@ -639,7 +640,7 @@ do
             local dejaLa = s.entretien and (s.actif or actifs[s.nom]) and true or false
             f.nom, f.fait, f.prochain, f.pourquoi = s.nom, etat.fait[s.cle] == true or dejaLa, s.cle == prochain, s.pourquoi
             f.dejaLa = dejaLa
-            if f.prochain then
+            if f.prochain and C.Reglages().explication then
                 b.conseil:SetText("|cffffd100" .. T("Prochain : ", "Next : ") .. "|r" .. s.nom .. (s.pourquoi and ("|cffb3b3b3 : " .. s.pourquoi .. "|r") or ""))
             end
             f.t:SetDesaturated(f.fait)
@@ -652,6 +653,7 @@ do
             f:Show()
         end
         for i = n + 1, #b.icones do b.icones[i]:Hide() end
+        b.conseil:SetShown(r.explication ~= false)
         -- Apres le dernier : une fleche qui dit que le cycle recommence.
         if not b.boucle then
             b.boucle = CreateFrame("Button", nil, b)
