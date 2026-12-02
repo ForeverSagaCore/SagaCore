@@ -226,7 +226,7 @@ if not _G.SagaCoreUnifieur then
     end)
 end
 
-local VERSION = 156
+local VERSION = 157
 
 local Suite = _G.CoreSuite
 if Suite and (Suite.version or 0) >= VERSION then
@@ -263,6 +263,80 @@ function Suite.EnTete(tt, addon, titre, sansBlanc)
     if not (tt and tt.AddLine) then return end
     if not sansBlanc then tt:AddLine(" ") end
     tt:AddLine(Suite.Signe(addon) .. (titre and ("|cffffd100 : " .. titre .. "|r") or ""), 1, 0.82, 0)
+end
+
+-- « Infos de X » : une infobulle d'une fenetre de la suite dit toujours
+-- quel add-on donne l'information, en bas, a sa couleur. Les fenetres sont
+-- celles des add-ons inscrits, leurs fenetres de suivi (ancrables) et les
+-- panneaux declares par Suite.SignerCadre.
+local INFOS_DE = { frFR = "Infos de %s", deDE = "Infos von %s", esES = "Información de %s", esMX = "Información de %s",
+    itIT = "Informazioni di %s", ruRU = "Сведения: %s", zhCN = "信息来自 %s", zhTW = "信息来自 %s" }
+function Suite.InfosDe(addon)
+    local l = _G.GetLocale and _G.GetLocale() or "enUS"
+    return string.format(INFOS_DE[l] or "Info from %s", Suite.Signe(addon))
+end
+function Suite.SignerCadre(addon, cadre)
+    if not cadre then return end
+    Suite.cadresSignes = Suite.cadresSignes or {}
+    Suite.cadresSignes[cadre] = addon
+end
+local function AddonDuCadre(f)
+    local racines = {}
+    for cle, m in pairs(Suite.membres or {}) do
+        if type(m) == "table" and type(m.fenetre) == "function" then
+            local ok, c = pcall(m.fenetre)
+            if ok and type(c) == "table" then racines[c] = cle end
+        end
+    end
+    for cle, a in pairs(Suite.ancrables or {}) do
+        if type(a) == "table" and a.cadre then
+            for _, n in ipairs(Suite.ADDONS_SUITE or {}) do
+                if string.sub(tostring(cle), 1, #n) == n then racines[a.cadre] = n end
+            end
+        end
+    end
+    for c, n in pairs(Suite.cadresSignes or {}) do racines[c] = n end
+    local pas = 0
+    while f and pas < 40 do
+        if racines[f] then return racines[f] end
+        -- Un cadre nomme d'apres son add-on (CraftCoreBanque...) : le sien.
+        local okN, nom = pcall(f.GetName, f)
+        if okN and type(nom) == "string" then
+            for _, n in ipairs(Suite.ADDONS_SUITE or {}) do
+                if string.sub(nom, 1, #n) == n then return n end
+            end
+            -- Les cadres communs : MacroCore, sinon la suite elle-meme.
+            if string.sub(nom, 1, 15) == "CoreSuiteMacros" then return "MacroCore" end
+            if string.sub(nom, 1, 9) == "CoreSuite" or string.sub(nom, 1, 8) == "SagaCore" then return "SagaCore" end
+        end
+        local ok, p = pcall(f.GetParent, f)
+        f = ok and p or nil
+        pas = pas + 1
+    end
+    return nil
+end
+if not Suite.signatureInstallee and _G.GameTooltip and _G.hooksecurefunc then
+    Suite.signatureInstallee = true
+    local enCours = false
+    _G.hooksecurefunc(_G.GameTooltip, "Show", function(tt)
+        if enCours then return end
+        enCours = true
+        pcall(function()
+            local owner = tt:GetOwner()
+            if not owner then return end
+            local addon = AddonDuCadre(owner)
+            if not addon then return end
+            -- Deja dit (en-tete ou ligne « Infos de ») : rien de plus.
+            for i = 1, tt:NumLines() do
+                local fs = _G["GameTooltipTextLeft" .. i]
+                local t = fs and fs:GetText()
+                if type(t) == "string" and string.find(t, addon, 1, true) then return end
+            end
+            tt:AddLine(Suite.InfosDe(addon), 0.6, 0.6, 0.6)
+            tt:Show()
+        end)
+        enCours = false
+    end)
 end
 
 Suite.ICONE_MACROCORE = "Interface\\MacroFrame\\MacroFrame-Icon"
