@@ -1949,29 +1949,39 @@ function page.ItinVoisin(pas)
     page.Rendre()
 end
 
--- Le panneau central : les itineraires du type ou de la zone choisis.
+-- Le panneau central : les itineraires du type ou de la zone choisis. Une
+-- page comme celles de QuestCore : le titre dans la police des titres avec
+-- son filet, puis une ligne par itineraire (icone, nom, avancement), son
+-- bouton cale a droite.
+local HAUTEUR_LIGNE_ITIN, ESPACE_ITIN = 20, 6
 local function PanneauItin()
     if not vue then return nil end
     local p = vue.panneauItin
     if p then return p end
-    -- A la place de la carte, sur le papier de la page comme les autres pages
-    -- de la suite : la carte et ses reperes s'effacent tant que la liste est
-    -- la, et reviennent des qu'elle part.
     p = CreateFrame("Frame", nil, vue:GetParent() or vue)
-    p:SetAllPoints(vue.clip)
+    p:SetPoint("TOPLEFT", vue, "TOPLEFT", 0, 0)
+    p:SetPoint("BOTTOMRIGHT", vue, "BOTTOMRIGHT", -18, 0)
     p:SetFrameStrata(vue:GetFrameStrata() or "MEDIUM")
     p:SetFrameLevel((vue:GetFrameLevel() or 1) + 200)
     vue:HookScript("OnHide", function() p:Hide() end)
     p:HookScript("OnShow", function() vue:SetAlpha(0) if calque then calque:SetAlpha(0) end end)
     p:HookScript("OnHide", function() vue:SetAlpha(1) if calque then calque:SetAlpha(1) end end)
-    p.titre = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    p.titre:SetPoint("TOPLEFT", p, "TOPLEFT", 24, -20)
-    local S = NS.suite or _G.CoreSuite
-    if S and S.TitreDeMenu then S.TitreDeMenu(p.titre) end
+    -- La ligne du titre, comme Poser(section) dans QuestCore.
+    p.ligneTitre = CreateFrame("Frame", nil, p)
+    p.ligneTitre:SetPoint("TOPLEFT", p, "TOPLEFT", 0, 0)
+    p.ligneTitre:SetPoint("TOPRIGHT", p, "TOPRIGHT", 0, 0)
+    p.ligneTitre:SetHeight(HAUTEUR_LIGNE_ITIN + 6)
+    p.titre = p.ligneTitre:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    p.titre:SetPoint("LEFT", p.ligneTitre, "LEFT", 2, 0)
+    p.filet = p.ligneTitre:CreateTexture(nil, "ARTWORK")
+    NS.charte.Filet(p.filet, p.ligneTitre)
     p.aide = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    p.aide:SetPoint("TOPLEFT", p.titre, "BOTTOMLEFT", 0, -6)
+    p.aide:Hide()
     p.lignes = {}
     p:EnableMouse(true)
+    -- Ses couleurs sont posees ici, d'apres le fond : l'encrage general n'y
+    -- touche pas.
+    p.sansEncre = true
     vue.panneauItin = p
     return p
 end
@@ -1979,19 +1989,21 @@ local function LignePanneau(p, rang)
     local l = p.lignes[rang]
     if l then return l end
     l = CreateFrame("Button", nil, p)
-    l:SetHeight(28)
+    l:SetHeight(HAUTEUR_LIGNE_ITIN)
     l:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     l.icone = l:CreateTexture(nil, "ARTWORK")
-    l.icone:SetSize(18, 18)
-    l.icone:SetPoint("LEFT", l, "LEFT", 4, 0)
+    l.icone:SetSize(16, 16)
+    l.icone:SetPoint("LEFT", l, "LEFT", 2 + 16, 0)
     -- Le bouton de la ligne, a droite : Guider ou Arreter.
-    l.bouton = Bouton(l, "", 60)
+    l.bouton = CreateFrame("Button", nil, l, "UIPanelButtonTemplate")
+    l.bouton:SetHeight(18)
     l.bouton:SetPoint("RIGHT", l, "RIGHT", -4, 0)
     l.droite = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    l.droite:SetJustifyH("RIGHT")
     l.droite:SetPoint("RIGHT", l.bouton, "LEFT", -12, 0)
-    l.texte = l:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    l.texte:SetPoint("LEFT", l.icone, "RIGHT", 8, 0)
-    l.texte:SetPoint("RIGHT", l.droite, "LEFT", -10, 0)
+    l.texte = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    l.texte:SetPoint("LEFT", l.icone, "RIGHT", 4, 0)
+    l.texte:SetPoint("RIGHT", l.droite, "LEFT", -12, 0)
     l.texte:SetJustifyH("LEFT")
     l.texte:SetWordWrap(false)
     p.lignes[rang] = l
@@ -2021,8 +2033,8 @@ function page.RendrePanneauItin()
         or (f.type == "zone" and L0.ROUTES_ZONES)
         or (f.type == "niveau" and L0.ROUTES_LEVEL) or L0.ROUTES_FARM)
     p.titre:SetText(titre)
-    p.aide:SetText("")
-    p.aide:Hide()
+    NS.charte.TitreDeSection(p.titre, p.filet)
+    p.filet:Show()
     local parchemin = NS.charte.Fond() == "parchemin"
     local n = 0
     -- Une ligne : son nom, son avancement, et un vrai bouton. guide : elle
@@ -2032,19 +2044,21 @@ function page.RendrePanneauItin()
         n = n + 1
         local l = LignePanneau(p, n)
         l:ClearAllPoints()
-        l:SetPoint("TOPLEFT", p, "TOPLEFT", 20, -(48 + (n - 1) * 32))
-        l:SetPoint("RIGHT", p, "RIGHT", -20, 0)
+        l:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -(HAUTEUR_LIGNE_ITIN + 6 + ESPACE_ITIN + (n - 1) * (HAUTEUR_LIGNE_ITIN + 4)))
+        l:SetPoint("RIGHT", p, "RIGHT", 0, 0)
         l.icone:SetTexture(icone)
         l.texte:SetText(texte)
+        -- Les couleurs des lignes de QuestCore : encre sur le parchemin, blanc
+        -- sur fond sombre ; l'itineraire guide en or ; l'avancement en gris.
         if guide then l.texte:SetTextColor(parchemin and 0.55 or 1, parchemin and 0.36 or 0.82, 0)
         elseif parchemin then l.texte:SetTextColor(0.14, 0.08, 0.03)
         else l.texte:SetTextColor(1, 1, 1) end
-        if parchemin then l.droite:SetTextColor(0.3, 0.22, 0.12) else l.droite:SetTextColor(0.75, 0.75, 0.75) end
+        if parchemin then l.droite:SetTextColor(0, 0, 0, 0.5) else l.droite:SetTextColor(0.6, 0.6, 0.6) end
         for _, fs in ipairs({ l.texte, l.droite }) do fs:SetShadowColor(0, 0, 0, parchemin and 0 or 1) end
         l.droite:SetText(droite or "")
         if action then
             l.bouton:SetText(guide and L0.FARM_STOP or L0.FARM_GUIDE)
-            l.bouton:SetWidth((l.bouton:GetTextWidth() or 60) + 24)
+            l.bouton:SetWidth(math.max(60, (l.bouton:GetTextWidth() or 50) + 24))
             l.bouton:SetScript("OnClick", function()
                 action()
                 -- Guide : on va voir l'itineraire sur la carte. Arrete : on
@@ -2055,11 +2069,7 @@ function page.RendrePanneauItin()
         else
             l.bouton:Hide()
         end
-        if carte then
-            l:SetScript("OnClick", function() VoirLaCarte(carte) end)
-        else
-            l:SetScript("OnClick", nil)
-        end
+        if carte then l:SetScript("OnClick", function() VoirLaCarte(carte) end) else l:SetScript("OnClick", nil) end
         local h = l:GetHighlightTexture()
         if h then h:SetAlpha(carte and 1 or 0) end
         l:Show()
