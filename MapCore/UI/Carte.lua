@@ -2243,11 +2243,13 @@ local function RendreMenu(idCarte)
         Titre(NS.L.FARM_TITLE)
         for _, m in ipairs(matieres) do
             local mat = m
+            -- Le nom seul : le nombre de lieux est sur la ligne du titre et
+            -- dans l'infobulle (jamais de ligne coupee).
             local texte = (m.icone and ("|T" .. tostring(m.icone) .. ":14|t ") or "") .. tostring(m.nom)
-                .. "  |cff8c8c8c" .. string.format(NS.L.FARM_SPOTS, #m.lieux) .. "|r"
             Ligne(texte, m.dans, false, function() page.BasculerMatiere(mat) end, { 0.9, 0.9, 0.9 }, function(self)
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                 GameTooltip:SetText(tostring(mat.nom), 1, 0.82, 0)
+                GameTooltip:AddLine(string.format(NS.L.FARM_SPOTS, #mat.lieux), 1, 1, 1)
                 GameTooltip:AddLine(NS.L.FARM_HELP, 0.6, 0.6, 0.6, true)
                 GameTooltip:Show()
             end)
