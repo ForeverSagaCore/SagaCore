@@ -536,12 +536,13 @@ function ref.InfobulleDeQuete(tt, q, id, p)
         tt:AddLine(r.but, 1, 1, 1, true)
     end
     pcall(ref.LignesObtenir, tt, p, id)
-    if NS.explications then pcall(NS.explications.Infobulle, tt, id) end
     if r and r.description then
         tt:AddLine(" ")
         tt:AddLine(L.QUEST_TEXT, 1, 0.82, 0)
         tt:AddLine(r.description, 0.8, 0.8, 0.8, true)
     end
+    -- Comment faire : sous l'objectif et la description du jeu.
+    if NS.explications then pcall(NS.explications.Infobulle, tt, id) end
     if not r then
         tt:AddLine(L.REWARD_UNKNOWN, 0.6, 0.6, 0.6, true)
         return

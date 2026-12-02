@@ -728,7 +728,7 @@ L.SEARCH_ROLE_STARTS = "Commence la quête"
 L.SEARCH_WITH = "%s, avec : %s"
 
 -- Comment faire (quetes de classe, de metier, suites remarquables)
-L.EXPLAIN_TITLE = "Comment faire"
+L.EXPLAIN_TITLE = "Comment faire (QuestCore)"
 L.EXPLAIN_DUNGEON = "donjon : %s"
 L.EXPLAIN_MORE = "et %d autres"
 L.EXPLAIN_DROP = "sur %s"
@@ -740,3 +740,4 @@ L.EXPLAIN_USE = "%s : %s"
 L.EXPLAIN_ITEM = "%s : %s"
 L.EXPLAIN_NO_SOURCE = "ni créature ni marchand dans la base (à fabriquer, ou remis par une autre étape)"
 L.EXPLAIN_REWARD = "récompense de %s"
+L.EXPLAIN_FROM_DB = "D'après la base de quêtes (QuestieDB)"

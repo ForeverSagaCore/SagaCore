@@ -801,16 +801,26 @@ end
 
 function X.Invalider() cache = {} end
 
--- Le bloc « Comment faire » d'une infobulle.
+-- Le bloc « Comment faire » d'une infobulle : notre conseil sous le titre,
+-- puis ce que dit la base de quetes, en retrait.
 function X.Infobulle(tt, id)
     local lignes = X.Lignes(id)
     if #lignes == 0 then return end
+    local L = NS.L
     tt:AddLine(" ")
-    tt:AddLine(NS.L.EXPLAIN_TITLE, 1, 0.82, 0)
+    tt:AddLine(L.EXPLAIN_TITLE, 1, 0.82, 0)
+    local base = false
     for _, l in ipairs(lignes) do
-        if l.conseil then tt:AddLine(l.texte, 1, 1, 1, true)
-        elseif l.rendu then tt:AddLine(l.texte, 0.31, 0.82, 0.41, true)
-        else tt:AddLine(l.texte, 0.8, 0.8, 0.8, true) end
+        if l.conseil then
+            tt:AddLine("  " .. l.texte, 1, 1, 1, true)
+        else
+            if not base then
+                base = true
+                tt:AddLine("  " .. L.EXPLAIN_FROM_DB, 0.6, 0.6, 0.6)
+            end
+            if l.rendu then tt:AddLine("     " .. l.texte, 0.31, 0.82, 0.41, true)
+            else tt:AddLine("     - " .. l.texte, 0.85, 0.85, 0.85, true) end
+        end
     end
 end
 end

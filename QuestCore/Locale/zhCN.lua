@@ -612,7 +612,7 @@ L.SEARCH_ROLE_STARTS = "开始任务"
 L.SEARCH_WITH = "%s，另需：%s"
 
 -- Comment faire (quetes de classe, de metier, suites remarquables)
-L.EXPLAIN_TITLE = "怎么做"
+L.EXPLAIN_TITLE = "怎么做（QuestCore）"
 L.EXPLAIN_DUNGEON = "地下城：%s"
 L.EXPLAIN_MORE = "等另外 %d 个"
 L.EXPLAIN_DROP = "掉落自 %s"
@@ -624,3 +624,4 @@ L.EXPLAIN_USE = "%s：%s"
 L.EXPLAIN_ITEM = "%s：%s"
 L.EXPLAIN_NO_SOURCE = "数据库中没有怪物或商人（需制造，或由其他步骤给予）"
 L.EXPLAIN_REWARD = "%s 的奖励"
+L.EXPLAIN_FROM_DB = "来自任务数据库（QuestieDB）"
