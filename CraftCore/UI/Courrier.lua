@@ -1607,8 +1607,8 @@ local function Remplir(plan)
         y = y + 16
     end
     -- Une ligne : case (facultative), icone, nom, colonnes, bouton (facultatif).
-    local function LigneTableau(objet, cols, bouton, caseC, couleurNom)
-        local gauche = x0 + 2
+    local function LigneTableau(objet, cols, bouton, caseC, couleurNom, libelle, retrait)
+        local gauche = x0 + 2 + (retrait or 0)
         if caseC then
             nc = nc + 1
             local c = Case(nc)
@@ -1647,7 +1647,7 @@ local function Remplir(plan)
         t:ClearAllPoints()
         t:SetPoint("LEFT", icone, "RIGHT", 6, 0)
         t:SetWidth(math.max(40, limite - (gauche + 22) - 6))
-        t:SetText((couleurNom and ("|cff" .. couleurNom) or "") .. NS.inventaire.NomDObjet(objet) .. (couleurNom and "|r" or ""))
+        t:SetText((couleurNom and ("|cff" .. couleurNom) or "") .. (libelle or NS.inventaire.NomDObjet(objet)) .. (couleurNom and "|r" or ""))
         y = y + 22
     end
     -- Un titre de section (metier, objectif) avec un petit bouton a droite.
@@ -1810,13 +1810,33 @@ local function Remplir(plan)
         -- le prix a l'unite releve, le total, et Chercher.
         vide = false
         local groupes, tous, vus = {}, {}, {}
-        local function Groupe(titre, paires)
+        local function Groupe(titre, paires, inter)
             local lignes = {}
             for objet, n in pairs(paires) do
                 objet = tonumber(objet)
                 if objet and (n or 0) > 0 and not NS.marchands.VenduPartout(objet) then
                     table.insert(lignes, { objet = objet, n = n })
                     if not vus[objet] then vus[objet] = true table.insert(tous, objet) end
+                end
+            end
+            -- Ce que le plan fabrique en route (barres, bobines) sans qu'il en
+            -- manque : une ligne a zero, pour proposer l'objet tout fait.
+            local catalogueR = CraftCoreDB and CraftCoreDB.recettes or {}
+            local parObjet = {}
+            for _, l in ipairs(lignes) do parObjet[l.objet] = l end
+            for produit in pairs(type(inter) == "table" and inter or {}) do
+                produit = tonumber(produit)
+                if produit and not parObjet[produit] then
+                    for _, r in pairs(catalogueR) do
+                        if type(r) == "table" and tonumber(r.objetProduit) == produit and type(r.composants) == "table"
+                            and #r.composants == 1 and parObjet[tonumber(r.composants[1].objet)] then
+                            local l = { objet = produit, n = 0 }
+                            table.insert(lignes, l)
+                            parObjet[produit] = l
+                            if not vus[produit] then vus[produit] = true table.insert(tous, produit) end
+                            break
+                        end
+                    end
                 end
             end
             if #lignes > 0 then table.insert(groupes, { titre = titre, lignes = lignes }) end
@@ -1835,7 +1855,7 @@ local function Remplir(plan)
                             local nom = sien.nom or (NS.recettes.NomDuMetier and NS.recettes.NomDuMetier(tonumber(cle))) or "?"
                             local titre = nom .. " : " .. ((seg.plan.probable and NS.ICONE_CHANCE) or "")
                                 .. string.format(L().GUIDE_TARGET_ONE or "rang %d", seg.vise)
-                            Groupe(titre, seg.plan.manques or {})
+                            Groupe(titre, seg.plan.manques or {}, seg.plan.intermediaires)
                         end
                     end
                 end
@@ -1867,7 +1887,32 @@ local function Remplir(plan)
             Section(g.titre)
             EnTete(L().AH_COL_ITEM, { { L().AH_COL_MISSING, COL_QTE }, { L().AH_COL_UNIT, COL_PRIX }, { L().AH_COL_TOTAL, COL_PRIX } }, true)
             table.sort(g.lignes, function(p, q) return NS.inventaire.NomDObjet(p.objet) < NS.inventaire.NomDObjet(q.objet) end)
+            -- Un objet qu'on fabrique soi-meme a partir d'un autre de la liste
+            -- (barre de cuivre a partir du minerai) : une seule ligne pour
+            -- l'objet, au total, puis « ou » la matiere a fabriquer en dessous.
+            -- C'est l'un ou l'autre, pas les deux.
+            local catalogueR = CraftCoreDB and CraftCoreDB.recettes or {}
+            local parObjet, sous = {}, {}
+            for _, l in ipairs(g.lignes) do parObjet[l.objet] = l end
             for _, l in ipairs(g.lignes) do
+                for _, r in pairs(catalogueR) do
+                    if type(r) == "table" and tonumber(r.objetProduit) == l.objet and NS.recettes.EstApprise and NS.recettes.EstApprise(r.id)
+                        and type(r.composants) == "table" and #r.composants == 1 then
+                        local c = r.composants[1]
+                        local m = parObjet[tonumber(c.objet)]
+                        if m and m ~= l and not m.sousDe then
+                            local parFois = math.max(1, tonumber(r.quantiteMin) or 1)
+                            local q = math.max(1, tonumber(c.quantite) or 1)
+                            l.equivalent = l.n + math.floor(m.n / q) * parFois
+                            l.matiere = m
+                            m.sousDe = l
+                        end
+                        break
+                    end
+                end
+            end
+            for _, l in ipairs(g.lignes) do
+              if not l.sousDe and (l.n > 0 or l.matiere) then
                 local o = l.objet
                 local enRoute = NS.encheres.EnRoute and NS.encheres.EnRoute(o) or 0
                 local reste = math.max(0, l.n - enRoute)
@@ -1875,8 +1920,27 @@ local function Remplir(plan)
                 local unite = prix and NS.marchands.Monnaie(prix) or ("|cff8c8c8c" .. (absent and L().AH_COL_NONE or L().AH_NEVER) .. "|r")
                 local total = (reste == 0) and ("|cff4fd16a" .. string.format(L().AH_IN_MAIL or "%d", enRoute) .. "|r")
                     or (prix and NS.marchands.Monnaie(prix * reste) or "")
-                LigneTableau(o, { { "x" .. l.n, COL_QTE }, { unite, COL_PRIX }, { total, COL_PRIX } },
-                    { libelle = L().AH_FIND_SHORT, auClic = function() NS.encheres.Chercher(o) end, actif = reste > 0, cle = g.titre })
+                if l.matiere then
+                    -- L'objet tout fait, au total ; puis « ou » sa matiere.
+                    local n = l.equivalent
+                    local totalE = prix and NS.marchands.Monnaie(prix * n) or ""
+                    LigneTableau(o, { { "x" .. n, COL_QTE }, { unite, COL_PRIX }, { totalE, COL_PRIX } },
+                        { libelle = L().AH_FIND_SHORT, auClic = function() NS.encheres.Chercher(o) end, actif = true, cle = g.titre })
+                    local m = l.matiere
+                    local pm, _, am = NS.encheres.Prix(m.objet, 1)
+                    local uniteM = pm and NS.marchands.Monnaie(pm) or ("|cff8c8c8c" .. (am and L().AH_COL_NONE or L().AH_NEVER) .. "|r")
+                    local totalM = pm and NS.marchands.Monnaie(pm * m.n) or ""
+                    local libelleM = string.format(L().AH_OR_MATERIAL or "ou %s à fabriquer, + %d %s", NS.inventaire.NomDObjet(m.objet), l.n,
+                        NS.inventaire.NomDObjet(o))
+                    if l.n <= 0 then libelleM = string.format(L().AH_OR_MATERIAL_ONLY or "ou %s à fabriquer", NS.inventaire.NomDObjet(m.objet)) end
+                    LigneTableau(m.objet, { { "x" .. m.n, COL_QTE }, { uniteM, COL_PRIX }, { totalM, COL_PRIX } },
+                        { libelle = L().AH_FIND_SHORT, auClic = function() NS.encheres.Chercher(m.objet) end, actif = true, cle = g.titre .. ":ou" },
+                        nil, "b3b3b3", libelleM, 16)
+                else
+                    LigneTableau(o, { { "x" .. l.n, COL_QTE }, { unite, COL_PRIX }, { total, COL_PRIX } },
+                        { libelle = L().AH_FIND_SHORT, auClic = function() NS.encheres.Chercher(o) end, actif = reste > 0, cle = g.titre })
+                end
+              end
             end
         end
     end
