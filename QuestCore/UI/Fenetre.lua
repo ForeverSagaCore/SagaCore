@@ -1246,6 +1246,39 @@ end
 -- donjon (l'icone de donjon devant), raison (bloquee : ce qui manque, a
 -- droite) et suivante (vient apres, pas encore faisable : en gris, sans etat).
 local GRIS_SUITE = { 0.55, 0.55, 0.55 }
+-- Un texte long en lignes qui tiennent dans la largeur : d'abord une phrase
+-- (ou une partie entre « ; ») par ligne, puis coupe aux mots si besoin.
+local mesure
+local function Decouper(contenu, texte, largeur)
+    mesure = mesure or contenu:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    mesure:Hide()
+    local lignes = {}
+    local parties = {}
+    local reste = tostring(texte or "")
+    while true do
+        local a, b = reste:find("[%.;]%s+")
+        if not a then break end
+        table.insert(parties, reste:sub(1, a))
+        reste = reste:sub(b + 1)
+    end
+    if reste ~= "" then table.insert(parties, reste) end
+    for _, partie in ipairs(parties) do
+        local cour = ""
+        for mot in partie:gmatch("%S+") do
+            local essai = cour == "" and mot or (cour .. " " .. mot)
+            mesure:SetText(essai)
+            if cour ~= "" and (mesure:GetStringWidth() or 0) > largeur then
+                table.insert(lignes, cour)
+                cour = mot
+            else
+                cour = essai
+            end
+        end
+        if cour ~= "" then table.insert(lignes, cour) end
+    end
+    return lignes
+end
+
 local function LigneQuetePage(contenu, p, index, y, q, retrait)
     local id = q.id
     local cleOuverte = "pq" .. id
@@ -1304,6 +1337,23 @@ local function LigneQuetePage(contenu, p, index, y, q, retrait)
     if not connu and q.etat ~= "rendre" and q.etat ~= "cours" and q.etat ~= "faite" then
         index = index + 1
         y = Poser(contenu, index, y, { retrait = sous, texte = L.PAGES_NOWHERE, couleur = GRIS })
+    end
+    -- Comment faire (quetes de classe, de metier, suites remarquables) : le
+    -- conseil, puis d'ou vient chaque objectif ; une idee par ligne.
+    if NS.explications and q.etat ~= "faite" then
+        local okX, lignesX = pcall(NS.explications.Lignes, id)
+        if okX and #lignesX > 0 then
+            index = index + 1
+            y = Poser(contenu, index, y + 2, { retrait = sous, texte = L.EXPLAIN_TITLE, couleur = { 1, 0.82, 0 } })
+            local largeur = math.max(200, (contenu:GetWidth() or 600) - sous - 40)
+            for _, lx in ipairs(lignesX) do
+                local couleur = lx.conseil and { 1, 1, 1 } or (lx.rendu and { 0.31, 0.82, 0.41 }) or { 0.85, 0.85, 0.85 }
+                for _, morceau in ipairs(Decouper(contenu, lx.texte, largeur)) do
+                    index = index + 1
+                    y = Poser(contenu, index, y, { retrait = sous + 8, texte = morceau, couleur = couleur })
+                end
+            end
+        end
     end
     -- Les actions : voir, guider (cette quete seule, annulable par le meme
     -- bouton), toute la suite en itineraire.

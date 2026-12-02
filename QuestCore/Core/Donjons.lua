@@ -159,6 +159,14 @@ end
 
 function donjons.Disponible() return TableDeLaBase() ~= nil end
 
+-- Le donjon (ou raid) d'une zone de la base, ou nil.
+function donjons.DeZone(zone)
+    zone = tonumber(zone)
+    if not zone then return nil end
+    if not next(donjonParZone) and not enIndex then Index() end
+    return donjonParZone[zone]
+end
+
 -- Une zone qui n'est pas une zone de jeu a parcourir : donjon ou raid de la
 -- base, champ de bataille, ou capitale. Sert a ne proposer que de vraies
 -- zones quand il s'agit d'en vider une.

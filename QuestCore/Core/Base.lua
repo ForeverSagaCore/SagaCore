@@ -531,6 +531,7 @@ function ref.InfobulleDeQuete(tt, q, id, p)
         tt:AddLine(r.but, 1, 1, 1, true)
     end
     pcall(ref.LignesObtenir, tt, p, id)
+    if NS.explications then pcall(NS.explications.Infobulle, tt, id) end
     if r and r.description then
         tt:AddLine(" ")
         tt:AddLine(L.QUEST_TEXT, 1, 0.82, 0)
@@ -830,6 +831,7 @@ function ref.InfobulleDeLaBase(tt, id, p)
     local donneurs = ref.Donneurs(id)
     if #donneurs > 0 then tt:AddLine(string.format(L.GIVEN_BY, table.concat(donneurs, ", ")), 0.8, 0.8, 0.8, true) end
     ref.LigneDonjon(tt, id)
+    if NS.explications then pcall(NS.explications.Infobulle, tt, id) end
     local xp, estimee = ref.XPDeLaBase(id, p and p.niveau)
     local objets = ref.ObjetsDeLaBase(id)
     if xp or objets then
