@@ -853,6 +853,50 @@ function recettes.PlanPossede(recette)
     return trouve, texte
 end
 
+-- Tous les plans (recettes, formules, patrons...) en main sur le compte :
+-- sacs, banque, courrier de chaque personnage du meme camp. Index par nom
+-- de recette (apres les deux-points), refait a chaque releve des sacs : un
+-- plan vendu ou jete en sort aussitot.
+local indexEnMain, versionEnMain
+function recettes.PlansEnMain()
+    local v = recettes.VersionDesPlans and recettes.VersionDesPlans() or 0
+    if indexEnMain and versionEnMain == v then return indexEnMain end
+    local t = {}
+    local inv, base = NS.inventaire, NS.base
+    if inv and inv.NomDObjet and base and base.TousLesPersonnages and base.StocksDe then
+        for _, fiche in ipairs(base.TousLesPersonnages()) do
+            for id, ligne in pairs(base.StocksDe(fiche) or {}) do
+                local n = type(ligne) == "table" and tonumber(ligne.total) or tonumber(ligne) or 0
+                if n > 0 then
+                    local okN, nom = pcall(inv.NomDObjet, id)
+                    nom = okN and Cle(nom) or nil
+                    if nom and string.find(nom, ":", 1, true) then
+                        local apres = string.match(nom, ":%s*(.+)$")
+                        if apres and not t[apres] then t[apres] = tonumber(id) end
+                    end
+                end
+            end
+        end
+    end
+    indexEnMain, versionEnMain = t, v
+    return t
+end
+function recettes.EnMain(recette)
+    if type(recette) ~= "table" or type(recette.nom) ~= "string" then return false end
+    return recettes.PlansEnMain()[Cle(recette.nom) or ""] ~= nil
+end
+
+-- Les recettes d'un metier pas encore apprises dont le plan est en main :
+-- leur signature (ids tries). Change des qu'un plan arrive ou disparait.
+function recettes.SignatureEnMain(ligneDeMetier)
+    local ids = {}
+    for _, r in ipairs(recettes.Pour(tonumber(ligneDeMetier)) or {}) do
+        if not recettes.EstApprise(r.id) and recettes.EnMain(r) then table.insert(ids, tostring(r.id)) end
+    end
+    table.sort(ids)
+    return table.concat(ids, ",")
+end
+
 -- Rend la cle du libelle court et les lignes a montrer au survol.
 function recettes.CommentApprendre(recette)
     local L = NS.L
@@ -1229,6 +1273,7 @@ end
 -- Fige un plan (resultat de recettes.Progression) : etapes explicites.
 local function Figer(fiche, cle, vise, apprendre, rang, rangMax, plan, apercu)
     local V = { version = VERSION_VISEE, vise = vise, apprendre = apprendre and true or false, rangDepart = rang,
+        enMain = recettes.SignatureEnMain(cle),
         rangMax = rangMax, creeLe = NS.Appeler(_G.time) or 0, atteint = plan.atteint, arret = plan.arret,
         estime = plan.estime, probable = plan.probable, rangSur = plan.rangSur, pointsSurs = plan.pointsSurs,
         pointsProbables = plan.pointsProbables, etapes = {}, faites = {}, finies = {}, totaux = {} }
@@ -1254,7 +1299,7 @@ local function Figer(fiche, cle, vise, apprendre, rang, rangMax, plan, apercu)
         if type(r) == "table" and r.id then
             if etape.apprendre then
                 table.insert(V.etapes, { genre = "apprendre", recette = tonumber(r.id) or r.id, de = etape.de,
-                    rangRequis = etape.rangRequis })
+                    rangRequis = etape.rangRequis, enMain = etape.enMain and true or nil })
             else
                 table.insert(V.etapes, { genre = "fab", recette = tonumber(r.id) or r.id, fois = etape.fois,
                     moyenne = etape.moyenne, de = etape.de, a = etape.a, probable = etape.probable and true or false,
@@ -1345,7 +1390,9 @@ local function Etat(V, rang)
         if e.genre == "apprendre" then
             if V.finies[i] or recettes.EstApprise(e.recette) then V.finies[i] = true end
             local copie = { apprendre = true, recette = recette, fois = 0, de = e.de, a = e.de,
-                rangRequis = e.rangRequis, faite = V.finies[i] or false }
+                rangRequis = e.rangRequis, faite = V.finies[i] or false, enMain = e.enMain }
+            -- Le plan en main a disparu (vendu, jete) avant d'etre appris.
+            if e.enMain and not copie.faite and not recettes.EnMain(recette) then copie.perdu = true end
             table.insert(plan.etapes, copie)
             if not copie.faite then table.insert(plan.aApprendre, copie) end
         else
@@ -1415,9 +1462,13 @@ recettes.EtatDuPlan = Etat
 -- fois par session et par plan, puis apres chaque recette apprise.
 local autres, autresVus, recetteApprise = {}, {}, false
 local function Autre(fiche, cle, V, rang, rangMax)
-    local k = tostring(fiche.cle) .. ":" .. tostring(cle) .. ":" .. CleVisee(V.vise, V.apprendre)
-    -- Cherche seulement apres une recette apprise pendant la session.
-    if not recetteApprise then return nil end
+    -- Cherche apres une recette apprise pendant la session, ou des que les
+    -- plans en main pour ce metier ne sont plus ceux du plan fige (un plan
+    -- arrive dans les sacs, ou part : vendu, jete).
+    local sigMain = recettes.SignatureEnMain(cle)
+    local mainChangee = sigMain ~= (V.enMain or "")
+    if not recetteApprise and not mainChangee then return nil end
+    local k = tostring(fiche.cle) .. ":" .. tostring(cle) .. ":" .. CleVisee(V.vise, V.apprendre) .. ":" .. sigMain
     if autresVus[k] then return autres[k] end
     autresVus[k] = true
     autres[k] = nil
@@ -1429,14 +1480,26 @@ local function Autre(fiche, cle, V, rang, rangMax)
     for _, e in ipairs(V.etapes) do ids[tostring(e.recette)] = true end
     local nouvelle = false
     for id in pairs(recettes.IdsDuPlan(libre)) do if not ids[id] then nouvelle = true break end end
-    if not nouvelle or (libre.atteint or 0) < math.min(V.vise, V.atteint or V.vise) then return nil end
+    local perduAvant = false
+    for i, e in ipairs(V.etapes) do
+        if e.genre == "apprendre" and e.enMain and not V.finies[i] and not recettes.EstApprise(e.recette) then
+            local cat = recettes.Toutes()
+            local r = cat[e.recette] or cat[tostring(e.recette)]
+            if type(r) == "table" and not recettes.EnMain(r) then perduAvant = true end
+        end
+    end
+    if (not nouvelle and not perduAvant) or (libre.atteint or 0) < math.min(V.vise, V.atteint or V.vise) then return nil end
     -- Seulement s'il est vraiment meilleur : moins a reunir, ou autant avec
     -- moins de fabrications, ou plus de points surs.
     local actuel = Etat(V, rang)
     local function Somme(t) local n = 0 for _, q in pairs(t or {}) do n = n + q end return n end
     local function Fois(etapes) local n = 0 for _, e in ipairs(etapes or {}) do if not e.apprendre then n = n + (e.fois or 0) end end return n end
     local mA, mL = Somme(actuel.manques), Somme(libre.manques)
-    if mL < mA or (mL == mA and Fois(libre.etapes) < Fois(actuel.etapes)) or (libre.pointsSurs or 0) > (actuel.pointsSurs or 0) then
+    -- Une recette du plan dont le plan en main a disparu : le plan actuel ne
+    -- tient plus, l'autre est propose quoi qu'il arrive.
+    local perdu = false
+    for _, e in ipairs(actuel.etapes or {}) do if e.perdu then perdu = true break end end
+    if perdu or mL < mA or (mL == mA and Fois(libre.etapes) < Fois(actuel.etapes)) or (libre.pointsSurs or 0) > (actuel.pointsSurs or 0) then
         autres[k] = libre
     end
     return autres[k]
@@ -1625,13 +1688,20 @@ function recettes.Progression(ligneDeMetier, rangDepart, rangMax, objectif, deja
         estime = false, arret = nil, aApprendre = {} }
     if not ligneDeMetier or not rangDepart then resultat.arret = "inconnu" return resultat end
 
-    local candidates, apprise, requis = {}, {}, {}
+    local candidates, apprise, requis, enMain = {}, {}, {}, {}
     for _, recette in ipairs((recettes.Pour(ligneDeMetier))) do
         -- `limite` : seulement les recettes du plan deja choisi (plan fige).
         if type(recette.composants) == "table" and #recette.composants > 0 and recettes.FinDuOrange(recette)
             and (not limite or limite[tostring(recette.id)]) then
             if recettes.EstApprise(recette.id) then
                 apprise[recette.id] = true
+                table.insert(candidates, recette)
+            elseif recettes.EnMain(recette) then
+                -- Le plan est deja en main (sacs, banque, courrier, autre
+                -- personnage) : la recette s'apprend tout de suite, quelle
+                -- que soit sa source, des que son rang est atteint.
+                requis[recette.id] = recettes.RangRequis(recette) or rangDepart
+                enMain[recette.id] = true
                 table.insert(candidates, recette)
             elseif apprendre then
                 local rangR = recettes.RangRequis(recette)
@@ -1801,7 +1871,8 @@ function recettes.Progression(ligneDeMetier, rangDepart, rangMax, objectif, deja
         -- Premiere fois qu'on s'en sert sans l'avoir : une etape "apprendre".
         if not apprise[meilleur.id] then
             apprise[meilleur.id] = true
-            local etapeA = { apprendre = true, recette = meilleur, fois = 0, de = rang, a = rang, rangRequis = requis[meilleur.id] }
+            local etapeA = { apprendre = true, recette = meilleur, fois = 0, de = rang, a = rang, rangRequis = requis[meilleur.id],
+                enMain = enMain[meilleur.id] or nil }
             table.insert(resultat.etapes, etapeA)
             table.insert(resultat.aApprendre, etapeA)
             derniere = nil

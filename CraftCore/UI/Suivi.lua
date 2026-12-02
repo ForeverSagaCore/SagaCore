@@ -250,6 +250,7 @@ local function ObjectifsDeProgression(liste)
                         if r and r.id and not vus[r.id] then
                             vus[r.id] = true
                             rangsRequis[r.id] = tonumber(etape.rangRequis) or tonumber(etape.de)
+                            if etape.enMain then r.enMainPlan = true end
                             table.insert(trouvees, r)
                         end
                     end
@@ -259,7 +260,9 @@ local function ObjectifsDeProgression(liste)
                     if sien.rang >= vise then g.aApprendre[cleM] = nil return {} end
                     local memo = type(g.aApprendre[cleM]) == "table" and g.aApprendre[cleM] or {}
                     for _, r in ipairs(trouvees) do
-                        memo[tostring(r.id)] = { nom = r.nom or tostring(r.id), rang = rangsRequis[r.id] }
+                        local ancien = type(memo[tostring(r.id)]) == "table" and memo[tostring(r.id)] or {}
+                        memo[tostring(r.id)] = { nom = r.nom or tostring(r.id), rang = rangsRequis[r.id],
+                            enMain = (ancien.enMain or r.enMainPlan) and true or nil }
                     end
                     g.aApprendre[cleM] = next(memo) and memo or nil
                     local t = {}
@@ -267,8 +270,13 @@ local function ObjectifsDeProgression(liste)
                         local r = catalogue.Toutes()[id]
                         local nom = type(m) == "table" and m.nom or tostring(m)
                         local rang = type(m) == "table" and tonumber(m.rang) or (r and catalogue.RangRequis and catalogue.RangRequis(r)) or nil
-                        table.insert(t, { id = id, nom = nom, recette = r, appris = catalogue.EstApprise(id),
-                            rang = rang, plusTard = rang and sien.rang < rang or false })
+                        local appris = catalogue.EstApprise(id)
+                        -- Plan en main au moment du choix, et plus la (vendu,
+                        -- jete) : il se rachete ou se retrouve.
+                        local enMain = type(m) == "table" and m.enMain
+                        local perdu = enMain and not appris and r and catalogue.EnMain and not catalogue.EnMain(r) or false
+                        table.insert(t, { id = id, nom = nom, recette = r, appris = appris,
+                            rang = rang, plusTard = rang and sien.rang < rang or false, perdu = perdu })
                     end
                     table.sort(t, function(x, y2)
                         if x.appris ~= y2.appris then return not x.appris end
@@ -2032,9 +2040,17 @@ local function DessinerObjectifs(y, objectifs, vue)
                             end
                             local okP, _, possede = pcall(NS.recettes.PlanPossede, a.recette)
                             if okP and possede then ou = string.format(L.GOAL_LEARN_HAVE, possede) end
+                            if a.perdu and not (okP and possede) then
+                                GameTooltip:AddLine("     " .. a.nom .. "  |cffff6060" .. L.GOAL_LEARN_LOST .. "|r", 1, 1, 1)
+                                Petite(GameTooltip)
+                                GameTooltip:AddLine("          " .. L.GOAL_LEARN_LOST_HOW, 0.7, 0.7, 0.7, true)
+                                Petite(GameTooltip)
+                            end
                             local quand = a.plusTard and ("  |cffb3b3b3" .. string.format(L.GOAL_LEARN_RANK, a.rang) .. "|r") or ""
-                            GameTooltip:AddLine("     " .. a.nom .. (ou and ("  |cffb3b3b3" .. ou .. "|r") or "") .. quand, 1, 1, 1)
-                            Petite(GameTooltip)
+                            if not (a.perdu and not (okP and possede)) then
+                                GameTooltip:AddLine("     " .. a.nom .. (ou and ("  |cffb3b3b3" .. ou .. "|r") or "") .. quand, 1, 1, 1)
+                                Petite(GameTooltip)
+                            end
                             if not (okP and possede) and okC and type(lignes) == "table" then
                                 local n = 0
                                 for _, l in ipairs(lignes) do
@@ -2328,6 +2344,7 @@ local function DessinerObjectifs(y, objectifs, vue)
                         if not a.appris and not a.plusTard then
                             local okP, _, possede = pcall(NS.recettes.PlanPossede, a.recette)
                             if okP and possede then ouTexte = string.format(L.GOAL_LEARN_HAVE, possede)
+                            elseif a.perdu then ouTexte = "|cffff6060" .. L.GOAL_LEARN_LOST .. "|r"
                             else
                                 local okC, nature = pcall(NS.recettes.CommentApprendre, a.recette)
                                 ouTexte = okC and nature and L[nature] or nil
