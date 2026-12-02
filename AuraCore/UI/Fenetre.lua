@@ -449,6 +449,23 @@ do
               function() return R().sens end, function(v) R().sens = v Redessiner() end },
             { "valeur", function() return T("Opacité de l'anneau", "Ring opacity") end,
               function() return R().opaciteAnneau end, function(v) R().opaciteAnneau = v Redessiner() end, 0.1, 0.1, 1, Pct },
+            -- Seul contre la cible, et cycle de sorts (AuraCore.lua).
+            { "section", function() return T("Seul contre la cible", "Alone against the target") end },
+            { "case", function() return T("Pastille au-dessus de la cible : facile, à risque, à éviter", "Badge above the target : easy, risky, avoid") end,
+              function() return NS.combat.Reglages().pastille end, function(v) NS.combat.Reglages().pastille = v and true or false pcall(NS.combat.MettreAJourPastille) end },
+            { "section", function() return T("Cycle de sorts", "Spell cycle") end },
+            { "case", function() return T("Cycle affiché sous l'anneau", "Cycle shown under the ring") end,
+              function() return NS.combat.Reglages().cycle end, function(v) NS.combat.Reglages().cycle = v and true or false pcall(NS.combat.Dessiner) end },
+            { "choix", function() return T("Rôle", "Role") end,
+              { { "auto", function() return T("Selon la posture ou la forme", "From stance or form") end },
+                { "degats", function() return T("Dégâts", "Damage") end }, { "tank", function() return T("Tank", "Tank") end } },
+              function() return NS.combat.Reglages().role end, function(v) NS.combat.Reglages().role = v pcall(NS.combat.Relire) pcall(NS.combat.Dessiner) end },
+            { "choix", function() return T("Cibles", "Targets") end,
+              { { "auto", function() return T("Selon les ennemis autour", "From enemies around") end },
+                { "mono", function() return T("Une cible", "One target") end }, { "multi", function() return T("Plusieurs cibles", "Several targets") end } },
+              function() return NS.combat.Reglages().cibles end, function(v) NS.combat.Reglages().cibles = v pcall(NS.combat.Relire) pcall(NS.combat.Dessiner) end },
+            { "valeur", function() return T("Hauteur du cycle à l'écran", "Cycle height on screen") end,
+              function() return NS.combat.Reglages().hauteurCycle end, function(v) NS.combat.Reglages().hauteurCycle = v pcall(NS.combat.Dessiner) end, 10, -500, 300 },
         }
         return liste
     end }
