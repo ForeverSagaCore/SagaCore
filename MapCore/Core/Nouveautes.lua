@@ -2,12 +2,21 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 3000006
+local VERSION = 3000007
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
     { cle = "s3.0", titre = "3.0 : GloryCore et l'itinéraire qui choisit", periode = "28/11 au 03/12/2026", resume = "GloryCore rejoint la suite (des points pour chaque haut fait, des objectifs à votre rythme réel). L'itinéraire de QuestCore pèse les visites, les sacs et les rendus pour choisir le meilleur ordre. Toutes les fenêtres partagent le même pied : Commandes, Aide, Dernière mise à jour, Réglages, Fermer.", versions = {
+        { v = "3.0.7", date = "03/12/2026", titre = "Le jeu fait foi, les plans en main comptent", blocs = {
+            { "p", "QuestCore se fie au jeu avant la base de quêtes, et CraftCore compte les plans que vous avez déjà." },
+            { "h", "QuestCore" },
+            { "li", "**Le jeu fait foi.** Chaque suite de quêtes venue de QuestieDB est confrontée au jeu avant d'être montrée (suivi, fenêtre, Disponibles, guidage) : une quête que le jeu dit rendue est faite, une quête du journal se lit dans le journal, et une quête que la base place avant une quête déjà prise ou rendue sort de la suite. L'écart est noté dans le journal d'incidents." },
+            { "h", "CraftCore" },
+            { "li", "**Les plans en main comptent.** Un patron, une formule ou une recette pas encore apprise, dans les sacs, la banque, le courrier ou chez un autre personnage du même camp, entre dans les plans de progression : la recette s'apprend au rang où elle sert." },
+            { "li", "**En temps réel.** Un plan qui arrive ou qui disparaît fait proposer un autre plan (garder ou changer) ; le plan en cours ne change jamais tout seul." },
+            { "li", "**Plan vendu ou jeté par erreur.** Le suivi le signale en rouge, « Plan plus en main », et dit comment le récupérer : le racheter chez le marchand, onglet Rachat, ou l'obtenir de nouveau." },
+        } },
         { v = "3.0.6", date = "03/12/2026", titre = "Le suivi des quêtes montre de nouveau tout", blocs = {
             { "p", "Correctif urgent de QuestCore : le suivi des quêtes montre de nouveau toutes vos quêtes." },
             { "h", "QuestCore" },

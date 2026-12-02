@@ -109,6 +109,7 @@ TITRES = {
     "3.0.4": "Qui donne l'information, comment faire les quêtes de classe",
     "3.0.5": "CraftCore compte juste ce qu'il reste à faire",
     "3.0.6": "Le suivi des quêtes montre de nouveau tout",
+    "3.0.7": "Le jeu fait foi, les plans en main comptent",
 }
 
 # Versions sans fichier de notes : ce qu'elles ont apporte.
