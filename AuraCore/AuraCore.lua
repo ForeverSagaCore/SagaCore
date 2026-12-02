@@ -154,9 +154,9 @@ do
         p:SetFrameStrata("MEDIUM")
         p.icone = p:CreateTexture(nil, "ARTWORK")
         p.icone:SetSize(14, 14)
-        p.icone:SetPoint("LEFT", p, "LEFT", 0, 0)
+        p.icone:SetPoint("RIGHT", p, "RIGHT", 0, 0)
         p.texte = p:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        p.texte:SetPoint("LEFT", p.icone, "RIGHT", 3, 0)
+        p.texte:SetPoint("RIGHT", p.icone, "LEFT", -3, 0)
         p.texte:SetShadowColor(0, 0, 0, 1)
         p.texte:SetShadowOffset(1, -1)
         p:EnableMouse(true)
@@ -199,15 +199,17 @@ do
         local tf = _G.TargetFrame
         local portrait = _G.TargetFramePortrait or (tf and (tf.portrait or tf.Portrait
             or (tf.TargetFrameContainer and tf.TargetFrameContainer.Portrait)))
-        -- Au-dessus du nom de la cible, cale a gauche sur son bandeau.
+        -- A gauche du bandeau du nom de la cible, a sa hauteur : une place
+        -- toujours libre (au-dessus vont ses effets, en dessous la cible de
+        -- la cible).
         local fond = _G.TargetFrameNameBackground or (tf and tf.nameBackground)
         local nom = _G.TargetFrameTextureFrameName or (tf and tf.name)
         if fond and fond.IsVisible and fond:IsVisible() then
-            p:SetPoint("BOTTOMLEFT", fond, "TOPLEFT", 2, 2)
+            p:SetPoint("RIGHT", fond, "LEFT", -6, 0)
         elseif nom and nom.IsVisible and nom:IsVisible() then
-            p:SetPoint("BOTTOMLEFT", nom, "TOPLEFT", 0, 4)
+            p:SetPoint("RIGHT", nom, "LEFT", -10, 0)
         elseif tf and tf:IsVisible() then
-            p:SetPoint("BOTTOMLEFT", tf, "TOPLEFT", 8, -10)
+            p:SetPoint("RIGHT", tf, "LEFT", 0, 12)
         else
             p:Hide()
             return
