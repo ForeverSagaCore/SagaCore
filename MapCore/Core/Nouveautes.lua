@@ -2,12 +2,20 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 3000004
+local VERSION = 3000005
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
-    { cle = "s3.0", titre = "3.0 : GloryCore et l'itinéraire qui choisit", periode = "28/11 au 02/12/2026", resume = "GloryCore rejoint la suite (des points pour chaque haut fait, des objectifs à votre rythme réel). L'itinéraire de QuestCore pèse les visites, les sacs et les rendus pour choisir le meilleur ordre. Toutes les fenêtres partagent le même pied : Commandes, Aide, Dernière mise à jour, Réglages, Fermer.", versions = {
+    { cle = "s3.0", titre = "3.0 : GloryCore et l'itinéraire qui choisit", periode = "28/11 au 03/12/2026", resume = "GloryCore rejoint la suite (des points pour chaque haut fait, des objectifs à votre rythme réel). L'itinéraire de QuestCore pèse les visites, les sacs et les rendus pour choisir le meilleur ordre. Toutes les fenêtres partagent le même pied : Commandes, Aide, Dernière mise à jour, Réglages, Fermer.", versions = {
+        { v = "3.0.5", date = "03/12/2026", titre = "CraftCore compte juste ce qu'il reste à faire", blocs = {
+            { "p", "CraftCore compte juste ce qu'il reste à faire, et se fait plus discret." },
+            { "h", "CraftCore" },
+            { "li", "**Les fabrications en route, d'un seul tenant.** Barres, bobines, silex : une seule étape pour tout ce que demandent les fabrications qui suivent, au lieu d'une étape par fabrication. Le minerai à récolter et les barres à fondre se répondent enfin." },
+            { "li", "**Ce qu'il reste à fondre suit vos fabrications.** Des barres fondues qui ont servi ailleurs ne sont plus comptées comme encore là." },
+            { "li", "**À l'hôtel des ventes, l'un ou l'autre.** Un objet qui se fabrique d'une seule matière (barre de cuivre, bobine de lin...) est montré au total, puis « ou » sa matière à fabriquer en dessous, chacun avec son prix et Chercher." },
+            { "li", "**La consigne de connexion** ne s'ouvre qu'à la connexion du personnage, plus après un /reload." },
+        } },
         { v = "3.0.4", date = "02/12/2026", titre = "Qui donne l'information, comment faire les quêtes de classe", blocs = {
             { "p", "Chaque information dit quel add-on la donne, les quêtes de classe s'expliquent, et les projets de CraftCore se suivent juste." },
             { "h", "Toute la suite" },

@@ -385,64 +385,6 @@ function F.Construire()
                       l.case:SetChecked(NS.donnees.Choisi(l.e))
                   end
               end },
-            -- Seul contre la cible, et cycle de sorts (AuraCore.lua).
-            { cle = "combat", icone = "Interface\\Icons\\Ability_DualWield",
-              libelle = function() return T("Combat", "Combat") end,
-              construire = function(page, O)
-                  local function C() return NS.combat.Reglages() end
-                  local function Maj() pcall(NS.combat.Relire) pcall(NS.combat.MettreAJourPastille) pcall(NS.combat.Dessiner) end
-                  page.t1 = O.Section()
-                  page.intro = O.Detail(40)
-                  page.sPastille = O.Section()
-                  page.dPastille = O.Detail(40)
-                  page.rPastille = O.Rangee()
-                  page.cPastille = O.Case(page.rPastille, function(oui) C().pastille = oui and true or false Maj() end)
-                  page.cPastille:SetPoint("RIGHT", page.rPastille, "RIGHT", -8, 0)
-                  page.sCycle = O.Section()
-                  page.dCycle = O.Detail(56)
-                  page.rCycle = O.Rangee()
-                  page.cCycle = O.Case(page.rCycle, function(oui) C().cycle = oui and true or false Maj() end)
-                  page.cCycle:SetPoint("RIGHT", page.rCycle, "RIGHT", -8, 0)
-                  page.rExplication = O.Rangee()
-                  page.cExplication = O.Case(page.rExplication, function(oui) C().explication = oui and true or false Maj() end)
-                  page.cExplication:SetPoint("RIGHT", page.rExplication, "RIGHT", -8, 0)
-                  page.rDefensifs = O.Rangee()
-                  page.cDefensifs = O.Case(page.rDefensifs, function(oui) C().defensifs = oui and true or false Maj() end)
-                  page.cDefensifs:SetPoint("RIGHT", page.rDefensifs, "RIGHT", -8, 0)
-                  page.rRole = O.Rangee()
-                  O.Liste(page.rRole, function() return { { "auto", T("Selon la posture ou la forme", "From stance or form") },
-                      { "degats", T("Dégâts", "Damage") }, { "tank", T("Tank", "Tank") } } end,
-                      function() return C().role end, function(v) C().role = v Maj() end)
-                  page.rCibles = O.Rangee()
-                  O.Liste(page.rCibles, function() return { { "auto", T("Selon les ennemis autour", "From enemies around") },
-                      { "mono", T("Une cible", "One target") }, { "multi", T("Plusieurs cibles", "Several targets") } } end,
-                      function() return C().cibles end, function(v) C().cibles = v Maj() end)
-                  page.rHauteur = O.Rangee()
-                  O.Curseur(page.rHauteur, -500, 300, 10, function() return C().hauteurCycle end,
-                      function(v) C().hauteurCycle = v C().cycleX, C().cycleY = nil, nil Maj() end, nil, true)
-              end,
-              rendre = function(page)
-                  page.t1:SetText(T("Le combat", "Combat"))
-                  page.intro:SetText(T("Deux aides, à côté de la cible et sous l'anneau. Le jeu cache la vie et la mana en combat : elles se lisent avant et après.",
-                      "Two aids, next to the target and under the ring. The game hides health and mana in combat : they are read before and after."))
-                  page.sPastille:SetText(T("Seul contre la cible", "Alone against the target"))
-                  page.dPastille:SetText(T("À gauche des barres de la cible : facile, à risque ou à éviter seul, d'après son niveau, son rang et vos combats passés.",
-                      "Left of the target's bars : easy, risky or avoid alone, from its level, its rank and your past fights."))
-                  page.rPastille.nom:SetText(T("Afficher la pastille", "Show the badge"))
-                  page.cPastille:SetChecked(NS.combat.Reglages().pastille)
-                  page.sCycle:SetText(T("Cycle de sorts", "Spell cycle"))
-                  page.dCycle:SetText(T("Vos sorts dans l'ordre conseillé. Un sort lancé se coche, le cycle recommence après le dernier. Glissez-le à la souris pour le placer.",
-                      "Your spells in the advised order. A cast spell is ticked, the cycle starts again after the last one. Drag it with the mouse to place it."))
-                  page.rCycle.nom:SetText(T("Afficher le cycle", "Show the cycle"))
-                  page.cCycle:SetChecked(NS.combat.Reglages().cycle)
-                  page.rExplication.nom:SetText(T("Ligne « Prochain » sous le cycle", "« Next » line under the cycle"))
-                  page.cExplication:SetChecked(NS.combat.Reglages().explication ~= false)
-                  page.rDefensifs.nom:SetText(T("Recharges défensives au-dessus du cycle", "Defensive cooldowns above the cycle"))
-                  page.cDefensifs:SetChecked(NS.combat.Reglages().defensifs ~= false)
-                  page.rRole.nom:SetText(T("Rôle", "Role"))
-                  page.rCibles.nom:SetText(T("Cibles", "Targets"))
-                  page.rHauteur.nom:SetText(T("Remettre sous l'anneau, à cette hauteur", "Put back under the ring, at this height"))
-              end },
     }
     -- Seul (sans la suite) : une page pour faire connaitre la suite complete.
     if S.Seul and S.Seul() then table.insert(pages, F.PageSuite()) end
@@ -507,27 +449,6 @@ do
               function() return R().sens end, function(v) R().sens = v Redessiner() end },
             { "valeur", function() return T("Opacité de l'anneau", "Ring opacity") end,
               function() return R().opaciteAnneau end, function(v) R().opaciteAnneau = v Redessiner() end, 0.1, 0.1, 1, Pct },
-            -- Seul contre la cible, et cycle de sorts (AuraCore.lua).
-            { "section", function() return T("Seul contre la cible", "Alone against the target") end },
-            { "case", function() return T("Pastille au-dessus de la cible : facile, à risque, à éviter", "Badge above the target : easy, risky, avoid") end,
-              function() return NS.combat.Reglages().pastille end, function(v) NS.combat.Reglages().pastille = v and true or false pcall(NS.combat.MettreAJourPastille) end },
-            { "section", function() return T("Cycle de sorts", "Spell cycle") end },
-            { "case", function() return T("Cycle affiché sous l'anneau", "Cycle shown under the ring") end,
-              function() return NS.combat.Reglages().cycle end, function(v) NS.combat.Reglages().cycle = v and true or false pcall(NS.combat.Dessiner) end },
-            { "case", function() return T("Ligne « Prochain » sous le cycle", "« Next » line under the cycle") end,
-              function() return NS.combat.Reglages().explication ~= false end, function(v) NS.combat.Reglages().explication = v and true or false pcall(NS.combat.Dessiner) end },
-            { "case", function() return T("Recharges défensives au-dessus du cycle", "Defensive cooldowns above the cycle") end,
-              function() return NS.combat.Reglages().defensifs ~= false end, function(v) NS.combat.Reglages().defensifs = v and true or false pcall(NS.combat.Dessiner) end },
-            { "choix", function() return T("Rôle", "Role") end,
-              { { "auto", function() return T("Selon la posture ou la forme", "From stance or form") end },
-                { "degats", function() return T("Dégâts", "Damage") end }, { "tank", function() return T("Tank", "Tank") end } },
-              function() return NS.combat.Reglages().role end, function(v) NS.combat.Reglages().role = v pcall(NS.combat.Relire) pcall(NS.combat.Dessiner) end },
-            { "choix", function() return T("Cibles", "Targets") end,
-              { { "auto", function() return T("Selon les ennemis autour", "From enemies around") end },
-                { "mono", function() return T("Une cible", "One target") end }, { "multi", function() return T("Plusieurs cibles", "Several targets") end } },
-              function() return NS.combat.Reglages().cibles end, function(v) NS.combat.Reglages().cibles = v pcall(NS.combat.Relire) pcall(NS.combat.Dessiner) end },
-            { "valeur", function() return T("Hauteur du cycle à l'écran", "Cycle height on screen") end,
-              function() return NS.combat.Reglages().hauteurCycle end, function(v) local r = NS.combat.Reglages() r.hauteurCycle = v r.cycleX, r.cycleY = nil, nil pcall(NS.combat.Dessiner) end, 10, -500, 300 },
         }
         return liste
     end }

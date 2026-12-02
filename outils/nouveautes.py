@@ -107,6 +107,7 @@ TITRES = {
     "3.0.2": "Vider une zone, quêtes de classe et de métiers",
     "3.0.3": "Tournée de récolte et page Itinéraires refaites",
     "3.0.4": "Qui donne l'information, comment faire les quêtes de classe",
+    "3.0.5": "CraftCore compte juste ce qu'il reste à faire",
 }
 
 # Versions sans fichier de notes : ce qu'elles ont apporte.
