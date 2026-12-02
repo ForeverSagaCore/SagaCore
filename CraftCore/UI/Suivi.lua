@@ -1640,6 +1640,28 @@ end
 
 -- La premiere fabrication prete d'un projet. Rend la recette, le nombre de
 -- fois, l'etape et son rang.
+-- Tout ce qu'il faut pour ces fabrications est-il dans les sacs du
+-- personnage, en comptant ce qui y est deja fabrique (barres, pieces) ?
+local function SacsSuffisent(lignes)
+    local catalogue = CraftCoreDB and CraftCoreDB.recettes
+    if type(catalogue) ~= "table" or not (NS.moteur and NS.moteur.DecomposerPlusieurs) then return false end
+    local fiche = NS.base.FicheAffichee()
+    local stock = {}
+    for cle in pairs(fiche and NS.base.StocksDe(fiche) or {}) do
+        local objet = tonumber(cle)
+        if objet then
+            local n = NS.inventaire.DisponibleDansLesSacs(objet) or 0
+            if n > 0 then stock[objet] = n end
+        end
+    end
+    local ok, _, manques = pcall(NS.moteur.DecomposerPlusieurs, catalogue, stock, lignes, EstApprise)
+    if not ok then return false end
+    for _, n in pairs(manques or {}) do
+        if (tonumber(n) or 0) > 0 then return false end
+    end
+    return true
+end
+
 local function PremiereFabricationPrete(lignes)
     local A = NS.actions
     if not (A and A.EtatPourFabriquer) then return nil end
@@ -2037,6 +2059,13 @@ local function DessinerObjectifs(y, objectifs, vue)
                     for _, m in ipairs(o.matieres or {}) do
                         if (NS.inventaire.DisponibleDansLesSacs(m.objet) or 0) >= (m.requis or 0) then toutEnSacs = true break end
                     end
+                elseif toutEnSacs and o.genre == "projet" and type(o.lignes) == "table" and #o.lignes > 0 then
+                    -- Un projet : ses matieres comptent tout depuis le brut
+                    -- (minerai pour des barres). Une fois les barres faites,
+                    -- le minerai n'est plus dans les sacs : on refait le calcul
+                    -- avec ce que les sacs contiennent maintenant, objets deja
+                    -- fabriques compris.
+                    toutEnSacs = SacsSuffisent(o.lignes)
                 else
                     for _, m in ipairs(toutEnSacs and o.matieres or {}) do
                         if (NS.inventaire.DisponibleDansLesSacs(m.objet) or 0) < (m.requis or 0) then toutEnSacs = false break end
