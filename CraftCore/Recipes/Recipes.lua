@@ -1331,6 +1331,9 @@ local function Etat(V, rang)
     for i, e in ipairs(V.etapes) do
         if e.genre == "fab" and not (V.finies[i] or FabFinie(i, e)) then
             local reste = math.max(0, (e.fois or 0) - (tonumber(V.faites[i]) or 0))
+            -- Le meme reste que l'etape elle-meme (il suit le rang).
+            local de, a = tonumber(e.de) or rang, tonumber(e.a) or rang
+            if rang > de and a > de then reste = math.min(reste, math.ceil((e.fois or 0) * (a - rang) / (a - de))) end
             for _, c in ipairs(e.comps or {}) do besoinProduit[c[1]] = (besoinProduit[c[1]] or 0) + c[2] * reste end
         end
     end
@@ -1371,9 +1374,11 @@ local function Etat(V, rang)
             else
                 if not V.finies[i] and faites >= (e.fois or 0) then V.finies[i] = true end
                 if not V.finies[i] then
-                    reste = math.max(0, (e.fois or 0) - faites)
+                    -- Ce qu'il reste a fondre : ce que demandent les etapes
+                    -- restantes, moins ce qu'on a deja. Pas plafonne par le plan
+                    -- de depart : des barres fondues ont pu servir ailleurs.
                     local manqueProduit = math.max(0, (besoinProduit[e.objet] or 0) - (NS.inventaire.TotalPossede(e.objet) or 0))
-                    reste = math.min(reste, math.ceil(manqueProduit / (e.parFois or 1)))
+                    reste = math.ceil(manqueProduit / (e.parFois or 1))
                 end
                 if reste > 0 then
                     plan.intermediaires[e.objet] = (plan.intermediaires[e.objet] or 0) + reste

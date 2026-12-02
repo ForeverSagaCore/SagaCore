@@ -876,6 +876,11 @@ end
 local function EtapesDeFabrication(lignes)
     local etapes = {}
     local catalogue = CraftCoreDB and CraftCoreDB.recettes or {}
+    -- Les fabrications en route (barres, bobines, silex) : une seule etape
+    -- par objet, pour TOUT ce que demandent les fabrications qui suivent,
+    -- avant elles. Jamais une etape par fabrication (on n'en voyait qu'une).
+    local inter, ordreInter = {}, {}
+    local finales = {}
     for _, l in ipairs(lignes or {}) do
         local rec = catalogue[tostring(l.recette)] or catalogue[l.recette]
         if type(rec) == "table" then
@@ -883,16 +888,27 @@ local function EtapesDeFabrication(lignes)
             for _, comp in ipairs(rec.composants or {}) do
                 local sous = Producteur(comp.objet)
                 if sous and sous ~= rec then
-                    local besoin = comp.quantite * quantite
-                    local avoir = SurSoi(comp.objet)
-                    local parFois = math.max(1, tonumber(sous.quantiteMin) or 1)
-                    table.insert(etapes, { recette = sous, objet = comp.objet, besoin = besoin, avoir = math.min(avoir, besoin),
-                        fois = math.max(1, math.ceil(math.max(0, besoin - avoir) / parFois)), faite = avoir >= besoin })
+                    local x = inter[comp.objet]
+                    if not x then
+                        x = { recette = sous, objet = comp.objet, besoin = 0 }
+                        inter[comp.objet] = x
+                        table.insert(ordreInter, x)
+                    end
+                    x.besoin = x.besoin + comp.quantite * quantite
                 end
             end
-            table.insert(etapes, { recette = rec, objet = rec.objetProduit, besoin = quantite, fois = quantite, faite = false, finale = true })
+            table.insert(finales, { recette = rec, objet = rec.objetProduit, besoin = quantite, fois = quantite, faite = false, finale = true })
         end
     end
+    for _, x in ipairs(ordreInter) do
+        local avoir = SurSoi(x.objet)
+        local parFois = math.max(1, tonumber(x.recette.quantiteMin) or 1)
+        x.avoir = math.min(avoir, x.besoin)
+        x.fois = math.max(1, math.ceil(math.max(0, x.besoin - avoir) / parFois))
+        x.faite = avoir >= x.besoin
+        table.insert(etapes, x)
+    end
+    for _, e in ipairs(finales) do table.insert(etapes, e) end
     return etapes
 end
 
