@@ -240,6 +240,56 @@ function page.EffacerTournee()
     page.Rendre()
 end
 
+-- Les matieres de second rang : celles qui tombent parfois d'un noeud en
+-- plus de sa matiere principale (pierres, gemmes, pyrite...). Elles sont
+-- notees au meme endroit que la principale, et moins souvent qu'elle : un
+-- lieu ne les redonne pas a coup sur, on ne les montre pas. Regle generale :
+-- une matiere dont la plupart des lieux tombent sur ceux d'une autre,
+-- recoltee plus souvent qu'elle, est secondaire.
+local MEME_LIEU = 0.004
+function page.Secondaires(lieux)
+    local parObjet, total = {}, {}
+    for _, l in ipairs(lieux or {}) do
+        if l.objet and not l.repere and l.x and l.y then
+            parObjet[l.objet] = parObjet[l.objet] or {}
+            table.insert(parObjet[l.objet], l)
+            total[l.objet] = (total[l.objet] or 0) + (tonumber(l.n) or 1)
+        end
+    end
+    local secondaires = {}
+    for a, lieuxA in pairs(parObjet) do
+        for b, lieuxB in pairs(parObjet) do
+            if a ~= b and total[b] > total[a] then
+                local communs = 0
+                for _, la in ipairs(lieuxA) do
+                    for _, lb in ipairs(lieuxB) do
+                        if math.abs(la.x - lb.x) <= MEME_LIEU and math.abs(la.y - lb.y) <= MEME_LIEU then
+                            communs = communs + 1
+                            break
+                        end
+                    end
+                end
+                if communs > 0 and communs >= 0.6 * #lieuxA then secondaires[a] = true break end
+            end
+        end
+    end
+    return secondaires
+end
+
+-- Une tournee ne garde que des lieux de matieres principales.
+local function NettoyerTournee(idCarte, secondaires)
+    local t = Tournee()
+    if t.carte ~= idCarte or not next(secondaires) then return end
+    for rang = #t.points, 1, -1 do
+        if secondaires[t.points[rang].objet] then table.remove(t.points, rang) end
+    end
+    if #t.points == 0 then
+        local S = NS.suite or _G.CoreSuite
+        if S and S.EstActif and S.EstActif("MapCore", "tournee", {}) then S.Arreter("joueur") end
+        t.carte = nil
+    end
+end
+
 -- Les matieres recoltables de cette carte (celles que le personnage sait
 -- recolter), avec leurs lieux notes : { objet, nom, icone, lieux, dans }.
 -- dans : tous leurs lieux sont dans la tournee.
@@ -249,8 +299,9 @@ function page.MatieresDeLaCarte(idCarte)
     local S = NS.suite or _G.CoreSuite
     local ok, lieux = pcall(cc.Lieux, idCarte)
     local parObjet, liste = {}, {}
+    local secondaires = page.Secondaires(ok and lieux or {})
     for _, l in ipairs(ok and lieux or {}) do
-        if l.objet and not l.repere and not (S and S.LieuVisible and not S.LieuVisible(l)) then
+        if l.objet and not l.repere and not secondaires[l.objet] and not (S and S.LieuVisible and not S.LieuVisible(l)) then
             local m = parObjet[l.objet]
             if not m then
                 local nom, icone
@@ -1327,8 +1378,12 @@ local function PoserReperes(idCarte)
         local ok, lieux = pcall(cc.Lieux, idCarte)
         vue.lieux = vue.lieux or {}
         local garder = {}
+        -- Rien que les matieres principales : un lieu redonne son minerai ou
+        -- sa plante, pas forcement ce qui tombe en plus.
+        local secondaires = page.Secondaires(ok and lieux or {})
+        NettoyerTournee(idCarte, secondaires)
         for _, l in ipairs(ok and lieux or {}) do
-            if not Suite.LieuVisible or Suite.LieuVisible(l) then table.insert(garder, l) end
+            if not secondaires[l.objet or false] and (not Suite.LieuVisible or Suite.LieuVisible(l)) then table.insert(garder, l) end
         end
         for _, l in ipairs(garder) do
             vue.nLieux = vue.nLieux + 1
@@ -2786,11 +2841,13 @@ function page.Rendre(parent, basDroite, menuParent, menuHaut, mere)
     end
     -- La tournee de cette carte : ses boutons sur la ligne du titre.
     do
+        vue.titre:ClearAllPoints()
+        vue.titre:SetPoint("TOP", vue, "TOP", 0, -4)
         local t = Tournee()
         local ici = not page.itineraires and t.carte == idCarte and #t.points > 0
         if ici then
             local enCours = page.EnGuidage()
-            vue.tourInfo:SetText(NS.L.FARM_TITLE .. " : " .. string.format(NS.L.FARM_SPOTS, #t.points))
+            vue.tourInfo:SetText(string.format(NS.L.FARM_SPOTS, #t.points))
             if NS.charte.Fond() == "parchemin" then vue.tourInfo:SetTextColor(0.14, 0.08, 0.03) vue.tourInfo:SetShadowColor(0, 0, 0, 0)
             else vue.tourInfo:SetTextColor(1, 1, 1) vue.tourInfo:SetShadowColor(0, 0, 0, 1) end
             vue.tourGuider:SetText(enCours and NS.L.FARM_STOP or NS.L.FARM_GUIDE)
@@ -2798,6 +2855,20 @@ function page.Rendre(parent, basDroite, menuParent, menuHaut, mere)
             vue.tourEffacer:SetWidth((vue.tourEffacer:GetTextWidth() or 60) + 24)
         end
         vue.tourInfo:SetShown(ici) vue.tourGuider:SetShown(ici) vue.tourEffacer:SetShown(ici)
+        -- Jamais sur le nom de la zone : sans place, le nombre de lieux
+        -- s'efface (il est aussi dans le menu et dans Itineraires).
+        if ici then
+            local finTitre = vue.titre:GetLeft() and ((vue.titre:GetLeft() or 0) + (vue.titre:GetStringWidth() or 0))
+            local debutBoutons = vue.tourGuider:GetLeft()
+            if finTitre and debutBoutons then
+                local place = debutBoutons - 10 - finTitre - 16
+                if (vue.tourInfo:GetStringWidth() or 0) > place then vue.tourInfo:Hide() end
+                if debutBoutons < finTitre + 12 then
+                    vue.titre:ClearAllPoints()
+                    vue.titre:SetPoint("TOPLEFT", vue.bord, "TOPLEFT", 4, 26)
+                end
+            end
+        end
     end
     -- Ailleurs que chez soi : un bouton pour revenir a sa position.
     if carteChoisie then
