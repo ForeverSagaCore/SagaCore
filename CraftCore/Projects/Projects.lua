@@ -155,9 +155,35 @@ function projets.Tous(avecArchives)
     return liste
 end
 
+-- Le nom d'un projet. Un projet nomme d'apres une fabrication (« Lourde
+-- epee large en cuivre ») dont cette fabrication n'est plus dans le
+-- contenu porterait un nom trompeur : il prend alors le nom de ce qu'il
+-- contient vraiment. Un nom choisi librement reste tel quel.
+local function NomsDesRecettes()
+    local noms = {}
+    for _, r in pairs(CraftCoreDB and CraftCoreDB.recettes or {}) do
+        if type(r) == "table" and type(r.nom) == "string" then noms[r.nom] = true end
+    end
+    return noms
+end
 function projets.NomDe(projet)
     if not projet then return "" end
-    if projet.nom and projet.nom ~= "" then return projet.nom end
+    if projet.nom and projet.nom ~= "" then
+        local contenu = type(projet.objets) == "table" and projet.objets or {}
+        if #contenu == 0 then return projet.nom end
+        local catalogue = CraftCoreDB and CraftCoreDB.recettes or {}
+        local noms = {}
+        for _, e in ipairs(contenu) do
+            local r = catalogue[tostring(e.recette)] or catalogue[tonumber(e.recette) or 0]
+            local n = type(r) == "table" and r.nom
+            if n then
+                if n == projet.nom then return projet.nom end
+                table.insert(noms, n)
+            end
+        end
+        if #noms > 0 and NomsDesRecettes()[projet.nom] then return table.concat(noms, ", ") end
+        return projet.nom
+    end
     return string.format(NS.L and NS.L.PROJECT_DEFAULT_NAME or "Project %d", projet.id or 0)
 end
 
