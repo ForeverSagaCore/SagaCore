@@ -156,9 +156,10 @@ local function Envoyer(dest)
     if not (moyen and type(dest) == "table" and dest.carte and dest.x and dest.y) then return false end
     local titre = string.gsub(tostring(dest.titre or ""), "[\r\n]", " ")
     if moyen == "spf" then
-        local info = _G.C_Map and _G.C_Map.GetMapInfo and select(2, pcall(_G.C_Map.GetMapInfo, dest.carte))
-        local zone = type(info) == "table" and info.name or nil
-        local texte = string.format("way %s%.1f %.1f %s", zone and (zone .. " ") or "", dest.x * 100, dest.y * 100, titre)
+        -- La carte par son numero (#1429), jamais par son nom : un nom de zone
+        -- traduit (accents, apostrophes) peut ne pas etre reconnu, ou l'etre
+        -- comme une autre carte, et le trajet n'est alors pas planifie.
+        local texte = string.format("way #%d %.1f %.1f %s", dest.carte, dest.x * 100, dest.y * 100, titre)
         local ok = pcall(SPF(), texte)
         if not ok then return false end
     else

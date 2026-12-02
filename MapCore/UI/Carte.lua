@@ -1740,23 +1740,21 @@ local function PanneauItin()
     if not vue then return nil end
     local p = vue.panneauItin
     if p then return p end
-    -- Au-dessus de la carte, hors de l'encrage du parchemin : un fond plein
-    -- et des textes clairs, lisibles quel que soit le theme.
+    -- A la place de la carte, sur le papier de la page comme les autres pages
+    -- de la suite : la carte et ses reperes s'effacent tant que la liste est
+    -- la, et reviennent des qu'elle part.
     p = CreateFrame("Frame", nil, vue:GetParent() or vue)
     p:SetAllPoints(vue.clip)
     p:SetFrameStrata(vue:GetFrameStrata() or "MEDIUM")
     p:SetFrameLevel((vue:GetFrameLevel() or 1) + 200)
-    p.fond = p:CreateTexture(nil, "BACKGROUND")
-    p.fond:SetAllPoints()
-    p.fond:SetColorTexture(0.06, 0.05, 0.04, 0.97)
-    p.sansEncre = true
     vue:HookScript("OnHide", function() p:Hide() end)
+    p:HookScript("OnShow", function() vue:SetAlpha(0) if calque then calque:SetAlpha(0) end end)
+    p:HookScript("OnHide", function() vue:SetAlpha(1) if calque then calque:SetAlpha(1) end end)
     p.titre = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     p.titre:SetPoint("TOPLEFT", p, "TOPLEFT", 24, -20)
     local S = NS.suite or _G.CoreSuite
     if S and S.TitreDeMenu then S.TitreDeMenu(p.titre) end
     p.aide = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    p.aide:SetTextColor(0.7, 0.7, 0.7)
     p.aide:SetPoint("TOPLEFT", p.titre, "BOTTOMLEFT", 0, -6)
     p.lignes = {}
     p:EnableMouse(true)
@@ -1809,8 +1807,20 @@ function page.RendrePanneauItin()
         l.texte:SetText(texte)
         if guide then l.texte:SetTextColor(1, 0.82, 0) else l.texte:SetTextColor(1, 1, 1) end
         l.droite:SetText(droite or "")
-        l:SetScript("OnClick", auClic)
+        -- Une fois guide (ou arrete), on retourne sur la carte : l'itineraire
+        -- s'y voit, sur sa zone (la tournee) ou la ou l'on est.
+        l:SetScript("OnClick", function(self, ...)
+            if auClic then auClic(self, ...) end
+            if not auClic or self.resteDansLaListe then return end
+            page.itineraires = nil
+            local t = Tournee and Tournee()
+            if self.surLaTournee and t and t.carte then carteChoisie, continentChoisi = t.carte, nil
+            else carteChoisie, continentChoisi = nil, nil end
+            pcall(page.Rendre)
+        end)
+        l.surLaTournee, l.resteDansLaListe = nil, nil
         l:Show()
+        return l
     end
     local api = d.api
     if f.type == "niveau" then
@@ -1832,8 +1842,9 @@ function page.RendrePanneauItin()
         end
         if d.tournee then
             local enCours = page.EnGuidage and page.EnGuidage() or false
-            Ajouter("Interface\\Icons\\Trade_Herbalism", L0.ROUTES_FARM_ROUND,
+            local l = Ajouter("Interface\\Icons\\Trade_Herbalism", L0.ROUTES_FARM_ROUND,
                 enCours and L0.ROUTES_CLICK_STOP or L0.ROUTES_CLICK_GUIDE, enCours, function() page.BasculerTournee() end)
+            l.surLaTournee = true
         end
     else
         for _, it in ipairs(d.liste) do
@@ -1849,7 +1860,7 @@ function page.RendrePanneauItin()
             end
         end
     end
-    if n == 0 then Ajouter("Interface\\Icons\\INV_Misc_QuestionMark", L0.ROUTES_NONE, nil, false, function() end) end
+    if n == 0 then Ajouter("Interface\\Icons\\INV_Misc_QuestionMark", L0.ROUTES_NONE, nil, false, function() end).resteDansLaListe = true end
     p:Show()
 end
 
