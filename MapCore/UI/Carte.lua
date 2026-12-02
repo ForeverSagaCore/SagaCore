@@ -559,8 +559,16 @@ end
 local function FiltresDeServices()
     local liste = {}
     for _, sv in ipairs(SERVICES) do
+        local dispo
+        -- Les munitions : seulement pour les classes qui tirent.
+        if sv.cle == "munitions" then
+            dispo = function()
+                local _, classe = UnitClass("player")
+                return classe == nil or TIREURS[classe] == true
+            end
+        end
         table.insert(liste, { cle = "svc:" .. sv.cle, fichier = sv.fichiers[1], nomTraduit = NS.L[sv.libelle],
-            defaut = sv.defaut == true })
+            defaut = sv.defaut == true, dispo = dispo })
     end
     return liste
 end
@@ -2022,10 +2030,17 @@ function page.RendrePanneauItin()
     if not vue then return end
     if not page.itineraires then
         if vue.panneauItin then vue.panneauItin:Hide() end
+        vue:SetAlpha(1)
+        if calque then calque:SetAlpha(1) end
         return
     end
     local L0 = NS.L
     local p = PanneauItin()
+    -- La carte s'efface toujours sous la liste (a la creation, le panneau est
+    -- deja visible : son OnShow ne part pas).
+    p:Show()
+    vue:SetAlpha(0)
+    if calque then calque:SetAlpha(0) end
     local d = page.DonneesItin()
     local f = d.filtre
     for _, l in ipairs(p.lignes) do l:Hide() end
@@ -2913,6 +2928,12 @@ function page.Rendre(parent, basDroite, menuParent, menuHaut, mere)
     pcall(RendreOnglets, idCarte)
     if NS.fenetre and NS.fenetre.ApresRendu then pcall(NS.fenetre.ApresRendu) end
     vue.tourInfo:Hide() vue.tourGuider:Hide() vue.tourEffacer:Hide()
+    -- La liste des itineraires occupe la page : la carte n'est pas redessinee
+    -- dessous.
+    if page.itineraires then
+        vue.remonter:Hide() vue.allerA:Hide()
+        return
+    end
     -- Dans un donjon qui a un plan : le plan, a la place de la carte.
     vue.plan = nil
     local cleP, donneesP, nomP = PlanCourant()
