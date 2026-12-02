@@ -72,6 +72,7 @@ do
         if c.pastille == nil then c.pastille = true end
         if c.cycle == nil then c.cycle = true end
         if c.explication == nil then c.explication = true end
+        if c.defensifs == nil then c.defensifs = true end
         c.role = c.role or "auto"
         c.cibles = c.cibles or "auto"
         c.hauteurCycle = c.hauteurCycle or -230
@@ -616,6 +617,111 @@ do
         end
         etat.liste = liste
     end
+    -- Les recharges defensives de chaque classe (rang 1), sur une rangee
+    -- au-dessus du cycle : la ou vous regardez, avec leur recharge.
+    local DEFENSIFS = {
+        WARRIOR = { 871, 12975, 20230, 5246 },
+        PALADIN = { 498, 642, 633, 1022, 853 },
+        HUNTER = { 5384, 19263, 781 },
+        ROGUE = { 5277, 1856, 2983, 1776 },
+        PRIEST = { 17, 13908, 586, 8122 },
+        SHAMAN = { 5730, 8177, 2484 },
+        MAGE = { 11958, 11426, 1463, 122, 1953 },
+        WARLOCK = { 6229, 6789, 5484 },
+        DRUID = { 22812, 22842, 16689, 1850 },
+    }
+    local function Defensifs()
+        local liste = {}
+        for _, id in ipairs(DEFENSIFS[Classe() or ""] or {}) do
+            local nom, icone = InfoSort(id)
+            if nom and Connu(id) then table.insert(liste, { id = id, nom = nom, icone = icone }) end
+        end
+        return liste
+    end
+    -- La recharge d'un sort, confiee au cadre de recharge du jeu (il sait
+    -- afficher les valeurs que le jeu cache aux add-ons).
+    local function PoserRecharge(cd, nom)
+        if not cd then return end
+        local ok = false
+        if _G.C_Spell and _G.C_Spell.GetSpellCooldown then
+            local okI, i = pcall(_G.C_Spell.GetSpellCooldown, nom)
+            if okI and type(i) == "table" then ok = pcall(cd.SetCooldown, cd, i.startTime, i.duration) end
+        end
+        if not ok and _G.GetSpellCooldown then
+            local okI, debut, duree = pcall(_G.GetSpellCooldown, nom)
+            if okI then pcall(cd.SetCooldown, cd, debut, duree) end
+        end
+    end
+    local function IconeDefensive(b, i)
+        b.defs = b.defs or {}
+        local f = b.defs[i]
+        if f then return f end
+        local t = 28
+        f = CreateFrame("Frame", nil, b)
+        f:SetSize(t, t)
+        f.fond = f:CreateTexture(nil, "BACKGROUND")
+        f.fond:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
+        f.fond:SetPoint("CENTER")
+        f.fond:SetSize(t * 19 / 24, t * 19 / 24)
+        f.t = f:CreateTexture(nil, "ARTWORK")
+        f.t:SetPoint("CENTER")
+        f.t:SetSize(t * 16 / 24, t * 16 / 24)
+        f.t:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        if f.CreateMaskTexture then
+            local m = f:CreateMaskTexture()
+            if m then
+                m:SetTexture("Interface\\Masks\\CircleMaskScalable", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+                m:SetAllPoints(f.t)
+                f.t:AddMaskTexture(m)
+            end
+        end
+        local okC, cd = pcall(CreateFrame, "Cooldown", nil, f, "CooldownFrameTemplate")
+        if okC and cd then
+            f.cd = cd
+            cd:SetAllPoints(f.t)
+            if cd.SetSwipeTexture then pcall(cd.SetSwipeTexture, cd, "Interface\\Masks\\CircleMaskScalable") end
+            if cd.SetDrawEdge then cd:SetDrawEdge(false) end
+            if cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(false) end
+            cd:EnableMouse(false)
+        end
+        f.bordure = f:CreateTexture(nil, "OVERLAY", nil, 1)
+        f.bordure:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+        f.bordure:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+        f.bordure:SetSize(t * 41 / 24, t * 41 / 24)
+        f.bordure:SetVertexColor(0.55, 0.75, 1)
+        f:EnableMouse(true)
+        f:RegisterForDrag("LeftButton")
+        f:SetScript("OnDragStart", function() local h = b:GetScript("OnDragStart") if h then h(b) end end)
+        f:SetScript("OnDragStop", function() local h = b:GetScript("OnDragStop") if h then h(b) end end)
+        f:SetScript("OnEnter", function(self)
+            if not self.nom then return end
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(self.nom, 1, 1, 1)
+            GameTooltip:AddLine(Signe() .. " : " .. T("recharge défensive, à lancer quand vous êtes en difficulté",
+                "defensive cooldown, to cast when you are in trouble"), 0.85, 0.85, 0.85, true)
+            GameTooltip:AddLine(T("Le cercle montre le temps de recharge restant.", "The circle shows the cooldown left."), 0.6, 0.6, 0.6, true)
+            GameTooltip:Show()
+        end)
+        f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        b.defs[i] = f
+        return f
+    end
+    function C.DessinerDefensifs()
+        local b = barre
+        if not (b and b:IsShown()) then return end
+        local liste = C.Reglages().defensifs and Defensifs() or {}
+        for i, d in ipairs(liste) do
+            local f = IconeDefensive(b, i)
+            f:ClearAllPoints()
+            f:SetPoint("BOTTOMLEFT", b.titre, "TOPLEFT", (i - 1) * 34, 6)
+            f.t:SetTexture(d.icone)
+            f.nom = d.nom
+            PoserRecharge(f.cd, d.nom)
+            f:Show()
+        end
+        for i = #liste + 1, #(b.defs or {}) do b.defs[i]:Hide() end
+    end
+
     function C.Dessiner()
         local b = ConstruireBarre()
         local r = C.Reglages()
@@ -679,8 +785,12 @@ do
         b.boucle:SetPoint("LEFT", b, "LEFT", n * (TAILLE + 8) + 6, -8)
         b.boucle.texte:SetText(T("puis 1", "then 1"))
         b.boucle:Show()
+        -- La rangee des recharges defensives, au-dessus du titre.
+        b.titre:ClearAllPoints()
+        b.titre:SetPoint("BOTTOMLEFT", b, "TOPLEFT", 4, 2)
         b:SetSize(n * (TAILLE + 8) + 34, TAILLE + 18)
         b:Show()
+        pcall(C.DessinerDefensifs)
     end
     -- Un sort lance : sa premiere place pas encore faite est cochee.
     local function Lance(idSort)
@@ -705,7 +815,7 @@ do
 
     local ev = CreateFrame("Frame")
     for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_TARGET_CHANGED", "UNIT_LEVEL", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
-        "PLAYER_DEAD", "UNIT_SPELLCAST_SUCCEEDED", "SPELLS_CHANGED", "UPDATE_SHAPESHIFT_FORM", "UNIT_HEALTH", "UNIT_AURA" }) do
+        "PLAYER_DEAD", "UNIT_SPELLCAST_SUCCEEDED", "SPELLS_CHANGED", "UPDATE_SHAPESHIFT_FORM", "UNIT_HEALTH", "UNIT_AURA", "SPELL_UPDATE_COOLDOWN" }) do
         pcall(ev.RegisterEvent, ev, e)
     end
     local dernierMulti = 0
@@ -726,9 +836,10 @@ do
                 return
             end
             if e == "UNIT_SPELLCAST_SUCCEEDED" then
-                if unite == "player" then Lance(idSort) end
+                if unite == "player" then Lance(idSort) pcall(C.DessinerDefensifs) end
                 return
             end
+            if e == "SPELL_UPDATE_COOLDOWN" then pcall(C.DessinerDefensifs) return end
             if e == "PLAYER_REGEN_DISABLED" then Debut() etat.fait = {} end
             if e == "PLAYER_REGEN_ENABLED" then Fin(false) vieHors = Vie() RelireRole() C.OublierActifs() end
             if e == "PLAYER_DEAD" then Fin(true) end
