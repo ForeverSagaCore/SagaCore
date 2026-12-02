@@ -255,20 +255,141 @@ do
     -- -----------------------------------------------------------------------
     -- Les sorts au rang 1 (le rang 1 reste connu quand on monte de rang),
     -- dans l'ordre conseille ; un sort pas encore appris est saute.
+    -- Chaque etape : le sort au rang 1, et B pour un entretien (buff, aura,
+    -- armure) : il n'est demande que s'il manque.
+    local function B(id) return { id = id, entretien = true } end
     local CYCLES = {
-        WARRIOR = { degats = { 100, 772, 12294, 7384, 78 }, degatsMulti = { 6343, 1160, 12292, 845, 1680 },
-                    tank = { 7386, 6572, 23922, 2565, 78 }, tankMulti = { 6343, 1160, 6572, 845, 7386 } },
-        PALADIN = { degats = { 21082, 20271, 21084, 879, 24275 }, degatsMulti = { 21084, 26573, 20271, 2812 },
-                    tank = { 25780, 21084, 20271, 20925, 26573 }, tankMulti = { 25780, 26573, 20925, 21084, 20271 } },
-        HUNTER = { degats = { 1130, 1978, 19434, 3044, 2973 }, degatsMulti = { 1130, 13813, 2643, 1510 } },
-        ROGUE = { degats = { 1752, 5171, 1752, 2098 }, degatsMulti = { 13877, 1752, 5171, 2098 } },
-        PRIEST = { degats = { 589, 8092, 15407, 585 }, degatsMulti = { 589, 15237, 8122 } },
-        SHAMAN = { degats = { 3599, 8050, 17364, 403, 8042 }, degatsMulti = { 8190, 1535, 421, 8050 } },
-        MAGE = { degats = { 116, 2136, 133, 5143 }, degatsMulti = { 122, 120, 1449, 10, 2120 } },
-        WARLOCK = { degats = { 980, 172, 348, 686, 689 }, degatsMulti = { 980, 172, 1949, 5740 } },
-        DRUID = { degats = { 770, 8921, 5176, 2912 }, degatsMulti = { 770, 8921, 16914 },
-                  tank = { 99, 6807, 779, 6807 }, tankMulti = { 99, 779, 6807, 779 } },
+        WARRIOR = {
+            degats = { B(6673), 100, 772, 7384, 12294, 78, 5308, 78 },
+            degatsMulti = { B(6673), 12292, 6343, 1160, 1680, 845, 845 },
+            tank = { B(6673), 7386, 2565, 6572, 23922, 7386, 78 },
+            tankMulti = { B(6673), 6343, 1160, 6572, 845, 7386, 845 } },
+        PALADIN = {
+            degats = { B(19740), 21082, 20271, 21084, 879, 20271, 21084, 24275 },
+            degatsMulti = { B(19740), 21084, 26573, 20271, 21084, 2812, 26573 },
+            tank = { B(25780), B(465), 21084, 20271, 20925, 21084, 26573, 20271 },
+            tankMulti = { B(25780), B(465), 26573, 21084, 20925, 20271, 21084, 26573 } },
+        HUNTER = {
+            degats = { B(13165), 1130, 1978, 19434, 3044, 2643, 2973, 1495 },
+            degatsMulti = { B(13165), 1130, 13813, 2643, 1510, 2643 } },
+        ROGUE = {
+            degats = { 1752, 1752, 5171, 1752, 1752, 1752, 2098 },
+            degatsMulti = { 13877, 1752, 1752, 5171, 1752, 1752, 2098 } },
+        PRIEST = {
+            degats = { B(1243), B(588), 17, 589, 8092, 15407, 585, 8092 },
+            degatsMulti = { B(1243), B(588), 17, 15237, 589, 8122, 15237 } },
+        SHAMAN = {
+            degats = { B(324), 3599, 8050, 17364, 8042, 403, 403 },
+            degatsMulti = { B(324), 8190, 1535, 421, 8050, 421 } },
+        MAGE = {
+            degats = { B(168), B(1459), 116, 116, 2136, 116, 5143 },
+            degatsMulti = { B(168), B(1459), 122, 1449, 1449, 120, 10, 2120 } },
+        WARLOCK = {
+            degats = { B(687), 980, 172, 348, 686, 686, 689 },
+            degatsMulti = { B(687), 980, 172, 1949, 5740 } },
+        DRUID = {
+            degats = { B(1126), B(467), 770, 8921, 5176, 5176, 2912 },
+            degatsMulti = { B(1126), B(467), 770, 8921, 16914 },
+            tank = { 99, 16857, 6807, 6807, 779, 6807 },
+            tankMulti = { 99, 779, 779, 6807, 779, 16857 } },
     }
+    -- Pourquoi chaque sort, a cet endroit du cycle (ce que montre la ligne
+    -- « Prochain » et l'infobulle).
+    local POURQUOI = {
+        [6673] = { "Cri de guerre : à garder sur vous et le groupe", "Battle Shout : keep it on you and your group" },
+        [100] = { "Pour engager : de la rage tout de suite", "To open : rage right away" },
+        [772] = { "Saignement : à poser dès le début", "Bleed : apply it right at the start" },
+        [7384] = { "Dès qu'il s'allume, après une esquive de la cible", "As soon as it lights up, after the target dodges" },
+        [12294] = { "Votre plus gros coup, dès qu'il est prêt", "Your biggest hit, as soon as it is ready" },
+        [78] = { "Avec la rage en trop", "With the spare rage" },
+        [5308] = { "Quand la cible passe sous 20 % de vie", "When the target drops below 20 % health" },
+        [12292] = { "Avant les coups de zone : ils frappent une cible de plus", "Before area hits : they strike one more target" },
+        [6343] = { "Frappe et ralentit tout ce qui est autour", "Hits and slows everything around" },
+        [1160] = { "Réduit les dégâts de tout ce qui vous frappe", "Lowers the damage of everything hitting you" },
+        [1680] = { "Frappe jusqu'à quatre cibles", "Hits up to four targets" },
+        [845] = { "Avec la rage en trop, sur deux cibles", "With the spare rage, on two targets" },
+        [7386] = { "Menace : à empiler jusqu'à cinq", "Threat : stack it up to five" },
+        [2565] = { "Prépare Vengeance et encaisse mieux", "Sets up Revenge and soaks better" },
+        [6572] = { "Dès qu'elle s'allume : beaucoup de menace", "As soon as it lights up : lots of threat" },
+        [23922] = { "Gros coup de bouclier, dès qu'il est prêt", "Big shield hit, as soon as it is ready" },
+        [19740] = { "Bénédiction : à garder sur vous", "Blessing : keep it on you" },
+        [21082] = { "Sceau à juger en premier : la cible prend plus de coups sacrés", "Seal to judge first : the target takes more holy hits" },
+        [20271] = { "Jugement : déclenche votre sceau sur la cible, puis remettez un sceau", "Judgement : releases your seal on the target, then put a seal back" },
+        [21084] = { "Sceau de piété : vos coups font plus de dégâts sacrés", "Seal of Righteousness : your hits deal extra holy damage" },
+        [879] = { "Contre un mort-vivant ou un démon seulement", "Against an undead or a demon only" },
+        [24275] = { "Quand la cible passe sous 20 % de vie", "When the target drops below 20 % health" },
+        [26573] = { "Consécration : touche tout ce qui est autour de vous", "Consecration : hits everything around you" },
+        [2812] = { "Contre des morts-vivants ou des démons autour de vous", "Against undead or demons around you" },
+        [25780] = { "Fureur vertueuse : plus de menace, à garder active", "Righteous Fury : more threat, keep it active" },
+        [465] = { "Aura de dévotion : plus d'armure, à garder active", "Devotion Aura : more armour, keep it active" },
+        [20925] = { "Bouclier sacré : bloque et renvoie des dégâts, dès qu'il est prêt", "Holy Shield : blocks and hits back, as soon as it is ready" },
+        [13165] = { "Aspect du faucon : à garder actif", "Aspect of the Hawk : keep it active" },
+        [1130] = { "Marque : la cible prend plus de dégâts à distance", "Mark : the target takes more ranged damage" },
+        [1978] = { "Venin : dégâts dans le temps", "Sting : damage over time" },
+        [19434] = { "Gros tir, avant que la cible n'arrive", "Big shot, before the target reaches you" },
+        [3044] = { "Tir instantané, en courant ou entre deux tirs", "Instant shot, while moving or between shots" },
+        [2643] = { "Touche plusieurs cibles", "Hits several targets" },
+        [2973] = { "Au corps à corps, si la cible vous colle", "In melee, if the target sticks to you" },
+        [1495] = { "Après une esquive de la cible", "After the target dodges" },
+        [13813] = { "Piège à poser au milieu du groupe d'ennemis", "Trap to drop in the middle of the enemies" },
+        [1510] = { "Pluie de flèches sur la zone", "Rain of arrows on the area" },
+        [1752] = { "Génère les points de combo", "Builds combo points" },
+        [5171] = { "Avec 2 points : vous frappez plus vite", "With 2 points : you attack faster" },
+        [2098] = { "Avec 5 points : le coup final", "With 5 points : the finishing blow" },
+        [13877] = { "Vos coups touchent une cible de plus", "Your hits strike one more target" },
+        [1243] = { "Endurance : à garder sur vous", "Fortitude : keep it on you" },
+        [588] = { "Feu intérieur : à garder sur vous", "Inner Fire : keep it on you" },
+        [17] = { "Bouclier avant d'encaisser", "Shield before taking hits" },
+        [589] = { "Mot de l'ombre : Douleur, dégâts dans le temps", "Shadow Word : Pain, damage over time" },
+        [8092] = { "Gros dégâts, dès qu'il est prêt", "Big damage, as soon as it is ready" },
+        [15407] = { "Canalisé : dégâts et ralentit", "Channelled : damage and slow" },
+        [585] = { "Pour finir la cible", "To finish the target" },
+        [15237] = { "Touche tout ce qui est autour de vous", "Hits everything around you" },
+        [8122] = { "Fait fuir ce qui vous entoure, en urgence", "Sends nearby enemies fleeing, in an emergency" },
+        [324] = { "Bouclier de foudre : à garder sur vous", "Lightning Shield : keep it on you" },
+        [3599] = { "Totem qui tire tout seul sur la cible", "Totem that shoots the target on its own" },
+        [8050] = { "Horion de flammes : dégâts dans le temps", "Flame Shock : damage over time" },
+        [17364] = { "Frappe et rend la cible sensible à la nature", "Strikes and makes the target weak to nature" },
+        [8042] = { "Instantané, coupe un sort de la cible", "Instant, interrupts the target's spell" },
+        [403] = { "Pour finir, avant que la cible n'arrive", "To finish, before the target reaches you" },
+        [8190] = { "Totem qui brûle tout ce qui est autour", "Totem that burns everything around" },
+        [1535] = { "Totem qui explose autour de lui", "Totem that explodes around itself" },
+        [421] = { "Rebondit sur plusieurs cibles", "Bounces between several targets" },
+        [168] = { "Armure : à garder sur vous", "Armour : keep it on you" },
+        [1459] = { "Intelligence : à garder sur vous", "Intellect : keep it on you" },
+        [116] = { "Votre sort principal : dégâts et ralentit", "Your main spell : damage and slow" },
+        [2136] = { "Instantané, quand la cible arrive sur vous", "Instant, when the target reaches you" },
+        [5143] = { "Pour finir la cible", "To finish the target" },
+        [122] = { "Gèle ce qui vous entoure : reculez ensuite", "Freezes what surrounds you : step back afterwards" },
+        [1449] = { "Touche tout ce qui est autour de vous", "Hits everything around you" },
+        [120] = { "Ralentit tout ce qui est devant vous", "Slows everything in front of you" },
+        [10] = { "Pluie de glace sur la zone", "Ice rain on the area" },
+        [2120] = { "Flammes au sol sur la zone", "Flames on the ground in the area" },
+        [687] = { "Peau ou armure démoniaque : à garder sur vous", "Demon skin or armour : keep it on you" },
+        [980] = { "Malédiction : dégâts dans le temps", "Curse : damage over time" },
+        [172] = { "Corruption : dégâts dans le temps", "Corruption : damage over time" },
+        [348] = { "Immolation : dégâts tout de suite et dans le temps", "Immolate : damage now and over time" },
+        [686] = { "Votre sort principal", "Your main spell" },
+        [689] = { "Pour finir en reprenant de la vie", "To finish while getting health back" },
+        [1949] = { "Brûle tout autour, et vous aussi", "Burns everything around, you included" },
+        [5740] = { "Pluie de feu sur la zone", "Rain of fire on the area" },
+        [1126] = { "Marque du fauve : à garder sur vous", "Mark of the Wild : keep it on you" },
+        [467] = { "Épines : à garder sur vous", "Thorns : keep it on you" },
+        [770] = { "Lucioles : moins d'armure pour la cible", "Faerie Fire : less armour for the target" },
+        [8921] = { "Éclat lunaire : dégâts dans le temps", "Moonfire : damage over time" },
+        [5176] = { "Votre sort principal", "Your main spell" },
+        [2912] = { "Gros sort, avant que la cible n'arrive", "Big spell, before the target reaches you" },
+        [16914] = { "Ouragan sur la zone", "Hurricane on the area" },
+        [99] = { "Réduit les dégâts de tout ce qui vous frappe", "Lowers the damage of everything hitting you" },
+        [16857] = { "Lucioles (farouche) : moins d'armure, de la menace", "Faerie Fire (Feral) : less armour, some threat" },
+        [6807] = { "Mutiler : votre coup principal", "Maul : your main hit" },
+        [779] = { "Balayage : touche tout ce qui est devant", "Swipe : hits everything in front" },
+    }
+    local function Pourquoi(id)
+        local p = POURQUOI[id]
+        return p and T(p[1], p[2]) or nil
+    end
+
     local function InfoSort(id)
         if _G.C_Spell and _G.C_Spell.GetSpellInfo then
             local ok, i = pcall(_G.C_Spell.GetSpellInfo, id)
@@ -388,6 +509,11 @@ do
         local S = NS.suite or _G.CoreSuite
         if S and S.Ancrable then pcall(S.Ancrable, "AuraCoreCycle", b, "AuraCore : " .. T("Cycle de sorts", "Spell cycle")) end
         b.icones = {}
+        -- Sous les icones : le prochain sort et pourquoi, en clair.
+        b.conseil = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        b.conseil:SetPoint("TOPLEFT", b, "BOTTOMLEFT", 4, -14)
+        b.conseil:SetShadowColor(0, 0, 0, 1)
+        b.conseil:SetWordWrap(false)
         b:Hide()
         barre = b
         return b
@@ -434,6 +560,7 @@ do
             if not self.nom then return end
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
             GameTooltip:SetText(self.nom, 1, 1, 1)
+            if self.pourquoi then GameTooltip:AddLine(self.pourquoi, 1, 0.82, 0, true) end
             GameTooltip:AddLine(Signe() .. " : " .. (self.fait and T("déjà lancé dans ce cycle", "already cast in this cycle")
                 or (self.prochain and T("le prochain à lancer", "the next one to cast") or T("à lancer ensuite", "to cast later"))), 0.85, 0.85, 0.85, true)
             GameTooltip:AddLine(T("Le cycle repart quand tous ses sorts ont été lancés. La mana reste à votre main : le jeu la cache en combat.",
@@ -446,17 +573,34 @@ do
         return f
     end
 
+    -- Les entretiens deja actifs sur vous : lus quand le jeu le permet ;
+    -- un entretien lance compte comme actif jusqu'a la fin du combat.
+    local actifs = {}
+    local function Actif(nom)
+        if not nom then return false end
+        local trouve = nil
+        if _G.AuraUtil and _G.AuraUtil.FindAuraByName then
+            local ok, a = pcall(_G.AuraUtil.FindAuraByName, nom, "player", "HELPFUL")
+            if ok and not Secret(a) then trouve = a ~= nil end
+        end
+        if trouve ~= nil then actifs[nom] = trouve or nil end
+        return actifs[nom] == true
+    end
+    C.Actif = Actif
+    function C.OublierActifs() actifs = {} end
     function C.Relire()
         local mode, cycles = Mode()
         if mode ~= etat.mode then etat.mode, etat.fait = mode, {} end
         local liste, vus = {}, {}
-        for _, id in ipairs(cycles[mode] or {}) do
+        for _, e in ipairs(cycles[mode] or {}) do
+            local id = type(e) == "table" and e.id or e
+            local entretien = type(e) == "table" and e.entretien or false
             local nom, icone = InfoSort(id)
-            if nom and Connu(id) then
+            if nom and Connu(id) and not (entretien and Actif(nom)) then
                 -- Un meme sort deux fois dans l'ordre : deux places.
                 local k = nom .. "#" .. ((vus[nom] or 0) + 1)
                 vus[nom] = (vus[nom] or 0) + 1
-                table.insert(liste, { id = id, nom = nom, icone = icone, cle = k })
+                table.insert(liste, { id = id, nom = nom, icone = icone, cle = k, entretien = entretien, pourquoi = Pourquoi(id) })
             end
         end
         etat.liste = liste
@@ -469,7 +613,7 @@ do
         if not r.cycle or #etat.liste == 0 or not (enCombat or cible) then b:Hide() return end
         local prochain
         for _, s in ipairs(etat.liste) do if not etat.fait[s.cle] then prochain = s.cle break end end
-        if not prochain then etat.fait = {} prochain = etat.liste[1].cle end
+        if not prochain then etat.fait = {} C.Relire() if #etat.liste == 0 then b:Hide() return end prochain = etat.liste[1].cle end
         local n = #etat.liste
         b:SetSize(n * (TAILLE + 8), TAILLE + 18)
         b:ClearAllPoints()
@@ -481,7 +625,10 @@ do
             f:ClearAllPoints()
             f:SetPoint("LEFT", b, "LEFT", (i - 1) * (TAILLE + 8) + 4, -8)
             f.t:SetTexture(s.icone)
-            f.nom, f.fait, f.prochain = s.nom, etat.fait[s.cle] == true, s.cle == prochain
+            f.nom, f.fait, f.prochain, f.pourquoi = s.nom, etat.fait[s.cle] == true, s.cle == prochain, s.pourquoi
+            if f.prochain then
+                b.conseil:SetText("|cffffd100" .. T("Prochain : ", "Next : ") .. "|r" .. s.nom .. (s.pourquoi and ("|cffb3b3b3 : " .. s.pourquoi .. "|r") or ""))
+            end
             f.t:SetDesaturated(f.fait)
             f:SetAlpha(f.fait and 0.45 or 1)
             f.coche:SetShown(f.fait)
@@ -494,7 +641,8 @@ do
         for i = n + 1, #b.icones do b.icones[i]:Hide() end
         -- Apres le dernier : une fleche qui dit que le cycle recommence.
         if not b.boucle then
-            b.boucle = CreateFrame("Frame", nil, b)
+            b.boucle = CreateFrame("Button", nil, b)
+            b.boucle:SetScript("OnClick", function() etat.fait = {} pcall(C.Relire) pcall(C.Dessiner) end)
             b.boucle:SetSize(18, 18)
             b.boucle.t = b.boucle:CreateTexture(nil, "ARTWORK")
             b.boucle.t:SetAllPoints()
@@ -505,8 +653,9 @@ do
             b.boucle:SetScript("OnEnter", function(self)
                 GameTooltip:SetOwner(self, "ANCHOR_TOP")
                 GameTooltip:SetText(Signe() .. " : " .. T("le cycle recommence au premier", "the cycle starts again at the first"), 1, 1, 1)
-                GameTooltip:AddLine(T("Dès que tous les sorts sont lancés, tout redevient à faire, dans le même ordre.",
-                    "As soon as every spell is cast, everything is to do again, in the same order."), 0.7, 0.7, 0.7, true)
+                GameTooltip:AddLine(T("Dès que tous les sorts sont lancés, tout redevient à faire, dans le même ordre. Ce qui est déjà actif sur vous (buff, aura, armure) n'est plus demandé.",
+                    "As soon as every spell is cast, everything is to do again, in the same order. What is already active on you (buff, aura, armour) is no longer asked."), 0.7, 0.7, 0.7, true)
+                GameTooltip:AddLine(T("Clic : recommencer le cycle maintenant.", "Click : restart the cycle now."), 1, 1, 1, true)
                 GameTooltip:Show()
             end)
             b.boucle:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -524,17 +673,22 @@ do
         local nom = InfoSort(idSort)
         if not nom then return end
         for _, s in ipairs(etat.liste) do
-            if s.nom == nom and not etat.fait[s.cle] then etat.fait[s.cle] = true break end
+            if s.nom == nom and not etat.fait[s.cle] then
+                etat.fait[s.cle] = true
+                if s.entretien then actifs[nom] = true end
+                break
+            end
         end
         local reste = false
         for _, s in ipairs(etat.liste) do if not etat.fait[s.cle] then reste = true end end
-        if not reste then etat.fait = {} end
+        -- Tout est fait : le cycle repart, sans les entretiens deja actifs.
+        if not reste then etat.fait = {} C.Relire() end
         C.Dessiner()
     end
 
     local ev = CreateFrame("Frame")
     for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_TARGET_CHANGED", "UNIT_LEVEL", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
-        "PLAYER_DEAD", "UNIT_SPELLCAST_SUCCEEDED", "SPELLS_CHANGED", "UPDATE_SHAPESHIFT_FORM", "UNIT_HEALTH" }) do
+        "PLAYER_DEAD", "UNIT_SPELLCAST_SUCCEEDED", "SPELLS_CHANGED", "UPDATE_SHAPESHIFT_FORM", "UNIT_HEALTH", "UNIT_AURA" }) do
         pcall(ev.RegisterEvent, ev, e)
     end
     local dernierMulti = 0
@@ -544,12 +698,17 @@ do
                 if unite == "player" and not InCombatLockdown() then vieHors = Vie() or vieHors end
                 return
             end
+            if e == "UNIT_AURA" then
+                -- Un buff tombe ou revient hors combat : le cycle se relit.
+                if unite == "player" and not InCombatLockdown() then C.OublierActifs() C.Relire() C.Dessiner() end
+                return
+            end
             if e == "UNIT_SPELLCAST_SUCCEEDED" then
                 if unite == "player" then Lance(idSort) end
                 return
             end
             if e == "PLAYER_REGEN_DISABLED" then Debut() etat.fait = {} end
-            if e == "PLAYER_REGEN_ENABLED" then Fin(false) vieHors = Vie() RelireRole() end
+            if e == "PLAYER_REGEN_ENABLED" then Fin(false) vieHors = Vie() RelireRole() C.OublierActifs() end
             if e == "PLAYER_DEAD" then Fin(true) end
             if e == "PLAYER_LOGIN" or e == "SPELLS_CHANGED" or e == "UPDATE_SHAPESHIFT_FORM" then
                 if not InCombatLockdown() then RelireRole() vieHors = Vie() end
