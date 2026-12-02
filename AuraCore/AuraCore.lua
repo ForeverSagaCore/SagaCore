@@ -550,7 +550,8 @@ do
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
             GameTooltip:SetText(self.nom, 1, 1, 1)
             if self.pourquoi then GameTooltip:AddLine(self.pourquoi, 1, 0.82, 0, true) end
-            GameTooltip:AddLine(Signe() .. " : " .. (self.fait and T("déjà lancé dans ce cycle", "already cast in this cycle")
+            GameTooltip:AddLine(Signe() .. " : " .. (self.dejaLa and T("déjà actif sur vous : à remettre seulement s'il disparaît", "already active on you : recast only if it drops")
+                or self.fait and T("déjà lancé dans ce cycle", "already cast in this cycle")
                 or (self.prochain and T("le prochain à lancer", "the next one to cast") or T("à lancer ensuite", "to cast later"))), 0.85, 0.85, 0.85, true)
             GameTooltip:AddLine(T("Le cycle repart quand tous ses sorts ont été lancés. La mana reste à votre main : le jeu la cache en combat.",
                 "The cycle starts again once all its spells are cast. Mana is up to you : the game hides it in combat."), 0.6, 0.6, 0.6, true)
@@ -567,10 +568,27 @@ do
     local actifs = {}
     local function Actif(nom)
         if not nom then return false end
+        -- Comme l'anneau : les buffs du personnage, un par un. Un nom cache
+        -- (en combat) ne dit rien : on garde ce qu'on savait.
         local trouve = nil
-        if _G.AuraUtil and _G.AuraUtil.FindAuraByName then
-            local ok, a = pcall(_G.AuraUtil.FindAuraByName, nom, "player", "HELPFUL")
-            if ok and not Secret(a) then trouve = a ~= nil end
+        local CU = _G.C_UnitAuras
+        if CU and CU.GetAuraDataByIndex then
+            local lisible = true
+            trouve = false
+            for i = 1, 40 do
+                local ok, a = pcall(CU.GetAuraDataByIndex, "player", i, "HELPFUL")
+                if not ok or not a then break end
+                if Secret(a.name) then lisible = false
+                elseif a.name == nom then trouve = true break end
+            end
+            if not trouve and not lisible then trouve = nil end
+        elseif _G.UnitBuff then
+            trouve = false
+            for i = 1, 40 do
+                local n = Lire(_G.UnitBuff, "player", i)
+                if not n then break end
+                if n == nom then trouve = true break end
+            end
         end
         if trouve ~= nil then actifs[nom] = trouve or nil end
         return actifs[nom] == true
@@ -585,11 +603,12 @@ do
             local id = type(e) == "table" and e.id or e
             local entretien = type(e) == "table" and e.entretien or false
             local nom, icone = InfoSort(id)
-            if nom and Connu(id) and not (entretien and Actif(nom)) then
+            if nom and Connu(id) then
                 -- Un meme sort deux fois dans l'ordre : deux places.
                 local k = nom .. "#" .. ((vus[nom] or 0) + 1)
                 vus[nom] = (vus[nom] or 0) + 1
-                table.insert(liste, { id = id, nom = nom, icone = icone, cle = k, entretien = entretien, pourquoi = Pourquoi(id) })
+                table.insert(liste, { id = id, nom = nom, icone = icone, cle = k, entretien = entretien, pourquoi = Pourquoi(id),
+                    actif = entretien and Actif(nom) or nil })
             end
         end
         etat.liste = liste
@@ -601,7 +620,8 @@ do
         local cible = UnitExists("target") and Lire(UnitCanAttack, "player", "target")
         if not r.cycle or #etat.liste == 0 or not (enCombat or cible) then b:Hide() return end
         local prochain
-        for _, s in ipairs(etat.liste) do if not etat.fait[s.cle] then prochain = s.cle break end end
+        local function AFaire(x) return not etat.fait[x.cle] and not (x.entretien and (x.actif or actifs[x.nom])) end
+        for _, s in ipairs(etat.liste) do if AFaire(s) then prochain = s.cle break end end
         if not prochain then etat.fait = {} C.Relire() if #etat.liste == 0 then b:Hide() return end prochain = etat.liste[1].cle end
         local n = #etat.liste
         b:SetSize(n * (TAILLE + 8), TAILLE + 18)
@@ -614,7 +634,9 @@ do
             f:ClearAllPoints()
             f:SetPoint("LEFT", b, "LEFT", (i - 1) * (TAILLE + 8) + 4, -8)
             f.t:SetTexture(s.icone)
-            f.nom, f.fait, f.prochain, f.pourquoi = s.nom, etat.fait[s.cle] == true, s.cle == prochain, s.pourquoi
+            local dejaLa = s.entretien and (s.actif or actifs[s.nom]) and true or false
+            f.nom, f.fait, f.prochain, f.pourquoi = s.nom, etat.fait[s.cle] == true or dejaLa, s.cle == prochain, s.pourquoi
+            f.dejaLa = dejaLa
             if f.prochain then
                 b.conseil:SetText("|cffffd100" .. T("Prochain : ", "Next : ") .. "|r" .. s.nom .. (s.pourquoi and ("|cffb3b3b3 : " .. s.pourquoi .. "|r") or ""))
             end
@@ -669,7 +691,9 @@ do
             end
         end
         local reste = false
-        for _, s in ipairs(etat.liste) do if not etat.fait[s.cle] then reste = true end end
+        for _, s in ipairs(etat.liste) do
+            if not etat.fait[s.cle] and not (s.entretien and (s.actif or actifs[s.nom])) then reste = true end
+        end
         -- Tout est fait : le cycle repart, sans les entretiens deja actifs.
         if not reste then etat.fait = {} C.Relire() end
         C.Dessiner()
@@ -689,7 +713,12 @@ do
             end
             if e == "UNIT_AURA" then
                 -- Un buff tombe ou revient hors combat : le cycle se relit.
-                if unite == "player" and not InCombatLockdown() then C.OublierActifs() C.Relire() C.Dessiner() end
+                -- Hors combat on relit tout ; en combat, seulement ce que le jeu
+                -- laisse lire (un buff tombe : il redevient a faire).
+                if unite == "player" then
+                    if not InCombatLockdown() then C.OublierActifs() end
+                    C.Relire() C.Dessiner()
+                end
                 return
             end
             if e == "UNIT_SPELLCAST_SUCCEEDED" then
