@@ -1015,18 +1015,26 @@ local function Trait(ligneA, ligneB)
     t:Show()
 end
 
+local function RendueSelonLeJeu(moi, c)
+    if NS.parcours and NS.parcours.RendueSelonLeJeu then return NS.parcours.RendueSelonLeJeu(moi, c) end
+    return moi and moi.faites and moi.faites[c] and true or false
+end
+
+-- La suite est deja confrontee au jeu (parcours.Suite) ; ici, la quete
+-- demandee doit encore y etre.
 local function Chaine(moi, id)
     if not (NS.parcours and NS.parcours.Suite) then return nil end
     local ok, liste = pcall(NS.parcours.Suite, moi, id)
     if not ok or type(liste) ~= "table" or #liste < 2 then return nil end
-    return liste
+    for _, c in ipairs(liste) do if c == id then return liste end end
+    return nil
 end
 
 -- La quete qui suit une quete rendue dans sa suite, si elle n'est pas
 -- encore faite : par la suite connue de la base, ou, a defaut, par une
 -- quete du journal dont la suite contient celle-ci.
 local function SuiteRestante(moi, id)
-    local function Faite(c) return moi.faites and moi.faites[c] end
+    local function Faite(c) return RendueSelonLeJeu(moi, c) end
     local chaine = Chaine(moi, id)
     if chaine then
         local passe = false
@@ -1065,7 +1073,7 @@ local function RendreAvecChaine(moi, quetes, id, index, y, prefixe, opts)
     -- base relie mal la suite ; elle se montre a part, a sa place.
     local aPart, vuTete, trou = {}, false, false
     for _, c in ipairs(chaine) do
-        local fait = moi.faites and moi.faites[c]
+        local fait = RendueSelonLeJeu(moi, c)
         if quetes[c] then
             if trou then aPart[c] = true else vuTete = true end
         elseif not fait then
@@ -1081,7 +1089,7 @@ local function RendreAvecChaine(moi, quetes, id, index, y, prefixe, opts)
     -- Le numero va a la tete de la suite (la premiere quete montree).
     local rangTete = prefixe and tonumber(prefixe:match("^(%d+)")) or nil
     for _, c in ipairs(chaine) do
-        local fait = moi.faites and moi.faites[c]
+        local fait = RendueSelonLeJeu(moi, c)
         -- Avant d'entrer : les quetes qui se prennent dans le donjon n'y
         -- sont pas, elles ont leur rubrique.
         local horsSujet = opts and opts.sansDonjon and c ~= id and not quetes[c]
@@ -2703,7 +2711,7 @@ function suivi.Rendre()
             local attente = ChainesEnAttente()
             local premiere = true
             for idS in pairs(attente) do
-                if (moi.faites and moi.faites[idS]) or quetes[idS] then
+                if RendueSelonLeJeu(moi, idS) or quetes[idS] then
                     attente[idS] = nil
                 elseif not dejaRendues[idS] then
                     if premiere then

@@ -251,6 +251,23 @@ local function Avant(p, id, liste, vus, profondeur)
     table.insert(liste, id)
 end
 
+-- Le jeu fait foi : une quete qu'il dit rendue l'est, meme si le dernier
+-- releve ne la connait pas encore (personnage connecte seulement).
+function parcours.RendueSelonLeJeu(p, c)
+    if Faite(p, c) then return true end
+    if not (p and p.cle ~= nil and p.cle == NS.ClePersonnage()) then return false end
+    local f = NS.Lecture("C_QuestLog.IsQuestFlaggedCompleted", "IsQuestFlaggedCompleted")
+    if not f then return false end
+    local ok, oui = pcall(f, c)
+    return ok and oui == true
+end
+local ecartsNotes = {}
+
+-- Une suite d'apres QuestieDB, confrontee au jeu avant d'etre utilisee
+-- (suivi, fenetre, guidage) : numeros valides, sans doublon ; et ce que le
+-- jeu sait (journal, quetes rendues) l'emporte. Une quete placee avant une
+-- quete prise ou rendue est derriere vous : si la base la croit a faire,
+-- elle sort de la suite, et l'ecart est note dans le journal d'incidents.
 function parcours.Suite(p, id)
     local liste, vus = {}, {}
     Avant(p, id, liste, vus, 0)
@@ -261,7 +278,26 @@ function parcours.Suite(p, id)
         suivante = tonumber(Lire("QuestDB", suivante, "nextQuestInChain"))
         garde = garde + 1
     end
-    return liste
+    local propre, deja = {}, {}
+    for _, c in ipairs(liste) do
+        c = tonumber(c)
+        if c and c > 0 and not deja[c] then deja[c] = true table.insert(propre, c) end
+    end
+    local function Sure(c) return EnCours(p, c) or parcours.RendueSelonLeJeu(p, c) end
+    local dernier = 0
+    for k, c in ipairs(propre) do if Sure(c) then dernier = k end end
+    local res = {}
+    for k, c in ipairs(propre) do
+        if k < dernier and not Sure(c) and c ~= id then
+            if not ecartsNotes[c] and NS.base and NS.base.NoterIncident then
+                ecartsNotes[c] = true
+                NS.base.NoterIncident("suite " .. tostring(c), "QuestieDB contredit par le jeu : placee avant une quete deja prise ou rendue")
+            end
+        else
+            table.insert(res, c)
+        end
+    end
+    return res
 end
 
 -- Le chemin faisable des maintenant jusqu'a une quete : ses prerequis pas
