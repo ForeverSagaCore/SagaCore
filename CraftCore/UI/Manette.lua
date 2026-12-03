@@ -492,6 +492,15 @@ end
 local function MontrerZone(win)
     local cadre = Lisere(win)
     local zone = ZoneDe(win)
+    -- Centre controle : le reste de la fenetre sous un voile, et la manette
+    -- a lui seul (Vue ou B pour en sortir).
+    local S = NS.suite or _G.CoreSuite
+    if S and S.ZoneExclusive then
+        local cle = (NS.ecran.EstStuff and NS.ecran.EstStuff(NS.ecran.page)) and "StuffCore" or "CraftCore"
+        S.ZoneExclusive(cle, win, zone, enZone and zone ~= nil and zone:IsShown(), {
+            actif = function() return enZone end,
+            onglets = NS.ecran.page == "equipement" and NS.equipement and NS.equipement.Scenario() == 2 })
+    end
     if not enZone or not zone or not zone:IsShown() then cadre:Hide() return end
     cadre:ClearAllPoints()
     cadre:SetPoint("TOPLEFT", zone, "TOPLEFT", -6, 6)
@@ -593,9 +602,9 @@ Traiter = function(win, bouton)
             NS.ecran.MetierVoisin(bouton == "PADLTRIGGER" and -1 or 1)
             return false
         end
-        -- Dans la page, la manette ne sert qu'a la page : seul le menu de
-        -- gauche (LB / RB) en sort. Tout autre bouton ne fait rien.
-        if bouton ~= "PADLSHOULDER" and bouton ~= "PADRSHOULDER" then return false end
+        -- Dans la page, la manette ne sert qu'a la page : Vue ou B en sortent,
+        -- tout autre bouton ne fait rien.
+        return false
     end
 
     -- Curseur sur les add-ons de la suite (en haut a droite) : la croix s'y

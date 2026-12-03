@@ -365,6 +365,13 @@ end
 local function MontrerZone(win)
     local cadre = Lisere(win)
     local zone = ZoneDe(win)
+    -- Centre controle : le reste de la fenetre sous un voile, et la manette
+    -- a lui seul (Vue ou B pour en sortir).
+    local S = NS.suite or _G.CoreSuite
+    if S and S.ZoneExclusive then
+        S.ZoneExclusive("QuestCore", win, zone, enZone and zone ~= nil and zone:IsShown(),
+            { actif = function() return enZone end })
+    end
     if not enZone or not zone or not zone:IsShown() then cadre:Hide() return end
     cadre:ClearAllPoints()
     cadre:SetPoint("TOPLEFT", zone, "TOPLEFT", -6, 6)

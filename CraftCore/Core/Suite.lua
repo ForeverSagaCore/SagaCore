@@ -226,7 +226,7 @@ if not _G.SagaCoreUnifieur then
     end)
 end
 
-local VERSION = 158
+local VERSION = 159
 
 local Suite = _G.CoreSuite
 if Suite and (Suite.version or 0) >= VERSION then
@@ -3094,7 +3094,85 @@ end
 --   clic du stick gauche / droit (L3 / R3) : add-on precedent / suivant.
 -- Chaque fenetre appelle ManetteBas a l'appui : vrai si la suite a pris le
 -- bouton.
+-- ---------------------------------------------------------------------------
+-- Controle du centre, exclusif. Dans toutes les fenetres de la suite : quand
+-- on entre dans la page (Vue, les deux petits rectangles), seul le centre
+-- reste en lumiere, tout le reste de la fenetre passe sous un voile sombre,
+-- et la manette ne sert plus qu'au centre : la croix, A, X, B. Vue (ou B)
+-- en ressort. Rien d'autre ne fait quitter le centre par surprise.
+-- ---------------------------------------------------------------------------
+Suite.zoneCentre = nil
+local function Voile(fenetre)
+    local v = fenetre.suiteVoile
+    if v then return v end
+    v = {}
+    for i = 1, 4 do
+        local f = CreateFrame("Frame", nil, fenetre)
+        f:EnableMouse(false)
+        local t = f:CreateTexture(nil, "OVERLAY")
+        t:SetAllPoints()
+        t:SetColorTexture(0, 0, 0, 0.62)
+        f:Hide()
+        v[i] = f
+    end
+    fenetre.suiteVoile = v
+    return v
+end
+-- cle : l'add-on ; fenetre : sa fenetre ; zone : le cadre du centre ;
+-- oui : on entre (vrai) ou on sort (faux). Options : onglets = vrai quand
+-- LT / RT servent au centre (les onglets d'origine de Mon equipement).
+function Suite.ZoneExclusive(cle, fenetre, zone, oui, options)
+    if not fenetre then return end
+    local v = Voile(fenetre)
+    if not (oui and zone and zone.IsShown and zone:IsShown()) then
+        for _, f in ipairs(v) do f:Hide() end
+        local z = Suite.zoneCentre
+        if z and z.fenetre == fenetre then Suite.zoneCentre = nil end
+        return
+    end
+    Suite.zoneCentre = { cle = cle, fenetre = fenetre, zone = zone, onglets = options and options.onglets,
+        actif = options and options.actif }
+    local fl, fb, fw, fh = fenetre:GetRect()
+    local zl, zb, zw, zh = zone:GetRect()
+    if not (fl and zl) then return end
+    local k = (zone:GetEffectiveScale() or 1) / (fenetre:GetEffectiveScale() or 1)
+    zl, zb, zw, zh = zl * k, zb * k, zw * k, zh * k
+    local m = 8
+    local gauche = math.max(0, zl - m - fl)
+    local droite = math.max(0, (fl + fw) - (zl + zw + m))
+    local haut = math.max(0, (fb + fh) - (zb + zh + m))
+    local bas = math.max(0, zb - m - fb)
+    local niveau = math.min(9000, (fenetre:GetFrameLevel() or 1) + 300)
+    local function Poser(f, x, y, w, h)
+        f:ClearAllPoints()
+        f:SetPoint("BOTTOMLEFT", fenetre, "BOTTOMLEFT", x, y)
+        f:SetSize(math.max(0.1, w), math.max(0.1, h))
+        f:SetFrameStrata(fenetre:GetFrameStrata() or "MEDIUM")
+        f:SetFrameLevel(niveau)
+        f:SetShown(w > 0.5 and h > 0.5)
+    end
+    Poser(v[1], 0, fh - haut, fw, haut)                       -- au-dessus
+    Poser(v[2], 0, 0, fw, bas)                                -- en dessous
+    Poser(v[3], 0, bas, gauche, fh - haut - bas)              -- a gauche
+    Poser(v[4], fw - droite, bas, droite, fh - haut - bas)    -- a droite
+end
+-- Les boutons qui servent au centre ; tous les autres sont sans effet tant
+-- qu'on le controle.
+local DU_CENTRE = { PADBACK = true, PAD1 = true, PAD2 = true, PAD3 = true,
+    PADDUP = true, PADDDOWN = true, PADDLEFT = true, PADDRIGHT = true }
+
 function Suite.ManetteBas(cleCourante, bouton)
+    -- Centre controle : la manette est a lui seul.
+    local z = Suite.zoneCentre
+    -- actif : la fenetre dit elle-meme si elle controle encore son centre.
+    local encore = not (z and z.actif) or z.actif() == true
+    if z and encore and z.fenetre and z.fenetre:IsShown() and z.zone and z.zone:IsShown() then
+        if DU_CENTRE[bouton] then return false end
+        if z.onglets and (bouton == "PADLTRIGGER" or bouton == "PADRTRIGGER") then return false end
+        return true
+    elseif z then
+        Suite.ZoneExclusive(z.cle, z.fenetre, nil, false)
+    end
     -- Reglages generaux ouverts : la manette est a eux.
     local r = Suite.reglagesGeneraux
     if r and r:IsShown() then return true end
@@ -8887,7 +8965,7 @@ function Suite.FenetreAPages(o)
         for _, b in ipairs({ premier, dernier }) do
             if b.glyphe then b.glyphe:Hide() end
         end
-        if not pad then barre:Hide() lisere:Hide() return end
+        if not pad then barre:Hide() lisere:Hide() Suite.ZoneExclusive(o.cle, cadre, nil, false) return end
         local esp = "      "
         if enZone then
             barre.texte:SetText(Glyphe("PADDUP") .. " " .. Glyphe("PADDDOWN") .. " " .. Glyphe("PADDLEFT") .. " " .. Glyphe("PADDRIGHT") .. "  " .. TR("Choisir", "Choose") .. esp
@@ -8904,6 +8982,7 @@ function Suite.FenetreAPages(o)
         barre:SetWidth((barre.texte:GetStringWidth() or 400) + 24)
         barre:Show()
         lisere:SetShown(enZone)
+        Suite.ZoneExclusive(o.cle, cadre, defilement, enZone, { actif = function() return enZone end })
         if enZone and focus and focus:IsVisible() and focus.LockHighlight then focus:LockHighlight() end
     end
 

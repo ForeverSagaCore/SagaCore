@@ -246,6 +246,12 @@ local function Lisere()
         cadre.lisereZone = c
     end
     local c = cadre.lisereZone
+    -- Centre controle : le reste de la fenetre sous un voile, et la manette
+    -- a lui seul (Vue ou B pour en sortir).
+    local S = NS.suite or _G.CoreSuite
+    if S and S.ZoneExclusive then
+        S.ZoneExclusive("MapCore", cadre, cadre.droite, enZone, { actif = function() return enZone end })
+    end
     if not enZone then c:Hide() return end
     c:ClearAllPoints()
     c:SetPoint("TOPLEFT", cadre.droite, "TOPLEFT", -6, 6)
