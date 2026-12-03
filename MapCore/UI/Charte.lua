@@ -64,10 +64,11 @@ function charte.Fenetre(nom, largeur, hauteur, options)
     -- toujours devant les fenetres de la suite : meme strate qu'elles, au
     -- premier plan a chaque apparition.
     local surgit = options.surgit or options.strate == "DIALOG"
-    -- Toute fenetre de la suite passe devant ce qui est pose sur l'ecran
-    -- (portrait, consommables, barres) : jamais en dessous de HIGH.
+    -- Une fenetre de la suite passe devant ce qui est pose sur l'ecran
+    -- (portrait, consommables, barres, au niveau LOW), mais jamais devant
+    -- les fenetres du jeu (sacs, au niveau MEDIUM) : jamais sous MEDIUM.
     local strate = options.strate or "FULLSCREEN_DIALOG"
-    if strate == "BACKGROUND" or strate == "LOW" or strate == "MEDIUM" then strate = "HIGH" end
+    if strate == "BACKGROUND" or strate == "LOW" then strate = "MEDIUM" end
     cadre:SetFrameStrata(surgit and "FULLSCREEN_DIALOG" or strate)
     if surgit then
         if cadre.SetToplevel then cadre:SetToplevel(true) end
