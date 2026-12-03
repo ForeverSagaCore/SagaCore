@@ -36,9 +36,16 @@ local function Memoire()
     CraftCoreDB.memoire = type(CraftCoreDB.memoire) == "table" and CraftCoreDB.memoire or {}
     local m = CraftCoreDB.memoire
     m.equip = type(m.equip) == "table" and m.equip or {}
+    -- Par defaut, tout d'un coup d'oeil : toutes les origines dans une seule
+    -- liste (deja possede en tete), chacune sous son titre. Les onglets et le
+    -- menu restent au choix dans les Parametres.
+    if not m.equip.toutVisible then
+        m.equip.toutVisible = true
+        m.equip.scenario = 3
+    end
     return m.equip
 end
-function equipement.Scenario() return tonumber(Memoire().scenario) or 1 end
+function equipement.Scenario() return tonumber(Memoire().scenario) or 3 end
 function equipement.PoserScenario(n) Memoire().scenario = n end
 function equipement.Categorie() return Memoire().categorie or "craftInterne" end
 function equipement.PoserCategorie(c) Memoire().categorie = c end
