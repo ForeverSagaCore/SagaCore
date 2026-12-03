@@ -2152,7 +2152,15 @@ RendreVueParcours = function(moi, index, y)
     s.parcoursOuverts = type(s.parcoursOuverts) == "table" and s.parcoursOuverts or {}
     if next(s.parcoursOuverts) == nil then s.parcoursOuverts[choisi.id] = true end
     for _, pc in ipairs(liste) do
-        local faites, total, pct = NS.parcours.Avancement(moi, pc)
+        local faites, total, pct, _, pourLeNiveau = NS.parcours.Avancement(moi, pc)
+        -- Tout ce qui se fait a votre niveau est fait : le parcours se replie
+        -- une fois (on passe a autre chose) ; il se rouvre a la demande.
+        if pourLeNiveau and pc.repliePourNiveau ~= moi.niveau then
+            pc.repliePourNiveau = moi.niveau
+            s.parcoursOuverts[pc.id] = nil
+        elseif not pourLeNiveau then
+            pc.repliePourNiveau = nil
+        end
         local ouvert = s.parcoursOuverts[pc.id] == true
         local idP = pc.id
         index = index + 1
@@ -2163,7 +2171,7 @@ RendreVueParcours = function(moi, index, y)
             marqueTexture = ouvert and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up",
             droite = pct .. " %", couleurDroite = pct >= 100 and { 0.31, 0.82, 0.41 } or { 1, 1, 1 },
             separateur = index > 1, apres = 4,
-            guider = (cle == NS.ClePersonnage() and not (total > 0 and faites >= total)) and { type = "parcours", params = { uid = pc.uid } } or nil,
+            guider = (cle == NS.ClePersonnage() and not (total > 0 and faites >= total) and not pourLeNiveau) and { type = "parcours", params = { uid = pc.uid } } or nil,
             survol = pc.genre == "zone" and function(tt) NS.ref.InfobulleDeZone(tt, moi, pc) end or nil,
             auClic = function(_, bouton)
                 if bouton == "RightButton" then NS.fenetre.OuvrirParcours() return end
@@ -2184,7 +2192,15 @@ RendreVueParcours = function(moi, index, y)
                 -- Trois groupes lisibles : en cours (quetes prises), a faire
                 -- (a prendre), fait (en vert, coche) ; le numero reste celui
                 -- du parcours.
-                local enCours, aRendre, aFaire, faites = {}, {}, {}, {}
+                if pourLeNiveau then
+                    -- Pas finie, mais rien de plus a faire a votre niveau.
+                    index = index + 1
+                    y = Poser(index, y, L.ROUTE_DONE_FOR_LEVEL, { retrait = 22, uneLigne = true, couleur = { 1, 0.82, 0 } })
+                    index = index + 1
+                    y = Poser(index, y, L.ROUTE_DONE_FOR_LEVEL_LATER, { retrait = 22, uneLigne = true,
+                        couleur = { 0.5, 0.5, 0.55 }, police = "GameFontHighlightSmall", petit = true }) + 6
+                end
+                local enCours, aRendre, aFaire, faites, horsPortee = {}, {}, {}, {}, {}
                 local dansLeTrajet = {}
                 for _, id in ipairs(pc.etapes) do dansLeTrajet[id] = true end
                 local CMq = NS.classeMetiers
@@ -2203,10 +2219,14 @@ RendreVueParcours = function(moi, index, y)
                         table.insert(q.complete == true and aRendre or enCours, { rang = rang, id = id })
                     elseif suite and moi.quetes[suite] then
                         table.insert(moi.quetes[suite].complete == true and aRendre or enCours, { rang = rang, id = suite })
+                    elseif suite and NS.parcours.HorsDePortee(moi, suite) then
+                        table.insert(horsPortee, { rang = rang, id = suite, suite = true })
                     elseif suite then
                         table.insert(aFaire, { rang = rang, id = suite, suite = true })
                     elseif e == "faite" then
                         table.insert(faites, { rang = rang, id = id })
+                    elseif NS.parcours.HorsDePortee(moi, id) then
+                        table.insert(horsPortee, { rang = rang, id = id, e = e })
                     else
                         table.insert(aFaire, { rang = rang, id = id, e = e })
                     end
@@ -2374,6 +2394,10 @@ RendreVueParcours = function(moi, index, y)
                 end
                 Etapes(aPrendre, L.STORY_TO_TAKE, { 1, 0.82, 0 })
                 Etapes(plusTard, L.ROUTE_GROUP_TODO, { 0.9, 0.9, 0.9 })
+                -- Plus tard, en montant de niveau : vous serez prevenu.
+                local resteHors = {}
+                for _, t in ipairs(horsPortee) do if not dejaRendues[t.id] then table.insert(resteHors, t) end end
+                Etapes(resteHors, L.ROUTE_GROUP_OUT_OF_REACH, { 0.6, 0.65, 0.95 })
                 -- Les quetes a rendre toujours sous celles a faire.
                 if #aRendreEnBas > 0 then
                     Groupe(L.TRACK_SECTION_DONE, #aRendreEnBas, { 1, 0.6, 0.2 })
@@ -3864,6 +3888,50 @@ function suivi.MontrerParcours(idParcours)
     s.afficher = true
     cadre:Show()
     suivi.Rendre()
+end
+
+-- ---------------------------------------------------------------------------
+-- Des etapes hors de portee qui reviennent a portee (vous avez monte de
+-- niveau) : une question, comme les autres du suivi. Oui : le parcours
+-- s'ouvre dans le suivi et dans QuestCore, son bouton Guider pret.
+-- ---------------------------------------------------------------------------
+local function VerifierPortee(niveau)
+    local cle = NS.ClePersonnage()
+    local moi = cle and NS.base.Perso(cle)
+    if not (moi and NS.parcours and NS.parcours.HorsDePortee) then return end
+    local vu = setmetatable({ niveau = tonumber(niveau) or moi.niveau }, { __index = moi })
+    for _, pc in ipairs(NS.parcours.Liste(cle)) do
+        local avant = type(pc.horsPorteeVus) == "table" and pc.horsPorteeVus or nil
+        local maintenant, debloquees = {}, 0
+        for _, id in ipairs(pc.etapes or {}) do
+            if NS.parcours.HorsDePortee(vu, id) then maintenant[id] = true
+            elseif avant and avant[id] and NS.parcours.EtatEtape(vu, id) ~= "faite"
+                and NS.parcours.EtatEtape(vu, id) ~= "ecartee" then
+                debloquees = debloquees + 1
+            end
+        end
+        pc.horsPorteeVus = maintenant
+        if debloquees > 0 then
+            local idP, nom = pc.id, pc.nom
+            Demander(string.format(L.ROUTE_UNLOCKED_ASK, tostring(nom or "?"), debloquees), function()
+                suivi.MontrerParcours(idP)
+                if NS.fenetre and NS.fenetre.OuvrirParcours then pcall(NS.fenetre.OuvrirParcours) end
+            end)
+        end
+    end
+end
+do
+    local f = CreateFrame("Frame")
+    f:RegisterEvent("PLAYER_LEVEL_UP")
+    f:RegisterEvent("PLAYER_LOGIN")
+    f:SetScript("OnEvent", function(_, ev, niveau)
+        local apres = _G.C_Timer and _G.C_Timer.After
+        local function Faire()
+            local ok, souci = pcall(VerifierPortee, ev == "PLAYER_LEVEL_UP" and niveau or nil)
+            if not ok and NS.base and NS.base.NoterIncident then NS.base.NoterIncident("suivi, quetes a portee", souci) end
+        end
+        if apres then apres(ev == "PLAYER_LOGIN" and 12 or 3, Faire) else Faire() end
+    end)
 end
 
 -- ---------------------------------------------------------------------------

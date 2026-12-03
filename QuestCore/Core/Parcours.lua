@@ -500,12 +500,40 @@ function parcours.EtatEtape(p, id)
     return "attente"
 end
 
+-- Hors de portee a votre niveau : pas encore prise ni faite, et le niveau
+-- la bloque (niveau requis, ou quete bien au-dessus du votre), elle-meme ou
+-- la quete d'avant qui lui manque. Elle reviendra a portee en montant.
+local function HorsDePortee(p, id, profondeur)
+    if not p or not id or (profondeur or 0) > 6 then return false end
+    if Faite(p, id) or (p.quetes and p.quetes[id]) or parcours.Ecartee(p, id) then return false end
+    local niveau = tonumber(p.niveau)
+    if not niveau then return false end
+    local requis = tonumber(Lire("QuestDB", id, "requiredLevel")) or 0
+    if requis > niveau then return true end
+    local niveauQ = tonumber(Lire("QuestDB", id, "questLevel")) or 0
+    local ecart = NS.disponibles and NS.disponibles.ECART_PLUS_TARD or 3
+    if niveauQ > niveau + ecart then return true end
+    local g = NS.guidage
+    local manque = g and g.PrerequisManquant and g.PrerequisManquant(p, id)
+    if manque and manque ~= id then return HorsDePortee(p, manque, (profondeur or 0) + 1) end
+    return false
+end
+function parcours.HorsDePortee(p, id)
+    local ok, oui = pcall(HorsDePortee, p, id, 0)
+    return ok and oui or false
+end
+
+-- faites, total, pourcentage ; puis le nombre d'etapes hors de portee, et
+-- vrai quand tout ce qui se fait a votre niveau est fait (le reste attend).
 function parcours.Avancement(p, pc)
-    local faites = 0
-    for _, id in ipairs(pc.etapes) do if Reglee(p, id) then faites = faites + 1 end end
+    local faites, hors = 0, 0
+    for _, id in ipairs(pc.etapes) do
+        if Reglee(p, id) then faites = faites + 1
+        elseif parcours.HorsDePortee(p, id) then hors = hors + 1 end
+    end
     local total = #pc.etapes
     local pct = total > 0 and math.floor(faites * 100 / total + 0.5) or 0
-    return faites, total, pct
+    return faites, total, pct, hors, hors > 0 and faites + hors >= total
 end
 
 -- Le compte du guidage (« Etape X sur Y ») avance a chaque geste, pas
