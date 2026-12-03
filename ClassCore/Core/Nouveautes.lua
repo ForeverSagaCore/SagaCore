@@ -2,12 +2,23 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 4000007
+local VERSION = 4000008
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
     { cle = "s4.0", titre = "4.0 : AuraCore 2 et le centre à la manette", periode = "03/12 au 03/12/2026", resume = "AuraCore devient un compagnon de combat : cycle de sorts en bêta, recharges défensives, consommables autour du portrait, pastille de la cible, tout réglable. Dans toute la suite, la manette contrôle le centre de la fenêtre et rien d'autre.", versions = {
+        { v = "4.0.8", date = "03/12/2026", titre = "Vider une zone comme un guide", blocs = {
+            { "p", "QuestCore vide une zone comme un guide de montée : un endroit à la fois, tout ce qui s'y fait." },
+            { "h", "QuestCore" },
+            { "li", "**Vider une zone, comme un guide.** Les donneurs proches forment un hub, les objectifs proches (les mêmes monstres pour plusieurs quêtes) forment un terrain. À chaque arrêt, tout ce qui s'y fait : prendre, faire, rendre. Puis l'arrêt le plus proche où il reste quelque chose. Le plan se refait quand le journal change, jamais quand on bouge." },
+            { "li", "**Le suivi dit quoi faire.** « Allez à : … », puis les quêtes de cet arrêt (cliquer en déplie une ; clic droit : sa page), puis les arrêts suivants en une ligne." },
+            { "li", "**Le jeu fait foi.** Un PNJ qui ne vous propose pas une quête (même sans rien dire) : elle sort du plan et du compte de la zone, le 100 % reste atteignable. « Suivante » écarte une quête dont vous ne voulez pas." },
+            { "li", "**Les quêtes de métier** restent tant que vous pouvez encore apprendre ce métier (moins de deux métiers principaux, et toujours pêche, cuisine, secourisme)." },
+            { "li", "**Lisible** : quêtes repliées par défaut, mêmes écarts partout, rubriques (à prendre, en cours, à faire, à rendre, fait) en vrais titres, le gris réservé au bas niveau." },
+            { "h", "À savoir" },
+            { "p", "Le guidage n'est pas une science exacte. Il s'appuie sur plusieurs bases : celle de QuestieDB (donneurs, objectifs, lieux), ce que le jeu dit à l'instant, et ce que nos add-ons ont relevé. Ces bases peuvent ne pas être à jour pour WoW Forever, et certaines quêtes ont des conditions propres au serveur. Un affichage bizarre, une quête impossible proposée, un ordre incohérent : dites-le-nous, avec la quête et la zone, sur GitHub (github.com/ForeverSagaCore/SagaCore/issues). Chaque retour améliore le guide pour tout le monde." },
+        } },
         { v = "4.0.7", date = "03/12/2026", titre = "Guider chaque partie, vider une zone", blocs = {
             { "p", "QuestCore guide chaque partie à part et vide une zone entière ; AuraCore calcule un vrai cycle de combat ; ClassCore conseille vos talents." },
             { "h", "QuestCore" },

@@ -123,6 +123,7 @@ TITRES = {
     "4.0.5": "Le cycle devient une liste de priorités",
     "4.0.6": "Un cycle de combat, lisible",
     "4.0.7": "Guider chaque partie, vider une zone",
+    "4.0.8": "Vider une zone comme un guide",
 }
 
 # Versions sans fichier de notes : ce qu'elles ont apporte.
