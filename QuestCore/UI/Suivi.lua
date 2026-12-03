@@ -1797,12 +1797,46 @@ local function RendrePlan(moi, pc, index, y)
             local r, g, b = NS.ref.CouleurDeNiveau(niveau, moi.niveau)
             local idQ = id
             index = index + 1
+            -- Clic : deplier la quete ici (ce qu'il faut y faire) ; clic droit :
+            -- sa page dans QuestCore.
+            local sR = Reglages()
+            local ouverte = sR.depliees[id] == true
             y = Poser(index, y, string.format("|cff%02x%02x%02x[%d]|r ", math.floor(r * 255), math.floor(g * 255), math.floor(b * 255), niveau)
                 .. (NS.ref.NomDeQuete(id, moi) or ("#" .. id)), { uneLigne = true, retrait = 8, marque = MARQUE[e],
                 couleur = COUL[e] or { 0.8, 0.8, 0.8 }, droite = ETAT[e], couleurDroite = COUL[e],
                 survol = function(tt) NS.ref.InfobulleDeLaBase(tt, idQ, moi) end,
-                auClic = function() if NS.fenetre and NS.fenetre.OuvrirQuete then NS.fenetre.OuvrirQuete(moi.cle, idQ) end end })
+                auClic = function(_, bouton)
+                    if bouton == "RightButton" then
+                        if NS.fenetre and NS.fenetre.OuvrirQuete then NS.fenetre.OuvrirQuete(moi.cle, idQ) end
+                        return
+                    end
+                    sR.depliees[idQ] = not sR.depliees[idQ] or nil
+                    suivi.Rendre()
+                end })
             local q = moi.quetes and moi.quetes[id]
+            if ouverte and e ~= "cours" then
+                -- Ce qu'il y a a savoir : chez qui la prendre ou la rendre, et
+                -- ce qu'elle demande.
+                local function Pnj(champ)
+                    local l = NS.ref.Lire("QuestDB", id, champ)
+                    local pid = type(l) == "table" and type(l[1]) == "table" and l[1][1]
+                    return pid and NS.ref.Lire("NpcDB", pid, "name") or nil
+                end
+                local qui = e == "rendre" and Pnj("finishedBy") or Pnj("startedBy")
+                if qui then
+                    index = index + 1
+                    y = Poser(index, y, string.format(e == "rendre" and L.GUIDE_DO_TURNIN or L.GUIDE_DO_PICKUP, qui),
+                        { retrait = 30, uneLigne = true, couleur = { 0.8, 0.8, 0.8 }, police = "GameFontNormalSmall", petit = true })
+                end
+                local textes = NS.ref.Lire("QuestDB", id, "objectivesText")
+                for _, t in ipairs(type(textes) == "table" and textes or {}) do
+                    local ligne = tostring(t):match("^%s*(.-)%s*$")
+                    if ligne ~= "" then
+                        index = index + 1
+                        y = Poser(index, y, ligne, { retrait = 30, couleur = { 0.6, 0.6, 0.6 }, police = "GameFontNormalSmall", petit = true })
+                    end
+                end
+            end
             if e == "cours" and q then
                 for _, o in ipairs(q.objectifs or {}) do
                     if not o.fait and o.texte and o.texte ~= "" then

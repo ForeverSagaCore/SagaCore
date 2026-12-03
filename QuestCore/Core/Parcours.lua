@@ -581,8 +581,8 @@ end
 -- Seulement quand le jeu donne la liste exacte de ce que le PNJ propose.
 -- ---------------------------------------------------------------------------
 do
-    local function PnjParle()
-        local guid = _G.UnitGUID and _G.UnitGUID("npc")
+    local function PnjParle(unite)
+        local guid = _G.UnitGUID and _G.UnitGUID(unite or "npc")
         if type(guid) ~= "string" or (_G.issecretvalue and _G.issecretvalue(guid)) then return nil end
         local genre, id = guid:match("^(%a+)%-%d+%-%d+%-%d+%-%d+%-(%d+)")
         if genre == "Creature" then return tonumber(id) end
@@ -594,8 +594,10 @@ do
         local r, v, b = NS.ref.CouleurDeNiveau(niveau, p.niveau)
         return r == 0.5 and v == 0.5 and b == 0.5
     end
-    local function Noter(proposees, grisesVisibles)
-        local pnj = PnjParle()
+    local derniereFenetre = 0
+    local function Noter(proposees, grisesVisibles, unite)
+        derniereFenetre = GetTime and GetTime() or 0
+        local pnj = PnjParle(unite)
         local cle = NS.ClePersonnage and NS.ClePersonnage()
         local p = cle and NS.base and NS.base.PersoParCle and NS.base.PersoParCle(cle)
         if not (pnj and p) then return end
@@ -627,9 +629,29 @@ do
         if change and NS.suivi and NS.suivi.Rendre then pcall(NS.suivi.Rendre) end
     end
     local f = CreateFrame("Frame")
-    for _, ev in ipairs({ "GOSSIP_SHOW", "QUEST_GREETING", "QUEST_DETAIL" }) do pcall(f.RegisterEvent, f, ev) end
+    for _, ev in ipairs({ "GOSSIP_SHOW", "QUEST_GREETING", "QUEST_DETAIL", "PLAYER_TARGET_CHANGED",
+        "MERCHANT_SHOW", "TRAINER_SHOW", "TAXIMAP_OPENED", "BANKFRAME_OPENED" }) do pcall(f.RegisterEvent, f, ev) end
     f:SetScript("OnEvent", function(_, ev)
         pcall(function()
+            if ev ~= "PLAYER_TARGET_CHANGED" then derniereFenetre = GetTime and GetTime() or 0 end
+            if ev == "MERCHANT_SHOW" or ev == "TRAINER_SHOW" or ev == "TAXIMAP_OPENED" or ev == "BANKFRAME_OPENED" then return end
+            -- Un PNJ qui n'a rien a dire n'ouvre aucune fenetre : on lui parle
+            -- (il devient la cible, on est tout pres) et rien ne s'ouvre. Ses
+            -- quetes d'itineraire ne sont pas proposees.
+            if ev == "PLAYER_TARGET_CHANGED" then
+                local pnj = PnjParle("target")
+                if not pnj or not (_G.C_Timer and _G.C_Timer.After) then return end
+                local depuis = GetTime and GetTime() or 0
+                _G.C_Timer.After(2.5, function()
+                    pcall(function()
+                        if PnjParle("target") ~= pnj or derniereFenetre >= depuis then return end
+                        local pres = _G.CheckInteractDistance and _G.CheckInteractDistance("target", 3)
+                        if not pres then return end
+                        Noter({}, false, "target")
+                    end)
+                end)
+                return
+            end
             local proposees = {}
             if ev == "GOSSIP_SHOW" then
                 local G = _G.C_GossipInfo
