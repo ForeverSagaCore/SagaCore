@@ -2362,23 +2362,24 @@ local function DessinerObjectifs(y, objectifs, vue)
                                 end
                             end
                         end
-                        local ou
+                        -- La recette en entier sur sa ligne ; ou l'apprendre
+                        -- (formateur, marchand, plan en main) sur la ligne
+                        -- dessous : jamais l'un ne mange l'autre.
+                        local t = T(LIGNE, TAILLE_LIGNE)
+                        t:ClearAllPoints()
+                        t:SetPoint("LEFT", icone, "RIGHT", 6, 0)
+                        t:SetPoint("RIGHT", zone, "TOPLEFT", largeur - 22, -(y + 8))
+                        t:SetWordWrap(false)
                         if ouTexte then
-                            ou = T(LIGNE, TAILLE_LIGNE)
+                            local ou = T(LIGNE, TAILLE_LIGNE)
                             ou:ClearAllPoints()
-                            ou:SetPoint("RIGHT", zone, "TOPLEFT", largeur - 2, -(y + 8))
-                            ou:SetWidth(0)
-                            ou:SetJustifyH("RIGHT")
+                            ou:SetPoint("TOPLEFT", zone, "TOPLEFT", 28 + 22, -(y + 18))
+                            ou:SetPoint("RIGHT", zone, "TOPLEFT", largeur - 2, -(y + 26))
+                            ou:SetJustifyH("LEFT")
                             ou:SetWordWrap(false)
                             ou:SetText(ouTexte)
                             ou:SetTextColor(0.7, 0.7, 0.7)
                         end
-                        local t = T(LIGNE, TAILLE_LIGNE)
-                        t:ClearAllPoints()
-                        t:SetPoint("LEFT", icone, "RIGHT", 6, 0)
-                        if ou then t:SetPoint("RIGHT", ou, "LEFT", -8, 0)
-                        else t:SetPoint("RIGHT", zone, "TOPLEFT", largeur - 22, -(y + 8)) end
-                        t:SetWordWrap(false)
                         -- Pas encore le rang : dit pour plus tard, en gris ; la
                         -- fabrication continue d'ici la.
                         if a.plusTard and not a.appris then
@@ -2398,7 +2399,7 @@ local function DessinerObjectifs(y, objectifs, vue)
                         else
                             t:SetTextColor(1, 0.82, 0)
                         end
-                        y = y + 18
+                        y = y + 18 + (ouTexte and 16 or 0)
                     end
                     if #(o.matieres or {}) == 0 then
                         local t = T(LIGNE, TAILLE_LIGNE)
