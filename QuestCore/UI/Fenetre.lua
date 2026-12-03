@@ -1023,6 +1023,17 @@ local function RendreParcours(contenu, p, index, y, filtre)
                 texte = string.format(L.ROUTE_LEVEL_PLAN, pc.xpPrevue or 0, pc.objectifXP)
                     .. (pc.tempsPrevu and string.format(L.ROUTE_TIME_PLAN, math.max(1, math.floor(pc.tempsPrevu / 60 + 0.5)))
                     or "") })
+            -- L'autre voie : des monstres, si c'est plus court que le trajet.
+            local manque = (NS.Appeler(UnitXPMax, "player") or 0) - (NS.Appeler(UnitXP, "player") or 0)
+            local alt = NS.disponibles and NS.disponibles.ParLesMonstres
+                and NS.disponibles.ParLesMonstres(manque, NS.Appeler(UnitLevel, "player"))
+            if alt and pc.niveauVise == (NS.Appeler(UnitLevel, "player") or 0) + 1 then
+                local plusVite = not pc.tempsPrevu or alt.secondes < pc.tempsPrevu
+                index = index + 1
+                y = Poser(contenu, index, y, { retrait = RETRAIT,
+                    couleur = plusVite and { 0.31, 0.82, 0.41 } or { 0.75, 0.75, 0.75 },
+                    texte = NS.disponibles.TexteMonstres(alt) .. (plusVite and L.ALT_FASTER or "") })
+            end
         end
         -- La prochaine chose a faire, toujours visible.
         local rang, prochaine = NS.parcours.Prochaine(p, pc)

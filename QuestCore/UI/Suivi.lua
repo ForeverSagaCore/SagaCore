@@ -2433,6 +2433,11 @@ function suivi.Rendre()
             elseif apport > 0 then
                 Detail(string.format(L.TRACK_NEXT_LEVEL_AFTER, NS.ref.NombreLisible(manque - apport)), { 0.6, 0.6, 0.6 })
             end
+            -- L'autre voie, sans marcher : des monstres autour de vous.
+            if apport < manque and NS.disponibles and NS.disponibles.ParLesMonstres then
+                local alt = NS.disponibles.ParLesMonstres(manque - apport, niveauSuivant - 1)
+                if alt then Detail(NS.disponibles.TexteMonstres(alt), { 0.75, 0.75, 0.75 }) end
+            end
         end
         -- Boutons : trajet le plus court pour le niveau, et guidage du trajet.
         local boutons = {}

@@ -351,6 +351,44 @@ function dispo.CalculerProgression(p)
     return etapes, total, besoin, tempsPrevu
 end
 
+-- L'autre facon de finir le niveau : tuer des monstres. XP d'un monstre
+-- selon l'ecart de niveau (formule classique), doublee tant que le repos
+-- dure ; environ 30 s par monstre (combat et recuperation). Rend
+-- { n = monstres de votre niveau, niveau, nBas = monstres 2 niveaux en
+-- dessous, niveauBas, secondes } ou nil. Une estimation, rien de plus.
+local ZONE_GRISE = { { 8, 5 }, { 10, 6 }, { 12, 7 }, { 16, 8 }, { 20, 9 }, { 30, 11 }, { 40, 12 }, { 45, 13 }, { 50, 14 }, { 55, 15 }, { 99, 16 } }
+local function XPMonstre(moi, lui)
+    local base = moi * 5 + 45
+    if lui >= moi then return base * (1 + 0.05 * math.min(4, lui - moi)) end
+    local zd = 16
+    for _, z in ipairs(ZONE_GRISE) do if moi < z[1] then zd = z[2] break end end
+    return math.max(0, base * (1 - (moi - lui) / zd))
+end
+function dispo.ParLesMonstres(manque, niveau)
+    manque, niveau = tonumber(manque), tonumber(niveau)
+    if not (manque and niveau and manque > 0 and niveau > 0) then return nil end
+    local repos = tonumber(NS.Appeler(_G.GetXPExhaustion)) or 0
+    local function Combien(lui)
+        local xp = XPMonstre(niveau, lui)
+        if xp <= 0 then return nil end
+        -- Le repos double l'XP jusqu'a epuisement de la reserve.
+        local avecRepos = math.min(repos, manque)
+        local n = math.ceil(avecRepos / (2 * xp) + (manque - avecRepos) / xp)
+        return math.max(1, n)
+    end
+    local n = Combien(niveau)
+    if not n then return nil end
+    local bas = math.max(1, niveau - 2)
+    return { n = n, niveau = niveau, nBas = bas < niveau and Combien(bas) or nil, niveauBas = bas, secondes = n * 30 }
+end
+
+function dispo.TexteMonstres(alt)
+    local L = NS.L
+    local t = string.format(L.ALT_MOBS, alt.n, alt.niveau, math.max(1, math.floor(alt.secondes / 60 + 0.5)))
+    if alt.nBas then t = t .. string.format(L.ALT_MOBS_LOW, alt.nBas, alt.niveauBas) end
+    return t
+end
+
 -- Cree le parcours de progression (genre "progression") vers le niveau
 -- suivant.
 function dispo.CreerProgression(cle, p)
