@@ -2,12 +2,19 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 4000002
+local VERSION = 4000003
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
     { cle = "s4.0", titre = "4.0 : AuraCore 2 et le centre à la manette", periode = "03/12 au 03/12/2026", resume = "AuraCore devient un compagnon de combat : cycle de sorts en bêta, recharges défensives, consommables autour du portrait, pastille de la cible, tout réglable. Dans toute la suite, la manette contrôle le centre de la fenêtre et rien d'autre.", versions = {
+        { v = "4.0.3", date = "03/12/2026", titre = "Le cycle de sorts plus juste", blocs = {
+            { "p", "AuraCore : le cycle de sorts plus juste." },
+            { "h", "AuraCore" },
+            { "li", "**Un buff déjà sur vous ne vous est plus demandé**, même sous une autre forme (Bénédiction de puissance supérieure pour Bénédiction de puissance)." },
+            { "li", "**Contre un mort-vivant ou un démon**, les sorts faits pour eux (Exorcisme, Colère divine) entrent bien dans le cycle, en tank aussi." },
+            { "li", "**À la fin du combat**, le cycle repart de zéro pour le prochain." },
+        } },
         { v = "4.0.2", date = "03/12/2026", titre = "Votre propre cycle, à partager", blocs = {
             { "p", "AuraCore : votre propre cycle de sorts, à faire dans le jeu et à partager." },
             { "h", "AuraCore" },

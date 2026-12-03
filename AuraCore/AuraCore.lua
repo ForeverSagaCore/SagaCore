@@ -686,7 +686,9 @@ do
                 local ok, a = pcall(CU.GetAuraDataByIndex, "player", i, "HELPFUL")
                 if not ok or not a then break end
                 if Secret(a.name) then lisible = false
-                elseif a.name == nom then trouve = true break end
+                -- Le meme buff sous une autre forme compte aussi (Benediction de
+                -- puissance superieure pour Benediction de puissance).
+                elseif a.name == nom or (type(a.name) == "string" and a.name:find(nom, 1, true)) then trouve = true break end
             end
             if not trouve and not lisible then trouve = nil end
         elseif _G.UnitBuff then
@@ -694,7 +696,7 @@ do
             for i = 1, 40 do
                 local n = Lire(_G.UnitBuff, "player", i)
                 if not n then break end
-                if n == nom then trouve = true break end
+                if n == nom or (type(n) == "string" and n:find(nom, 1, true)) then trouve = true break end
             end
         end
         if trouve ~= nil then actifs[nom] = trouve or nil end
@@ -903,20 +905,35 @@ do
     -- description dit le type et des degats) : releves hors combat, gardes.
     local MOTS_DEGATS = { "dégâts", "damage", "schaden", "daño", "danni", "урон", "伤害" }
     local typesGrimoire
+    -- Les sorts connus d'avance (valables meme si le jeu n'a pas encore donne
+    -- leur description) : Exorcisme et Colere divine contre morts-vivants et
+    -- demons.
+    local CONTRE_TYPES = { PALADIN = { 879, 2812 } }
     SortsContreLeType = function()
         if typesGrimoire then return typesGrimoire end
-        if InCombatLockdown() then return {} end
-        local t = {}
-        for _, id in ipairs(SortsDuGrimoire()) do
-            local vises = TypesDuSort(id)
-            if vises then
-                local d = Texte(id) or ""
-                local degats = false
-                for _, m in ipairs(MOTS_DEGATS) do if d:find(m, 1, true) then degats = true break end end
-                if degats then table.insert(t, { id = id, vises = vises }) end
+        local t, vus = {}, {}
+        for _, id in ipairs(CONTRE_TYPES[Classe() or ""] or {}) do
+            if Connu(id) then
+                table.insert(t, { id = id, vises = { true, true } })
+                local nom = InfoSort(id)
+                if nom then vus[nom] = true end
             end
         end
-        typesGrimoire = t
+        if InCombatLockdown() then return t end
+        local complet = true
+        for _, id in ipairs(SortsDuGrimoire()) do
+            local d = Texte(id)
+            if not d or d == "" then complet = false end
+            local vises = d and TypesDuSort(id)
+            local nom = InfoSort(id)
+            if vises and not (nom and vus[nom]) then
+                local degats = false
+                for _, m in ipairs(MOTS_DEGATS) do if d:find(m, 1, true) then degats = true break end end
+                if degats then table.insert(t, { id = id, vises = vises }) if nom then vus[nom] = true end end
+            end
+        end
+        -- Garde seulement une lecture complete (le jeu charge les textes peu a peu).
+        if complet then typesGrimoire = t end
         return t
     end
     C.ScannerDefensifs = function() scanDefensifs = nil typesGrimoire = nil end
@@ -1240,7 +1257,8 @@ do
             end
             if e == "SPELL_UPDATE_COOLDOWN" then pcall(C.DessinerDefensifs) pcall(C.DessinerRecharges) return end
             if e == "PLAYER_REGEN_DISABLED" then Debut() etat.fait = {} end
-            if e == "PLAYER_REGEN_ENABLED" then Fin(false) vieHors = Vie() RelireRole() C.OublierActifs() end
+            -- Fin du combat : le cycle repart de zero pour le prochain.
+            if e == "PLAYER_REGEN_ENABLED" then Fin(false) vieHors = Vie() RelireRole() C.OublierActifs() etat.fait = {} end
             if e == "PLAYER_DEAD" then Fin(true) end
             if e == "PLAYER_LOGIN" or e == "SPELLS_CHANGED" or e == "UPDATE_SHAPESHIFT_FORM" then
                 if not InCombatLockdown() then RelireRole() vieHors = Vie() C.ScannerDefensifs() end

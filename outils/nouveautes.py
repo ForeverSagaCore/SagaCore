@@ -118,6 +118,7 @@ TITRES = {
     "4.0.0": "AuraCore 2 et le centre à la manette",
     "4.0.1": "Le cycle selon la créature en face",
     "4.0.2": "Votre propre cycle, à partager",
+    "4.0.3": "Le cycle de sorts plus juste",
 }
 
 # Versions sans fichier de notes : ce qu'elles ont apporte.
