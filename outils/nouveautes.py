@@ -119,6 +119,7 @@ TITRES = {
     "4.0.1": "Le cycle selon la créature en face",
     "4.0.2": "Votre propre cycle, à partager",
     "4.0.3": "Le cycle de sorts plus juste",
+    "4.0.4": "Le cycle du paladin complet",
 }
 
 # Versions sans fichier de notes : ce qu'elles ont apporte.

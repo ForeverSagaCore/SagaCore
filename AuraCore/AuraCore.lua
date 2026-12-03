@@ -271,10 +271,12 @@ do
             --   tank, une cible : Vengeance ou Corruption (degats qui s'empilent,
             --   la menace tient), sinon Piete ;
             --   tank, plusieurs cibles : Piete (menace egale sur tous).
-            degats = { B(19740), UN(B(20375), B(21084)), 20271, 879, 24275 },
-            degatsMulti = { B(19740), UN(B(20375), B(21084)), 26573, 20271, 2812 },
-            tank = { B(25780), B(465), UN(B(31801), B(53736), B(21084)), 20271, 20925, 26573 },
-            tankMulti = { B(25780), B(465), B(21084), 26573, 20925, 20271 } },
+            -- Les sorts que vous ne connaissez pas encore (talents, niveau)
+            -- n'apparaissent pas : le cycle grandit avec vous.
+            degats = { B(19740), UN(B(20375), B(21084)), 20271, 35395, 26573, 879, 20473, 24275 },
+            degatsMulti = { B(19740), UN(B(20375), B(21084)), 26573, 20271, 2812, 35395 },
+            tank = { B(25780), B(465), UN(B(31801), B(53736), B(21084)), 20271, 20925, 26573, 31935, 35395 },
+            tankMulti = { B(25780), B(465), B(21084), 26573, 20925, 31935, 20271, 2812 } },
         HUNTER = {
             degats = { B(13165), 1130, 1978, 19434, 3044, 2643, 2973, 1495 },
             degatsMulti = { B(13165), 1130, 13813, 2643, 1510, 2643 } },
@@ -328,6 +330,9 @@ do
         [879] = { "Contre un mort-vivant ou un démon seulement", "Against an undead or a demon only" },
         [24275] = { "Quand la cible passe sous 20 % de vie", "When the target drops below 20 % health" },
         [26573] = { "Consécration : touche tout ce qui est autour de vous", "Consecration : hits everything around you" },
+        [35395] = { "Inquisition (talent) : un coup d'arme sacré, dès qu'il est prêt", "Crusader Strike (talent) : a holy weapon strike, as soon as it is ready" },
+        [20473] = { "Horion sacré (talent) : dégâts sacrés à distance, dès qu'il est prêt", "Holy Shock (talent) : ranged holy damage, as soon as it is ready" },
+        [31935] = { "Bouclier du vengeur (talent) : rebondit sur plusieurs ennemis et prend leur attention", "Avenger's Shield (talent) : bounces between enemies and grabs their attention" },
         [2812] = { "Contre des morts-vivants ou des démons autour de vous", "Against undead or demons around you" },
         [25780] = { "Fureur vertueuse : plus de menace, à garder active", "Righteous Fury : more threat, keep it active" },
         [465] = { "Aura de dévotion : plus d'armure, à garder active", "Devotion Aura : more armour, keep it active" },
