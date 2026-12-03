@@ -226,7 +226,7 @@ if not _G.SagaCoreUnifieur then
     end)
 end
 
-local VERSION = 166
+local VERSION = 167
 
 local Suite = _G.CoreSuite
 if Suite and (Suite.version or 0) >= VERSION then
@@ -7502,6 +7502,21 @@ local function MacroCore()
         if d and d.e and d:IsShown() then return d end
         for _, b in ipairs(cadre.pastilles or {}) do if b.e and b:IsShown() then return b end end
     end
+    -- Un combat commence : MacroCore se ferme (la manette revient au jeu, et
+    -- rien ne reste a l'ecran sans pouvoir le fermer). A la sortie, ce qui
+    -- n'a pas pu etre range l'est.
+    local veilleCombat = CreateFrame("Frame")
+    veilleCombat:RegisterEvent("PLAYER_REGEN_DISABLED")
+    veilleCombat:RegisterEvent("PLAYER_REGEN_ENABLED")
+    veilleCombat:SetScript("OnEvent", function(_, ev)
+        if ev == "PLAYER_REGEN_DISABLED" then
+            if cadre.figee and Suite.DebloquerMacroCore then pcall(Suite.DebloquerMacroCore) end
+            cadre.figee = nil
+            if cadre.active then Suite.ActiverMacroCore(false) end
+        elseif cadre.rangerApresCombat then
+            Suite.ActiverMacroCore(cadre.active and true or false)
+        end
+    end)
     fenMC = cadre
     Suite.ActiverMacroCore(false)
     Suite.AppliquerCadreMacroCore()
@@ -7539,12 +7554,21 @@ function Suite.ActiverMacroCore(oui)
     if not f then return end
     if f.figee then return end
     f.active = oui and true or nil
-    f:SetAlpha(oui and ALPHA_EN_COURSE or 0)
-    f:EnableMouse(oui and true or false)
-    if f.fermer then f.fermer:SetShown(oui and true or false) end
     -- Les pastilles ne se cliquent que fenetre active (hors combat : le jeu
-    -- interdit de montrer ou cacher ces boutons pendant un combat).
+    -- interdit de montrer ou cacher ces boutons pendant un combat, et de
+    -- toucher a la souris de la fenetre qui les porte).
     local combat = InCombatLockdown and InCombatLockdown()
+    f:SetAlpha(oui and ALPHA_EN_COURSE or 0)
+    if not combat then f:EnableMouse(oui and true or false) end
+    if f.fermer then f.fermer:SetShown(oui and true or false) end
+    if combat and not oui then
+        -- Fermee en combat : invisible tout de suite, rangee a la sortie.
+        for _, b in ipairs(f.pastilles or {}) do b:SetAlpha(0) end
+        f.rangerApresCombat = true
+    elseif not combat then
+        for _, b in ipairs(f.pastilles or {}) do b:SetAlpha(ALPHA_EN_COURSE) end
+        f.rangerApresCombat = nil
+    end
     -- A chaque ouverture, la liste est refaite : au premier chargement, des
     -- add-ons de la suite s'inscrivent apres le premier remplissage (il
     -- manquait alors des pastilles).
@@ -7747,11 +7771,11 @@ local veille
 local function Figer(f, oui)
     f.figee = oui and true or nil
     local combat = InCombatLockdown and InCombatLockdown()
-    f:EnableMouse((not oui) and f.active and true or false)
     if f.fermer then f.fermer:EnableMouse(not oui) end
     if f.icone then f.icone:EnableMouse(not oui) end
     for _, sv in ipairs(f.suivis or {}) do sv:EnableMouse(not oui) end
     if not combat then
+        f:EnableMouse((not oui) and f.active and true or false)
         for _, b in ipairs(f.pastilles or {}) do b:EnableMouse(not oui) end
     end
     if oui then
@@ -7771,6 +7795,7 @@ local function Debloquer()
     -- Ouverte, elle reprend la manette.
     if f.active and not (InCombatLockdown and InCombatLockdown()) then Suite.Piloter(true, "CoreSuiteMacroCore") end
 end
+Suite.DebloquerMacroCore = Debloquer
 function Suite.ApresLancementMacroCore(famille)
     local f = fenMC
     if not f then return end
