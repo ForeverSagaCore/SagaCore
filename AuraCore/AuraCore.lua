@@ -427,7 +427,8 @@ do
         return false
     end
 
-    local etat = { mode = nil, liste = {}, fait = {} }
+    local etat = { mode = nil, liste = {}, fait = {}, lance = {} }
+    local cdBase = {} -- [nom] = recharge de base en secondes (lue hors combat)
     local function Classe() local _, c = UnitClass("player") return c end
     -- Tank ou degats : le reglage ; en auto, la posture, la forme ou la
     -- Fureur vertueuse relevees hors combat.
@@ -782,10 +783,15 @@ do
             local id = type(e) == "table" and e.id or e
             local entretien = type(e) == "table" and e.entretien or false
             local nom, icone = InfoSort(id)
-            if nom and Connu(id) and PourCetteCible(id) then
-                -- Un meme sort deux fois dans l'ordre : deux places.
-                local k = nom .. "#" .. ((vus[nom] or 0) + 1)
-                vus[nom] = (vus[nom] or 0) + 1
+            if nom and Connu(id) and PourCetteCible(id) and not vus[nom] then
+                -- Une liste de priorites : chaque sort une seule fois.
+                local k = nom .. "#1"
+                vus[nom] = 1
+                -- Sa recharge de base, lue hors combat (le jeu la cache en combat).
+                if _G.GetSpellBaseCooldown and not InCombatLockdown() then
+                    local ms = Lire(_G.GetSpellBaseCooldown, id)
+                    if type(ms) == "number" and not Secret(ms) then cdBase[nom] = ms / 1000 end
+                end
                 table.insert(liste, { id = id, nom = nom, icone = icone, cle = k, entretien = entretien, pourquoi = Pourquoi(id),
                     actif = entretien and Actif(nom) or nil })
             end
@@ -1130,10 +1136,34 @@ do
         local enCombat = InCombatLockdown()
         local cible = UnitExists("target") and Lire(UnitCanAttack, "player", "target")
         if not r.cycle or #etat.liste == 0 or not (enCombat or cible) then b:Hide() return end
-        local prochain
-        local function AFaire(x) return not etat.fait[x.cle] and not (x.entretien and (x.actif or actifs[x.nom])) end
-        for _, s in ipairs(etat.liste) do if AFaire(s) then prochain = s.cle break end end
-        if not prochain then etat.fait = {} C.Relire() if #etat.liste == 0 then b:Hide() return end prochain = etat.liste[1].cle end
+        -- Une liste de priorites, pas une boucle : le prochain sort est le
+        -- premier pret dans l'ordre (ce qu'on garde sur soi s'il manque, sinon
+        -- le premier sort dont la recharge est finie). Un sort lance passe en
+        -- recharge ; des qu'il est de nouveau pret, il redevient le prochain.
+        local maintenant = GetTime()
+        local function Reste(x)
+            if x.entretien then return (x.actif or actifs[x.nom]) and math.huge or 0 end
+            local debut, duree
+            if _G.C_Spell and _G.C_Spell.GetSpellCooldown then
+                local okI, i = pcall(_G.C_Spell.GetSpellCooldown, x.nom)
+                if okI and type(i) == "table" then debut, duree = i.startTime, i.duration end
+            end
+            if type(debut) == "number" and type(duree) == "number" and not Secret(debut) and not Secret(duree) then
+                if debut == 0 or duree <= 1.5 then return 0 end
+                return math.max(0, debut + duree - maintenant)
+            end
+            -- Valeurs cachees (en combat) : d'apres le dernier lancer et la recharge de base.
+            local l, c = etat.lance[x.nom], cdBase[x.nom]
+            if l and c and c > 1.5 then return math.max(0, l + c - maintenant) end
+            return 0
+        end
+        local prochain, plusTot
+        for _, x in ipairs(etat.liste) do
+            x.reste = Reste(x)
+            if not prochain and x.reste <= 0.2 then prochain = x.cle end
+            if x.reste < math.huge and (not plusTot or x.reste < plusTot.reste) then plusTot = x end
+        end
+        if not prochain and plusTot then prochain = plusTot.cle end
         local n = #etat.liste
         b:SetSize(n * (TAILLE + 8), TAILLE + 18)
         -- Taille du cycle reglee dans la fenetre : toute la barre a l'echelle
@@ -1150,14 +1180,17 @@ do
             f:SetPoint("LEFT", b, "LEFT", (i - 1) * (TAILLE + 8) + 4, -8)
             f.t:SetTexture(s.icone)
             local dejaLa = s.entretien and (s.actif or actifs[s.nom]) and true or false
-            f.nom, f.fait, f.prochain, f.pourquoi = s.nom, etat.fait[s.cle] == true or dejaLa, s.cle == prochain, s.pourquoi
+            -- En attente : deja sur vous, ou en recharge.
+            local attente = dejaLa or ((s.reste or 0) > 0.2)
+            f.nom, f.fait, f.prochain, f.pourquoi = s.nom, attente, s.cle == prochain, s.pourquoi
             f.dejaLa = dejaLa
             if f.prochain and C.Reglages().explication then
                 b.conseil:SetText("|cffffd100" .. T("Prochain : ", "Next : ") .. "|r" .. s.nom .. (s.pourquoi and ("|cffb3b3b3 : " .. s.pourquoi .. "|r") or ""))
             end
             f.t:SetDesaturated(f.fait)
             f:SetAlpha(f.fait and 0.45 or 1)
-            f.coche:SetShown(f.fait)
+            -- La coche : seulement ce qui est deja sur vous.
+            f.coche:SetShown(dejaLa)
             -- Le prochain : plus grand, anneau dore vif ; les autres, anneau terne.
             f:SetScale(1)
             f.bordure:SetVertexColor(f.prochain and 1 or 0.7, f.prochain and 0.85 or 0.7, f.prochain and 0.3 or 0.7)
@@ -1188,10 +1221,8 @@ do
             end)
             b.boucle:SetScript("OnLeave", function() GameTooltip:Hide() end)
         end
-        b.boucle:ClearAllPoints()
-        b.boucle:SetPoint("LEFT", b, "LEFT", n * (TAILLE + 8) + 6, -8)
-        b.boucle.texte:SetText(T("puis 1", "then 1"))
-        b.boucle:Show()
+        -- Plus de « puis 1 » : les sorts reviennent d'eux-memes quand ils sont prets.
+        b.boucle:Hide()
         -- La rangee des recharges defensives, au-dessus du titre.
         b.titre:ClearAllPoints()
         b.titre:SetPoint("BOTTOMLEFT", b, "TOPLEFT", 4, 2)
@@ -1218,19 +1249,11 @@ do
             end
             if NS.fenetre and NS.fenetre.Redessiner then pcall(NS.fenetre.Redessiner) end
         end
-        for _, s in ipairs(etat.liste) do
-            if s.nom == nom and not etat.fait[s.cle] then
-                etat.fait[s.cle] = true
-                if s.entretien then actifs[nom] = true end
-                break
-            end
+        -- Le sort part en recharge ; ce qu'on garde sur soi est note actif.
+        etat.lance[nom] = GetTime()
+        for _, x in ipairs(etat.liste) do
+            if x.nom == nom and x.entretien then actifs[nom] = true end
         end
-        local reste = false
-        for _, s in ipairs(etat.liste) do
-            if not etat.fait[s.cle] and not (s.entretien and (s.actif or actifs[s.nom])) then reste = true end
-        end
-        -- Tout est fait : le cycle repart, sans les entretiens deja actifs.
-        if not reste then etat.fait = {} C.Relire() end
         C.Dessiner()
     end
 
@@ -1263,7 +1286,7 @@ do
             if e == "SPELL_UPDATE_COOLDOWN" then pcall(C.DessinerDefensifs) pcall(C.DessinerRecharges) return end
             if e == "PLAYER_REGEN_DISABLED" then Debut() etat.fait = {} end
             -- Fin du combat : le cycle repart de zero pour le prochain.
-            if e == "PLAYER_REGEN_ENABLED" then Fin(false) vieHors = Vie() RelireRole() C.OublierActifs() etat.fait = {} end
+            if e == "PLAYER_REGEN_ENABLED" then Fin(false) vieHors = Vie() RelireRole() C.OublierActifs() etat.fait = {} etat.lance = {} end
             if e == "PLAYER_DEAD" then Fin(true) end
             if e == "PLAYER_LOGIN" or e == "SPELLS_CHANGED" or e == "UPDATE_SHAPESHIFT_FORM" then
                 if not InCombatLockdown() then RelireRole() vieHors = Vie() C.ScannerDefensifs() end
@@ -1278,7 +1301,8 @@ do
     local dernierChiffre = 0
     ev:SetScript("OnUpdate", function(_, ecoule)
         dernierChiffre = dernierChiffre + ecoule
-        if dernierChiffre >= 0.5 then dernierChiffre = 0 pcall(C.DessinerRecharges) end
+        -- Les recharges qui finissent font revenir leur sort : on redessine.
+        if dernierChiffre >= 0.5 then dernierChiffre = 0 pcall(C.Dessiner) end
         dernierMulti = dernierMulti + ecoule
         if dernierMulti < 1 then return end
         dernierMulti = 0

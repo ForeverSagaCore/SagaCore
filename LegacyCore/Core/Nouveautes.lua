@@ -2,12 +2,18 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 4000004
+local VERSION = 4000005
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
     { cle = "s4.0", titre = "4.0 : AuraCore 2 et le centre à la manette", periode = "03/12 au 03/12/2026", resume = "AuraCore devient un compagnon de combat : cycle de sorts en bêta, recharges défensives, consommables autour du portrait, pastille de la cible, tout réglable. Dans toute la suite, la manette contrôle le centre de la fenêtre et rien d'autre.", versions = {
+        { v = "4.0.5", date = "03/12/2026", titre = "Le cycle devient une liste de priorités", blocs = {
+            { "p", "AuraCore : le cycle de sorts devient une liste de priorités." },
+            { "h", "AuraCore" },
+            { "li", "**Le prochain sort, toujours le bon.** Plus de boucle ni de « puis 1 » : le prochain sort est le premier prêt dans l'ordre de priorité. Un sort lancé passe en recharge et s'éteint ; dès qu'il est de nouveau prêt, il redevient le prochain. Ce que vous gardez sur vous (aura, sceau) ne revient que s'il manque." },
+            { "li", "**Chaque sort une seule fois** dans la liste, avec sa recharge." },
+        } },
         { v = "4.0.4", date = "03/12/2026", titre = "Le cycle du paladin complet", blocs = {
             { "p", "AuraCore : le cycle du paladin complet." },
             { "h", "AuraCore" },

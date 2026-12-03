@@ -469,8 +469,8 @@ function F.Construire()
                   page.t1:SetText(T("Le cycle de sorts (bêta)", "The spell cycle (beta)"))
                   page.beta:SetText(T("Bêta : des estimations, jamais une règle. AuraCore ne lance aucun sort à votre place : il montre un ordre conseillé, et vous jouez. Rien d'automatique, rien que ce que Blizzard autorise.",
                       "Beta : estimates, never a rule. AuraCore never casts a spell for you : it shows an advised order, and you play. Nothing automatic, nothing Blizzard does not allow."))
-                  page.intro:SetText(T("Vos sorts dans l'ordre conseillé. Un sort lancé se coche, le cycle recommence après le dernier. Vous choisissez sa taille, et vous le glissez à la souris où vous voulez.",
-                      "Your spells in the advised order. A cast spell is ticked, the cycle starts again after the last one. You choose its size, and drag it with the mouse wherever you want."))
+                  page.intro:SetText(T("Vos sorts par ordre de priorité. Le prochain s'allume : le premier prêt. Un sort lancé passe en recharge, et revient dès qu'il est de nouveau prêt. Vous choisissez sa taille, et vous le glissez à la souris où vous voulez.",
+                      "Your spells by priority. The next one lights up : the first one ready. A cast spell goes on cooldown, and comes back as soon as it is ready again. You choose its size, and drag it with the mouse wherever you want."))
                   page.rCycle.nom:SetText(T("Afficher le cycle", "Show the cycle"))
                   page.cCycle:SetChecked(NS.combat.Reglages().cycle)
                   page.rTaille.nom:SetText(T("Taille des icônes", "Icon size"))
