@@ -642,6 +642,9 @@ function equipement.Rendre(contenu, bandeau)
             bouton.icone:Hide()
         end
 
+        -- Pour la manette : une case de la poupee, et celle qui est choisie.
+        bouton.caseEquipement = true
+        bouton.caseChoisie = (emplacement.nom == vue.choisi)
         local candidats = NS.transverse.Candidats(emplacement.code)
         local combien = #candidats.moi + #candidats.autres + #candidats.possedes
         bouton.marque:SetShown(combien > 0)
@@ -898,6 +901,7 @@ function equipement.Rendre(contenu, bandeau)
             titreCat:SetPoint("TOPLEFT", liste, "TOPLEFT", 0, -(y + (index > 1 and 6 or 0)))
             titreCat:SetPoint("TOPRIGHT", liste, "TOPRIGHT", 0, -(y + (index > 1 and 6 or 0)))
             titreCat.icone:Hide()
+            titreCat.ligneCandidat = nil
             if titreCat.gains then titreCat.gains:Hide() end
             if titreCat.coche then titreCat.coche:Hide() end
             if titreCat.palier then titreCat.palier:Hide() end
@@ -965,6 +969,7 @@ function equipement.Rendre(contenu, bandeau)
         ligne.nom:SetPoint("TOPLEFT", ligne, "TOPLEFT", 25, -4)
         ligne.nom:SetPoint("RIGHT", ligne, "RIGHT", -4, 0)
         ligne:EnableMouse(true)
+        ligne.ligneCandidat = true
         if ligne.coche then ligne.coche:Hide() end
         -- Le palier d'amelioration : une gemme au coin de l'icone.
         local palier = r.palier and PALIERS[r.palier]
@@ -1042,6 +1047,7 @@ function equipement.Rendre(contenu, bandeau)
         vide:SetPoint("TOPRIGHT", liste, "TOPRIGHT", 0, -y)
         vide.fond:Hide()
         vide.icone:Hide()
+        vide.ligneCandidat = nil
         vide.nom.couleurPropre = nil
         vide.nom:SetFontObject("GameFontDisableSmall")
         vide.nom:SetText(L.GEAR_NO_UPGRADE)

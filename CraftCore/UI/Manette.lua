@@ -346,6 +346,40 @@ local function DeplacerVers(win, dx, dy)
         Choisir(win, premier)
         return
     end
+    -- Equipement, gauche et droite : on passe toujours d'un cote a l'autre,
+    -- sans remonter aux onglets. Depuis une case de la poupee (sans autre
+    -- case plus a droite sur sa ligne), droite va a l'objet choisi dans la
+    -- liste, sinon au premier ; depuis la liste, gauche revient a la case
+    -- choisie.
+    if NS.ecran.page == "equipement" and dx ~= 0 then
+        local cible
+        if dx > 0 and focus.caseEquipement then
+            local voisine = false
+            for _, e in ipairs(liste) do
+                local b = e ~= focus and e.caseEquipement and Boite(e)
+                if b and b.x > depart.x + 2 and math.abs(b.y - depart.y) < math.max(depart.h, b.h) / 2 + 2 then voisine = true break end
+            end
+            if not voisine then
+                local premiere
+                for _, e in ipairs(liste) do
+                    if e.ligneCandidat then
+                        premiere = premiere or e
+                        if e.fond and e.fond:IsShown() then cible = e break end
+                    end
+                end
+                cible = cible or premiere
+            end
+        elseif dx < 0 and focus.ligneCandidat then
+            for _, e in ipairs(liste) do
+                if e.caseEquipement and e.caseChoisie then cible = e break end
+            end
+        end
+        if cible then
+            for rang, e in ipairs(liste) do if e == cible then rangFocus = rang end end
+            Choisir(win, cible)
+            return
+        end
+    end
     local meilleur, scoreMin
     for rang, e in ipairs(liste) do
         local b = e ~= focus and Boite(e)
