@@ -1763,6 +1763,31 @@ end
 -- dit le numero de l'etape, l'action (prendre, faire, rendre) et ou.
 local COULEURS_ACTION = { prendre = { 1, 0.82, 0 }, cours = { 0.4, 0.75, 1 }, rendre = { 1, 0.6, 0.2 } }
 local function RendrePlan(moi, pc, index, y)
+    -- Vider une zone : le plan pas a pas (hub, terrains, retour), une etape
+    -- par ligne, l'icone du jeu selon ce qu'on y fait ; l'etape en cours en
+    -- couleur, les suivantes en gris.
+    local plan = pc.genre == "zone" and NS.guidage and NS.guidage.PlanActuel and NS.guidage.PlanActuel()
+    if type(plan) == "table" and plan[1] then
+        local function Titres(ids)
+            local t = {}
+            for _, id in ipairs(ids or {}) do table.insert(t, NS.ref.NomDeQuete(id, moi) or ("#" .. id)) end
+            return table.concat(t, ", ")
+        end
+        for k, a in ipairs(plan) do
+            local morceaux = {}
+            if #a.prendre > 0 then table.insert(morceaux, L.ROUTE_PLAN_TAKE .. " " .. Titres(a.prendre)) end
+            if #a.faire > 0 then table.insert(morceaux, L.ROUTE_PLAN_DO .. " " .. Titres(a.faire)) end
+            if #a.rendre > 0 then table.insert(morceaux, L.ROUTE_PLAN_TURNIN .. " " .. Titres(a.rendre)) end
+            local marque = (#a.prendre > 0 and "prendre") or (#a.faire > 0 and false) or true
+            local couleur = k == 1 and ((#a.prendre > 0 and { 1, 0.82, 0 }) or (#a.faire > 0 and { 1, 1, 1 }) or { 0.31, 0.82, 0.41 })
+                or { 0.6, 0.6, 0.6 }
+            index = index + 1
+            y = Poser(index, y, k .. ". " .. (a.nom and a.nom ~= "" and (a.nom .. " : ") or "") .. table.concat(morceaux, " ; "), {
+                uneLigne = true, couleur = couleur, marque = marque,
+                police = k == 1 and "GameFontNormal" or "GameFontNormalSmall", petit = k > 1 }) + (k == 1 and 4 or 2)
+        end
+        return index, y + 6
+    end
     local S = NS.suite or _G.CoreSuite
     local e = S and S.EtatGuidage and S.EtatGuidage()
     local etapes = type(e) == "table" and e.etapes or nil

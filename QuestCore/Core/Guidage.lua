@@ -1403,36 +1403,6 @@ guidage.PLAN, guidage.Planifier, guidage.OrdreDItineraire = PLAN, Planifier, Ord
 guidage.Grille, guidage.ServicesEtat = Grille, services
 guidage.ServicesSynchrones = function() while not Avancer(100000) do end return services.liste end
 
--- Un coin de la zone : tout ce qui est a moins de SECTEUR yards de son
--- centre (environ une minute a pied d'un bout a l'autre). Le coin en cours
--- reste vise tant qu'il y a quelque chose a y faire ; vide, on passe au coin
--- qui rapporte le plus pour le chemin a faire : beaucoup d'etapes, pas loin.
-local SECTEUR = 300
-local function Secteur(points, ici, continent, etat)
-    local sx, sy = Echelle(continent)
-    local function D(a, b) return math.sqrt(((a.x - b.x) * sx) ^ 2 + ((a.y - b.y) * sy) ^ 2) end
-    local function Dans(c)
-        local t = {}
-        for _, pt in ipairs(points) do
-            if pt.x and pt.y and D(pt, c) <= SECTEUR then table.insert(t, pt) end
-        end
-        return t
-    end
-    local garde = etat.secteur and Dans(etat.secteur) or {}
-    if #garde > 0 then return garde end
-    local meilleur, note
-    for _, pt in ipairs(points) do
-        if pt.x and pt.y then
-            local n = #Dans(pt)
-            local v = n / (1 + D(ici, pt) / SECTEUR)
-            if not note or v > note then meilleur, note = pt, v end
-        end
-    end
-    if not meilleur then return points end
-    etat.secteur = { x = meilleur.x, y = meilleur.y }
-    return Dans(etat.secteur)
-end
-
 local function EtapesDeQuetes(ids, moi, etat, compte, suite)
     -- Les detours encore a rendre s'ajoutent (une seule fois chacun).
     local d = Detours(moi)
@@ -1506,13 +1476,6 @@ local function EtapesDeQuetes(ids, moi, etat, compte, suite)
     end
     etat.chaine = type(etat.chaine) == "table" and etat.chaine or {}
     local ici = { x = jx, y = jy }
-    -- Vider une zone : coin par coin. On finit tout ce qui se fait dans un
-    -- coin (prendre, faire, rendre) avant d'aller dans le suivant, au lieu de
-    -- traverser la zone pour une seule quete.
-    if type(compte) == "table" and compte.carteZone and #points > 1 then
-        local okS, garde = pcall(Secteur, points, ici, continent, etat)
-        if okS and type(garde) == "table" and #garde > 0 then points = garde end
-    end
     if suite then
         -- Un itineraire : la visite la plus rentable (OrdreDItineraire). En
         -- cas d'erreur, l'ordre simple ci-dessous.
@@ -1745,6 +1708,188 @@ local function EtapesDuKit(moi, pc, etat)
     return true, EtapesDeQuetes(ids, moi, etat, { fait = faites, total = math.max(total, faites + 1) }, true)
 end
 
+-- ---------------------------------------------------------------------------
+-- Vider une zone : le schema des guides de montee (hub, terrains, retour).
+-- ---------------------------------------------------------------------------
+-- Toutes les quetes de la zone, sans calcul de rentabilite : tout faire, au
+-- plus simple et au plus vite. Les donneurs et receveurs proches forment un
+-- hub ; les lieux d'objectifs proches (les memes monstres pour plusieurs
+-- quetes, par exemple) forment un terrain, ou tout se fait d'un passage. On
+-- va toujours a l'arret le plus proche ou il y a quelque chose a faire, et
+-- a chaque arret on fait TOUT ce qui s'y fait (et a cote) : prendre, faire,
+-- rendre. Le plan se recalcule quand le journal change, jamais quand on
+-- bouge : il ne saute pas d'un ordre a l'autre.
+local HUB, TERRAIN, VOISIN = 120, 200, 150 -- yards
+guidage.PLAN_ZONE = { HUB = HUB, TERRAIN = TERRAIN, VOISIN = VOISIN }
+
+-- Points (coordonnees du continent) d'une quete pour un etat donne, dans la
+-- zone : prendre (donneurs), objectif (lieux), rendre (receveurs).
+local function PointsZone(id, genre, continent, carteZone)
+    local faux
+    if genre == "prendre" then faux = { quetes = {} }
+    elseif genre == "objectif" then faux = { quetes = { [id] = { complete = false, objectifs = {} } } }
+    else faux = { quetes = { [id] = { complete = true, objectifs = {} } } } end
+    local ok, pts = pcall(NS.carte.PointsPour, id, faux)
+    local res = {}
+    for _, pt in ipairs(ok and type(pts) == "table" and pts or {}) do
+        if pt.genre == genre and not pt.parReceveur and (not carteZone or not pt.carte or DansLaCarte(pt.carte, carteZone)) then
+            local x, y = NS.carte.Reporter(pt, continent)
+            if x then table.insert(res, { x = x, y = y, quoi = pt.quoi }) end
+        end
+    end
+    return res
+end
+
+-- Regroupe des points (liaison simple, rayon en yards) : { { x, y, membres } }.
+local function Grouper(points, rayon, sx, sy)
+    local groupes = {}
+    for _, p in ipairs(points) do
+        local cible
+        for _, g in ipairs(groupes) do
+            for _, m in ipairs(g.membres) do
+                if math.sqrt(((m.x - p.x) * sx) ^ 2 + ((m.y - p.y) * sy) ^ 2) <= rayon then cible = g break end
+            end
+            if cible then break end
+        end
+        if not cible then cible = { membres = {} } table.insert(groupes, cible) end
+        table.insert(cible.membres, p)
+    end
+    for _, g in ipairs(groupes) do
+        local sxx, syy = 0, 0
+        for _, m in ipairs(g.membres) do sxx, syy = sxx + m.x, syy + m.y end
+        g.x, g.y = sxx / #g.membres, syy / #g.membres
+    end
+    return groupes
+end
+
+-- Le lieu d'un objectif : le plus gros groupe de ses apparitions (un seul
+-- suffit, comme le faisaient les guides calcules d'autrefois).
+local function LieuDObjectif(pts, sx, sy)
+    if #pts == 0 then return nil end
+    local meilleur
+    for _, g in ipairs(Grouper(pts, TERRAIN / 2, sx, sy)) do
+        if not meilleur or #g.membres > #meilleur.membres then meilleur = g end
+    end
+    return meilleur and { x = meilleur.x, y = meilleur.y, quoi = meilleur.membres[1].quoi } or nil
+end
+
+-- Le plan : { { genre = "hub"|"terrain", x, y, prendre = {ids}, rendre = {ids},
+-- faire = {ids}, nom } } dans l'ordre. `ids` : les quetes visees ; `ici` :
+-- la position du joueur (continent).
+function guidage.PlanDeZone(moi, ids, continent, carteZone, ici)
+    local sx, sy = Echelle(continent)
+    local function D(a, b) return math.sqrt(((a.x - b.x) * sx) ^ 2 + ((a.y - b.y) * sy) ^ 2) end
+    local Q = {}
+    local donneurs, receveurs, lieux = {}, {}, {}
+    for _, id in ipairs(ids) do
+        local e = NS.parcours.EtatEtape(moi, id)
+        if e == "prendre" or e == "cours" or e == "rendre" then
+            local q = { id = id, etat = e }
+            if e == "prendre" then
+                local g = PointsZone(id, "prendre", continent, carteZone)
+                q.donneur = g[1]
+            end
+            if e == "prendre" or e == "cours" then
+                local okO, pts = pcall(function()
+                    if e == "cours" then
+                        local ok, p = pcall(NS.carte.PointsPour, id, moi)
+                        local res = {}
+                        for _, pt in ipairs(ok and type(p) == "table" and p or {}) do
+                            if pt.genre == "objectif" and not pt.parReceveur and (not pt.carte or DansLaCarte(pt.carte, carteZone)) then
+                                local x, y = NS.carte.Reporter(pt, continent)
+                                if x then table.insert(res, { x = x, y = y, quoi = pt.quoi }) end
+                            end
+                        end
+                        return res
+                    end
+                    return PointsZone(id, "objectif", continent, carteZone)
+                end)
+                q.lieu = okO and LieuDObjectif(pts or {}, sx, sy) or nil
+            end
+            local r = PointsZone(id, "rendre", continent, carteZone)
+            q.receveur = r[1]
+            -- Une quete a prendre sans donneur dans la zone, ou a rendre hors
+            -- de la zone : pas dans ce plan (le guidage la fait en sortant).
+            if not (e == "prendre" and not q.donneur) then
+                Q[id] = q
+                if q.donneur then table.insert(donneurs, { x = q.donneur.x, y = q.donneur.y, quoi = q.donneur.quoi, id = id, role = "prendre" }) end
+                if q.receveur then table.insert(receveurs, { x = q.receveur.x, y = q.receveur.y, quoi = q.receveur.quoi, id = id, role = "rendre" }) end
+                if q.lieu then table.insert(lieux, { x = q.lieu.x, y = q.lieu.y, quoi = q.lieu.quoi, id = id }) end
+            end
+        end
+    end
+    -- Hubs (donneurs et receveurs ensemble) et terrains.
+    local pnj = {}
+    for _, p in ipairs(donneurs) do table.insert(pnj, p) end
+    for _, p in ipairs(receveurs) do table.insert(pnj, p) end
+    local hubs = Grouper(pnj, HUB, sx, sy)
+    local terrains = Grouper(lieux, TERRAIN, sx, sy)
+    local hubDe, terrainDe = {}, {}
+    for k, h in ipairs(hubs) do
+        h.genre, h.rang = "hub", k
+        for _, m in ipairs(h.membres) do hubDe[m.role .. m.id] = h end
+    end
+    for k, t in ipairs(terrains) do
+        t.genre, t.rang = "terrain", k
+        for _, m in ipairs(t.membres) do terrainDe[m.id] = t end
+    end
+    -- Simulation : a chaque arret, tout ce qui s'y fait et a cote.
+    local etat = {}
+    for id, q in pairs(Q) do etat[id] = q.etat end
+    local function Actions(arret)
+        local a = { prendre = {}, rendre = {}, faire = {} }
+        local function Pres(lieu) return lieu and D(lieu, arret) <= VOISIN end
+        for id, q in pairs(Q) do
+            local e = etat[id]
+            if e == "prendre" and (hubDe["prendre" .. id] == arret or Pres(q.donneur)) then table.insert(a.prendre, id)
+            elseif e == "cours" and q.lieu and (terrainDe[id] == arret or Pres(q.lieu)) then table.insert(a.faire, id)
+            elseif e == "rendre" and (hubDe["rendre" .. id] == arret or Pres(q.receveur)) then table.insert(a.rendre, id) end
+        end
+        return a
+    end
+    local plan, pos = {}, ici
+    for _ = 1, 80 do
+        local choix, dMin, aChoix
+        local arrets = {}
+        for _, h in ipairs(hubs) do table.insert(arrets, h) end
+        for _, t in ipairs(terrains) do table.insert(arrets, t) end
+        for _, s in ipairs(arrets) do
+            local a = Actions(s)
+            if #a.prendre + #a.rendre + #a.faire > 0 then
+                local d = D(pos, s)
+                if not dMin or d < dMin then choix, dMin, aChoix = s, d, a end
+            end
+        end
+        if not choix then break end
+        -- Un objectif sans lieu connu : fait en le prenant (il se rend chez
+        -- le receveur). Une quete faite ici devient a rendre.
+        for _, id in ipairs(aChoix.prendre) do etat[id] = Q[id].lieu and "cours" or "rendre" end
+        for _, id in ipairs(aChoix.faire) do etat[id] = "rendre" end
+        for _, id in ipairs(aChoix.rendre) do etat[id] = "faite" end
+        -- Prendre puis rendre au meme arret : une quete prise et rendue
+        -- aussitot (sans objectif) se rend dans la meme visite.
+        for _, id in ipairs(aChoix.prendre) do
+            if etat[id] == "rendre" and Q[id].receveur and D(Q[id].receveur, choix) <= VOISIN then
+                table.insert(aChoix.rendre, id) etat[id] = "faite"
+            end
+        end
+        local nom
+        if choix.genre == "hub" then
+            nom = choix.membres[1] and choix.membres[1].quoi
+        else
+            local vus, noms = {}, {}
+            for _, m in ipairs(choix.membres) do
+                if m.quoi and not vus[m.quoi] then vus[m.quoi] = true table.insert(noms, m.quoi) end
+            end
+            nom = table.concat(noms, ", ")
+        end
+        table.insert(plan, { genre = choix.genre, x = choix.x, y = choix.y, nom = nom,
+            prendre = aChoix.prendre, rendre = aChoix.rendre, faire = aChoix.faire })
+        pos = choix
+    end
+    return plan
+end
+
 -- Un itineraire : les quetes a prendre visees a la fois, dans son ordre.
 local A_PRENDRE = 4
 
@@ -1813,7 +1958,38 @@ local EtapesDeZone = function(moi, pc, etat, compte, carteZone)
         return nil, "loin", L.ZONE_NOTHING_NOW .. "\n|cffb3b3b3" .. Titre(attendre.id, moi) .. " : " .. tostring(attendre.texte or "") .. "|r"
     end
     -- Nouvelle phase : la cible d'avant ne compte plus.
-    if etat.phaseZone ~= phase then etat.phaseZone, etat.plan, etat.chaine, etat.secteur = phase, nil, {}, nil end
+    if etat.phaseZone ~= phase then etat.phaseZone, etat.plan, etat.chaine, etat.planZone = phase, nil, {}, nil end
+    -- Dans la zone : le plan hub / terrains (guidage.PlanDeZone). On vise
+    -- seulement l'arret en cours ; le plan se refait quand le journal change.
+    if phase == "ici" then
+        local sig = {}
+        for _, id in ipairs(ids) do
+            local q = moi.quetes and moi.quetes[id]
+            local f = 0
+            for _, o in ipairs(q and q.objectifs or {}) do if o.fait then f = f + 1 end end
+            table.insert(sig, id .. NS.parcours.EtatEtape(moi, id) .. f)
+        end
+        sig = table.concat(sig, ",")
+        if not etat.planZone or etat.planZone.sig ~= sig then
+            local continent = Continent()
+            local pos = continent and NS.Appeler(NS.Lecture("C_Map.GetPlayerMapPosition"), continent, "player")
+            local jx, jy
+            if type(pos) == "table" and pos.GetXY then jx, jy = pos:GetXY() end
+            local secret = _G.issecretvalue
+            if continent and jx and not (secret and (secret(jx) or secret(jy))) then
+                local okP, plan = pcall(guidage.PlanDeZone, moi, ids, continent, carteZone, { x = jx, y = jy })
+                if okP and type(plan) == "table" then etat.planZone = { sig = sig, etapes = plan } end
+            end
+        end
+        local arret = etat.planZone and etat.planZone.etapes[1]
+        if arret then
+            local vise = {}
+            for _, l in ipairs({ arret.prendre, arret.rendre, arret.faire }) do
+                for _, id in ipairs(l) do table.insert(vise, id) end
+            end
+            if #vise > 0 then ids = vise end
+        end
+    end
     compte.carteZone = carteZone
     compte.zoneSeule = phase == "ici" and carteZone or nil
     compte.auPassage = auPassage
@@ -1965,6 +2141,11 @@ function guidage.Actif() return S().GuidageActif("QuestCore") end
 function guidage.Objectif()
     local a = S().ObjectifActif()
     return (a and a.proprietaire == "QuestCore") and a or nil
+end
+-- Le plan de la zone guidee (hub / terrains), ou nil.
+function guidage.PlanActuel()
+    local a = guidage.Objectif()
+    return a and type(a.etat) == "table" and a.etat.planZone and a.etat.planZone.etapes or nil
 end
 -- L'uid du parcours guide, ou nil.
 function guidage.ParcoursGuide()
