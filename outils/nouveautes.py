@@ -117,6 +117,7 @@ TITRES = {
     "3.0.7": "Le jeu fait foi, les plans en main comptent",
     "4.0.0": "AuraCore 2 et le centre à la manette",
     "4.0.1": "Le cycle selon la créature en face",
+    "4.0.2": "Votre propre cycle, à partager",
 }
 
 # Versions sans fichier de notes : ce qu'elles ont apporte.

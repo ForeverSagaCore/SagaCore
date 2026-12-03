@@ -450,15 +450,101 @@ do
         end
         return n
     end
+    -- ---------------------------------------------------------------------
+    -- Votre propre cycle : par classe et par mode, enregistre en lancant vos
+    -- sorts dans l'ordre voulu, ou importe depuis un code partage (site,
+    -- GitHub, un ami). Il remplace le cycle conseille quand vous le choisissez.
+    -- Format du code (une ligne) :
+    --   AURACORE1:CLASSE:mode=id,+id,id;mode=...
+    -- « + » devant un id : a garder sur vous (aura, sceau, armure).
+    -- ---------------------------------------------------------------------
+    C.MODES = { "degats", "degatsMulti", "tank", "tankMulti" }
+    function C.Persos()
+        local r = C.Reglages()
+        r.persos = type(r.persos) == "table" and r.persos or {}
+        local cl = Classe() or "?"
+        r.persos[cl] = type(r.persos[cl]) == "table" and r.persos[cl] or {}
+        return r.persos[cl]
+    end
+    function C.Perso(mode)
+        local t = C.Persos()
+        t[mode] = type(t[mode]) == "table" and t[mode] or {}
+        return t[mode]
+    end
+    function C.Exporter()
+        local morceaux = {}
+        for _, m in ipairs(C.MODES) do
+            local ids = {}
+            for _, e in ipairs(C.Perso(m)) do table.insert(ids, (e.entretien and "+" or "") .. tostring(e.id)) end
+            if #ids > 0 then table.insert(morceaux, m .. "=" .. table.concat(ids, ",")) end
+        end
+        if #morceaux == 0 then return "" end
+        return "AURACORE1:" .. (Classe() or "?") .. ":" .. table.concat(morceaux, ";")
+    end
+    -- Rend vrai, ou faux et la raison.
+    function C.Importer(code)
+        code = type(code) == "string" and code:gsub("%s", "") or ""
+        local classe, corps = code:match("^AURACORE1:(%u+):(.+)$")
+        if not classe then return false, T("Ce n'est pas un code de cycle AuraCore.", "This is not an AuraCore cycle code.") end
+        if classe ~= Classe() then return false, T("Ce cycle est pour une autre classe.", "This cycle is for another class.") end
+        local lu = {}
+        for bloc in corps:gmatch("[^;]+") do
+            local m, liste = bloc:match("^(%a+)=(.+)$")
+            local valide = false
+            for _, x in ipairs(C.MODES) do if x == m then valide = true end end
+            if valide then
+                local t = {}
+                for e in liste:gmatch("[^,]+") do
+                    local plus, id = e:match("^(%+?)(%d+)$")
+                    id = tonumber(id)
+                    if id and id > 0 and id < 10000000 then table.insert(t, { id = id, entretien = plus == "+" or nil }) end
+                    if #t >= 12 then break end
+                end
+                if #t > 0 then lu[m] = t end
+            end
+        end
+        if not next(lu) then return false, T("Aucun sort lisible dans ce code.", "No readable spell in this code.") end
+        local persos = C.Persos()
+        for m, t in pairs(lu) do persos[m] = t end
+        C.Reglages().persoActif = true
+        return true
+    end
+    -- Le cycle conseille de ce mode, recopie dans le votre pour le retoucher.
+    function C.CopierConseille(mode)
+        local t = {}
+        for _, e in ipairs((CYCLES[Classe() or ""] or {})[mode] or {}) do
+            if type(e) == "table" and e.choix then
+                local retenu
+                for _, x in ipairs(e.choix) do
+                    local idx = type(x) == "table" and x.id or x
+                    if Connu(idx) then retenu = x break end
+                end
+                e = retenu or e.choix[#e.choix]
+            end
+            local id = type(e) == "table" and e.id or e
+            if Connu(id) then table.insert(t, { id = id, entretien = type(e) == "table" and e.entretien or nil }) end
+        end
+        C.Persos()[mode] = t
+    end
+    -- Enregistrement : chaque sort lance s'ajoute, dans l'ordre.
+    C.enregistre = nil
+    function C.Enregistrer(mode) C.enregistre = mode C.Persos()[mode] = {} end
+    function C.Terminer() C.enregistre = nil end
+
     local function Mode()
         local r = C.Reglages()
         local role = r.role == "auto" and roleHors or r.role
         local multi = r.cibles == "multi" or (r.cibles == "auto" and NombreDEnnemis() >= 3)
         local cycles = CYCLES[Classe() or ""] or {}
-        if role == "tank" and cycles.tank then
-            return multi and "tankMulti" or "tank", cycles
+        local mode
+        if role == "tank" and cycles.tank then mode = multi and "tankMulti" or "tank"
+        else mode = multi and "degatsMulti" or "degats" end
+        -- Votre cycle, s'il existe pour ce mode et que vous l'avez choisi.
+        if r.persoActif then
+            local perso = C.Perso(mode)
+            if #perso > 0 then return mode, { [mode] = perso } end
         end
-        return multi and "degatsMulti" or "degats", cycles
+        return mode, cycles
     end
     local NOMS_MODES = {
         degats = function() return T("Dégâts, une cible", "Damage, one target") end,
@@ -1096,6 +1182,20 @@ do
         if idSort == nil or Secret(idSort) then return end
         local nom = InfoSort(idSort)
         if not nom then return end
+        -- Enregistrement de votre cycle : le sort s'ajoute ; s'il reste sur
+        -- vous juste apres (aura, sceau), il devient « a garder ».
+        if C.enregistre then
+            local t = C.Perso(C.enregistre)
+            local dernier = t[#t]
+            if not (dernier and dernier.id == idSort) and #t < 12 then
+                local e = { id = idSort }
+                table.insert(t, e)
+                if _G.C_Timer and _G.C_Timer.After then
+                    _G.C_Timer.After(0.6, function() if Actif(nom) then e.entretien = true end end)
+                end
+            end
+            if NS.fenetre and NS.fenetre.Redessiner then pcall(NS.fenetre.Redessiner) end
+        end
         for _, s in ipairs(etat.liste) do
             if s.nom == nom and not etat.fait[s.cle] then
                 etat.fait[s.cle] = true

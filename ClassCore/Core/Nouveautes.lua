@@ -2,12 +2,18 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 4000001
+local VERSION = 4000002
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
     { cle = "s4.0", titre = "4.0 : AuraCore 2 et le centre à la manette", periode = "03/12 au 03/12/2026", resume = "AuraCore devient un compagnon de combat : cycle de sorts en bêta, recharges défensives, consommables autour du portrait, pastille de la cible, tout réglable. Dans toute la suite, la manette contrôle le centre de la fenêtre et rien d'autre.", versions = {
+        { v = "4.0.2", date = "03/12/2026", titre = "Votre propre cycle, à partager", blocs = {
+            { "p", "AuraCore : votre propre cycle de sorts, à faire dans le jeu et à partager." },
+            { "h", "AuraCore" },
+            { "li", "**Mon cycle.** Une nouvelle page dans Le combat : pour chaque mode (dégâts ou tank, une cible ou plusieurs), Enregistrer, lancez vos sorts dans l'ordre voulu, puis Terminer. Ou partez du cycle conseillé et retouchez-le. Une case choisit votre cycle à la place du conseillé." },
+            { "li", "**Partager.** Votre cycle tient dans un code d'une ligne, à copier. Collez celui d'un autre joueur, puis Importer. Les cycles proposés sur GitHub sont publiés sur le site." },
+        } },
         { v = "4.0.1", date = "03/12/2026", titre = "Le cycle selon la créature en face", blocs = {
             { "p", "AuraCore : le cycle de sorts tient compte de la créature en face." },
             { "h", "AuraCore" },

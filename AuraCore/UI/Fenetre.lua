@@ -10,6 +10,8 @@ local F = NS.fenetre
 local T = NS.T
 local function R() return NS.anneau.Reglages() end
 local function Redessiner() pcall(NS.anneau.Dessiner) end
+-- La fenetre se redessine (enregistrement d'un cycle en cours).
+function F.Redessiner() if F.w and F.w.Rendre then pcall(F.w.Rendre) end end
 
 -- Petite illustration des deux dispositions, avec le depart et le sens
 -- choisis : cinq icones numerotees, dans l'ordre ou elles apparaissent.
@@ -477,6 +479,74 @@ function F.Construire()
                   page.rRole.nom:SetText(T("Rôle", "Role"))
                   page.rCibles.nom:SetText(T("Cibles", "Targets"))
                   page.rHauteur.nom:SetText(T("Remettre sous l'anneau, à cette hauteur", "Put back under the ring, at this height"))
+              end },
+            { cle = "moncycle", icone = "Interface\\Icons\\INV_Misc_Note_02",
+              libelle = function() return T("Mon cycle", "My cycle") end,
+              construire = function(page, O)
+                  local function C() return NS.combat.Reglages() end
+                  local function Maj() pcall(NS.combat.Relire) pcall(NS.combat.Dessiner) end
+                  page.mode = "degats"
+                  page.t1 = O.Section()
+                  page.intro = O.Detail(56)
+                  page.rActif = O.Rangee()
+                  page.cActif = O.Case(page.rActif, function(oui) C().persoActif = oui and true or nil Maj() end)
+                  page.cActif:SetPoint("RIGHT", page.rActif, "RIGHT", -8, 0)
+                  page.rMode = O.Rangee()
+                  O.Liste(page.rMode, function() return { { "degats", T("Dégâts, une cible", "Damage, one target") },
+                      { "degatsMulti", T("Dégâts, plusieurs cibles", "Damage, several targets") },
+                      { "tank", T("Tank, une cible", "Tank, one target") }, { "tankMulti", T("Tank, plusieurs cibles", "Tank, several targets") } } end,
+                      function() return page.mode end, function(v) page.mode = v end)
+                  page.dSorts = O.Detail(44)
+                  page.rActions = O.Rangee()
+                  page.bEffacer = O.Bouton(page.rActions, 90, function() NS.combat.Persos()[page.mode] = {} NS.combat.Terminer() Maj() end)
+                  page.bEffacer:SetPoint("RIGHT", page.rActions, "RIGHT", -8, 0)
+                  page.bCopier = O.Bouton(page.rActions, 150, function() NS.combat.CopierConseille(page.mode) Maj() end)
+                  page.bCopier:SetPoint("RIGHT", page.bEffacer, "LEFT", -6, 0)
+                  page.bEnreg = O.Bouton(page.rActions, 120, function()
+                      if NS.combat.enregistre then NS.combat.Terminer() else NS.combat.Enregistrer(page.mode) end
+                      Maj()
+                  end)
+                  page.bEnreg:SetPoint("RIGHT", page.bCopier, "LEFT", -6, 0)
+                  page.sPartage = O.Section()
+                  page.dPartage = O.Detail(56)
+                  page.rCode = O.Rangee()
+                  page.code = ""
+                  page.eCode = O.Saisie(page.rCode, 300, function(t) page.code = t end)
+                  page.eCode:SetPoint("RIGHT", page.rCode, "RIGHT", -100, 0)
+                  page.bImporter = O.Bouton(page.rCode, 86, function()
+                      local ok, raison = NS.combat.Importer(page.eCode:GetText())
+                      page.message = ok and T("Cycle importé et utilisé.", "Cycle imported and in use.") or raison
+                      Maj()
+                  end)
+                  page.bImporter:SetPoint("RIGHT", page.rCode, "RIGHT", -8, 0)
+                  page.dMessage = O.Detail(20)
+              end,
+              rendre = function(page)
+                  page.t1:SetText(T("Votre propre cycle", "Your own cycle"))
+                  page.intro:SetText(T("Pour chaque mode, l'ordre que vous voulez. Le plus simple : Enregistrer, lancez vos sorts dans l'ordre voulu, puis Terminer. Ce qui reste sur vous (aura, sceau) devient « à garder ».",
+                      "For each mode, the order you want. The simplest : Record, cast your spells in the order you want, then Finish. What stays on you (aura, seal) becomes « keep on you »."))
+                  page.rActif.nom:SetText(T("Utiliser mon cycle à la place du conseillé", "Use my cycle instead of the advised one"))
+                  page.cActif:SetChecked(NS.combat.Reglages().persoActif == true)
+                  page.rMode.nom:SetText(T("Mode", "Mode"))
+                  local morceaux = {}
+                  for i, e in ipairs(NS.combat.Perso(page.mode)) do
+                      local icone = (_G.C_Spell and _G.C_Spell.GetSpellTexture and _G.C_Spell.GetSpellTexture(e.id)) or "Interface\\Icons\\INV_Misc_QuestionMark"
+                      table.insert(morceaux, i .. ". |T" .. tostring(icone) .. ":16|t" .. (e.entretien and "|cff9d9d9d*|r" or ""))
+                  end
+                  local enreg = NS.combat.enregistre == page.mode
+                  page.dSorts:SetText((#morceaux > 0 and table.concat(morceaux, "   ") or T("Vide : le cycle conseillé est utilisé pour ce mode.", "Empty : the advised cycle is used for this mode."))
+                      .. (enreg and ("\n|cffff8800" .. T("Enregistrement en cours : lancez vos sorts.", "Recording : cast your spells.") .. "|r") or ""))
+                  page.rActions.nom:SetText("")
+                  page.bEnreg:SetText(enreg and T("Terminer", "Finish") or T("Enregistrer", "Record"))
+                  page.bCopier:SetText(T("Partir du conseillé", "Start from advised"))
+                  page.bEffacer:SetText(T("Effacer", "Clear"))
+                  page.sPartage:SetText(T("Partager", "Share"))
+                  page.dPartage:SetText(T("Votre code de cycle (toute votre classe) se copie ci-dessous (Ctrl+A puis Ctrl+C, Cmd sur Mac). Pour en utiliser un : collez-le, puis Importer. Des cycles partagés vous attendent sur le site.",
+                      "Your cycle code (your whole class) can be copied below (Ctrl+A then Ctrl+C, Cmd on Mac). To use one : paste it, then Import. Shared cycles await you on the website."))
+                  page.rCode.nom:SetText(T("Code", "Code"))
+                  if not page.eCode:HasFocus() then page.eCode:SetText(NS.combat.Exporter()) end
+                  page.bImporter:SetText(T("Importer", "Import"))
+                  page.dMessage:SetText(page.message or "")
               end },
             { cle = "defensifs", icone = "Interface\\Icons\\Spell_Holy_DivineProtection",
               libelle = function() return T("Recharges défensives", "Defensive cooldowns") end,
