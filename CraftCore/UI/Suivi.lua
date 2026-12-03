@@ -238,7 +238,11 @@ local function ObjectifsDeProgression(liste)
                     -- Sans recette nouvelle, le rang vise n'est pas atteint :
                     -- le meme calcul, recettes a apprendre comprises, dit lesquelles.
                     local source = plan
-                    if sien.rang < vise and (plan.atteint or sien.rang) < vise then
+                    -- Le plan suivi dit deja ce qu'il faut apprendre (la fenetre
+                    -- montre ce meme plan) : on s'y tient, jamais un autre calcul.
+                    local dejaDit = false
+                    for _, etape in ipairs(plan.etapes or {}) do if etape.apprendre then dejaDit = true break end end
+                    if not dejaDit and sien.rang < vise and (plan.atteint or sien.rang) < vise then
                         -- Le meme plan fige, recettes a apprendre comprises
                         -- (calcule une fois, pas a chaque affichage).
                         local ok, segs = pcall(catalogue.PlansVises, fiche, cle, sien.rang, sien.rangMax, { vise }, true)
