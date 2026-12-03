@@ -1403,6 +1403,36 @@ guidage.PLAN, guidage.Planifier, guidage.OrdreDItineraire = PLAN, Planifier, Ord
 guidage.Grille, guidage.ServicesEtat = Grille, services
 guidage.ServicesSynchrones = function() while not Avancer(100000) do end return services.liste end
 
+-- Un coin de la zone : tout ce qui est a moins de SECTEUR yards de son
+-- centre (environ une minute a pied d'un bout a l'autre). Le coin en cours
+-- reste vise tant qu'il y a quelque chose a y faire ; vide, on passe au coin
+-- qui rapporte le plus pour le chemin a faire : beaucoup d'etapes, pas loin.
+local SECTEUR = 300
+local function Secteur(points, ici, continent, etat)
+    local sx, sy = Echelle(continent)
+    local function D(a, b) return math.sqrt(((a.x - b.x) * sx) ^ 2 + ((a.y - b.y) * sy) ^ 2) end
+    local function Dans(c)
+        local t = {}
+        for _, pt in ipairs(points) do
+            if pt.x and pt.y and D(pt, c) <= SECTEUR then table.insert(t, pt) end
+        end
+        return t
+    end
+    local garde = etat.secteur and Dans(etat.secteur) or {}
+    if #garde > 0 then return garde end
+    local meilleur, note
+    for _, pt in ipairs(points) do
+        if pt.x and pt.y then
+            local n = #Dans(pt)
+            local v = n / (1 + D(ici, pt) / SECTEUR)
+            if not note or v > note then meilleur, note = pt, v end
+        end
+    end
+    if not meilleur then return points end
+    etat.secteur = { x = meilleur.x, y = meilleur.y }
+    return Dans(etat.secteur)
+end
+
 local function EtapesDeQuetes(ids, moi, etat, compte, suite)
     -- Les detours encore a rendre s'ajoutent (une seule fois chacun).
     local d = Detours(moi)
@@ -1476,6 +1506,13 @@ local function EtapesDeQuetes(ids, moi, etat, compte, suite)
     end
     etat.chaine = type(etat.chaine) == "table" and etat.chaine or {}
     local ici = { x = jx, y = jy }
+    -- Vider une zone : coin par coin. On finit tout ce qui se fait dans un
+    -- coin (prendre, faire, rendre) avant d'aller dans le suivant, au lieu de
+    -- traverser la zone pour une seule quete.
+    if type(compte) == "table" and compte.carteZone and #points > 1 then
+        local okS, garde = pcall(Secteur, points, ici, continent, etat)
+        if okS and type(garde) == "table" and #garde > 0 then points = garde end
+    end
     if suite then
         -- Un itineraire : la visite la plus rentable (OrdreDItineraire). En
         -- cas d'erreur, l'ordre simple ci-dessous.
@@ -1776,7 +1813,7 @@ local EtapesDeZone = function(moi, pc, etat, compte, carteZone)
         return nil, "loin", L.ZONE_NOTHING_NOW .. "\n|cffb3b3b3" .. Titre(attendre.id, moi) .. " : " .. tostring(attendre.texte or "") .. "|r"
     end
     -- Nouvelle phase : la cible d'avant ne compte plus.
-    if etat.phaseZone ~= phase then etat.phaseZone, etat.plan, etat.chaine = phase, nil, {} end
+    if etat.phaseZone ~= phase then etat.phaseZone, etat.plan, etat.chaine, etat.secteur = phase, nil, {}, nil end
     compte.carteZone = carteZone
     compte.zoneSeule = phase == "ici" and carteZone or nil
     compte.auPassage = auPassage
