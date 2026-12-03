@@ -2100,6 +2100,15 @@ local function DessinerObjectifs(y, objectifs, vue)
                 -- Regle ferme, rang vise compris : Creer ne s'active qu'a 100 %,
                 -- tout reuni et dans les sacs.
                 local toutEnSacs = (o.pct or 0) >= 1
+                -- Il reste une recette a apprendre (le pourcentage ne dit donc
+                -- pas 100) : les etapes deja connues se font quand meme, des
+                -- que toutes les matieres sont la (verifie dans les sacs plus bas).
+                if not toutEnSacs and o.recetteManquante then
+                    toutEnSacs = #(o.matieres or {}) > 0
+                    for _, m in ipairs(o.matieres or {}) do
+                        if (m.possede or 0) < (m.requis or 0) then toutEnSacs = false break end
+                    end
+                end
                 if o.alternatives then
                     -- Caisse : un seul pack complet dans les sacs suffit.
                     toutEnSacs = false
