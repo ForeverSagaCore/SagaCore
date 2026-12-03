@@ -28,9 +28,10 @@ end
 --   rares : la mort d'un rare que le joueur, son familier ou son groupe a
 --   touche (ou dont il a donne le coup fatal).
 local journalOuvert = false
-local function SuivreLeJournal()
-    if not journalOuvert then journalOuvert = pcall(cadre.RegisterEvent, cadre, "COMBAT_LOG_EVENT_UNFILTERED") end
-end
+-- Sur WoW Forever, le journal de combat est interdit aux add-ons : s'y
+-- abonner declenche « action bloquee » et souille l'interface du jeu
+-- (taint.log). On ne s'y abonne donc plus du tout.
+local function SuivreLeJournal() end
 
 local AFFILIATION = 0x7 -- moi, mon groupe, mon raid (COMBATLOG_OBJECT_AFFILIATION_*)
 local idDe, nIds = {}, 0
