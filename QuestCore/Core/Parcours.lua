@@ -604,11 +604,7 @@ do
         end
         local change = false
         for _, id in ipairs(donne) do
-            -- Une quete grise peut etre simplement masquee par le jeu (quetes
-            -- de bas niveau non affichees) : on ne conclut que si le PNJ en
-            -- montre deja d'autres grises.
-            if not proposees[id] and not Faite(p, id) and not EnCours(p, id) and p.nonProposees[id] ~= p.niveau
-                and (grisesVisibles or not Grise(id, p)) then
+            if not proposees[id] and not Faite(p, id) and not EnCours(p, id) and p.nonProposees[id] ~= p.niveau then
                 p.nonProposees[id] = p.niveau
                 change = true
             elseif proposees[id] and p.nonProposees[id] then

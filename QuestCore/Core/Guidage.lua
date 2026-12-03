@@ -1783,6 +1783,9 @@ function guidage.PlanDeZone(moi, ids, continent, carteZone, ici)
     local donneurs, receveurs, lieux = {}, {}, {}
     for _, id in ipairs(ids) do
         local e = NS.parcours.EtatEtape(moi, id)
+        -- Une quete d'un metier que vous n'avez pas : jamais dans le plan.
+        local CMq = NS.classeMetiers
+        if e == "prendre" and CMq and CMq.PasPourMoi and CMq.PasPourMoi(id) then e = nil end
         if e == "prendre" or e == "cours" or e == "rendre" then
             local q = { id = id, etat = e }
             if e == "prendre" then

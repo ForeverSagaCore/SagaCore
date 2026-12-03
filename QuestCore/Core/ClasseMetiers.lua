@@ -171,16 +171,39 @@ end
 -- (« Introduction au camping : la forge »...), sans metier dans la base :
 -- la sienne est celle dont le titre porte le nom d'un de vos metiers.
 local CAMPING = -666
+-- Les noms de metiers (francais et anglais) : une quete de camping qui en
+-- nomme un que vous n'avez pas n'est pas pour vous.
+local NOMS_METIERS = { "alchimie", "alchemy", "forge", "blacksmithing", "enchantement", "enchanting",
+    "ingénierie", "engineering", "herboristerie", "herbalism", "travail du cuir", "leatherworking",
+    "dépeçage", "skinning", "couture", "tailoring", "minage", "mining", "pêche", "fishing",
+    "cuisine", "cooking", "secourisme", "first aid" }
+local function EstCamping(id)
+    if tonumber(Lire("QuestDB", id, "zoneOrSort")) == CAMPING then return true end
+    for _, t in ipairs({ NS.ref.NomDeQuete and NS.ref.NomDeQuete(id), Lire("QuestDB", id, "name") }) do
+        if type(t) == "string" and t:lower():find("camping", 1, true) then return true end
+    end
+    return false
+end
 function CM.PasPourMoi(id)
     Relire()
-    if tonumber(Lire("QuestDB", id, "zoneOrSort")) == CAMPING then
-        local titre = Lire("QuestDB", id, "name")
-        if type(titre) ~= "string" then return true end
-        titre = titre:lower()
-        for _, nom in ipairs(mesNoms) do
-            if titre:find(nom, 1, true) then return false end
+    if EstCamping(id) then
+        -- Le titre (dans la langue du jeu et en anglais) nomme le metier.
+        local titres = {}
+        for _, t in ipairs({ NS.ref.NomDeQuete and NS.ref.NomDeQuete(id), Lire("QuestDB", id, "name") }) do
+            if type(t) == "string" then table.insert(titres, t:lower()) end
         end
-        return true
+        local metierNomme = false
+        for _, t in ipairs(titres) do
+            for _, nom in ipairs(mesNoms) do
+                if t:find(nom, 1, true) then return false end
+            end
+            for _, nom in ipairs(NOMS_METIERS) do
+                if t:find(nom, 1, true) then metierNomme = true end
+            end
+        end
+        -- Un metier nomme qui n'est pas le votre : pas pour vous. Aucun
+        -- metier nomme : on ne juge pas.
+        if metierNomme then return true end
     end
     local metier = CM.MetierDeQuete(id)
     if not metier then return false end

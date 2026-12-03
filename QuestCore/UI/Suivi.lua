@@ -365,7 +365,9 @@ local function Poser(index, y, texte, options)
     local corps = cadre.corps
     local l = Ligne(index)
     local retrait = options.retrait or 0
-    if options.separateur then y = y + 14 end
+    if options.separateur then y = y + 14 + (options.guider and 6 or 0) end
+    -- Le bouton Guider deborde de sa ligne : jamais colle au trait du haut.
+    if options.guider and not options.separateur and y < 8 then y = y + 8 end
     -- Mini filet : plus fin et plus serre, sous nos objectifs, avant ceux
     -- du groupe.
     if options.miniFilet then y = y + 9 end
