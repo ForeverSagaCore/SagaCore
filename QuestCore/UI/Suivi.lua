@@ -2814,6 +2814,10 @@ function suivi.Rendre()
                 r.gauche:SetFontObject("GameFontHighlightSmall")
                 r.gauche:ClearAllPoints()
                 r.gauche:SetPoint("LEFT", r, "LEFT", 14, 0)
+                -- Jamais au-dela du bord : une ligne trop longue est coupee.
+                r.gauche:SetPoint("RIGHT", r, "RIGHT", -6, 0)
+                r.gauche:SetJustifyH("LEFT")
+                if r.gauche.SetWordWrap then r.gauche:SetWordWrap(false) end
                 r.gauche:SetText(d.texte)
                 r.gauche:SetTextColor(d.couleur[1], d.couleur[2], d.couleur[3])
                 r.gauche:Show()
