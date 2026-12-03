@@ -1459,9 +1459,10 @@ local function PoserReperes(idCarte)
     for _, b in ipairs(vue.lieux or {}) do b:Hide() end
     vue.nLieux = 0
     local cc = _G.CraftCoreAPI
-    -- Pendant le guidage d'un trajet de quetes : rien que le trajet.
-    local guideQuetes = Suite and Suite.GuidageActif and Suite.GuidageActif("QuestCore")
-    if cc and cc.Lieux and Suite and Suite.PionRecolte and not guideQuetes then
+    -- Les lieux de recolte suivent leur filtre (Minerais, Herbes...), meme
+    -- pendant le guidage d'un trajet de quetes : le choix du joueur passe
+    -- avant, rien ne les cache a sa place.
+    if cc and cc.Lieux and Suite and Suite.PionRecolte then
         local ok, lieux = pcall(cc.Lieux, idCarte)
         vue.lieux = vue.lieux or {}
         local garder = {}
