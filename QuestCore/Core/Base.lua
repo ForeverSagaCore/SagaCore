@@ -104,9 +104,28 @@ local function Acteurs(liste)
             table.insert(noms, zone and (nom .. " (" .. zone .. ")") or nom)
         end
     end
+    -- Un objet du monde (coffre, tonneau...) : sa zone et l'endroit exact,
+    -- sinon personne ne sait ou le chercher.
     for _, idObjet in ipairs(liste[2] or {}) do
         local nom = Lire("ObjectDB", idObjet, "name")
-        if nom then table.insert(noms, nom) end
+        if nom then
+            local lieux = Lire("ObjectDB", idObjet, "spawns")
+            local zone, x, y, n = nil, nil, nil, 0
+            for idZone, pts in pairs(type(lieux) == "table" and lieux or {}) do
+                for _, pt in ipairs(type(pts) == "table" and pts or {}) do
+                    n = n + 1
+                    if n == 1 then zone, x, y = idZone, tonumber(pt[1]), tonumber(pt[2]) end
+                end
+            end
+            local nomZone = NomDeZone(zone or Lire("ObjectDB", idObjet, "zoneID"))
+            if nomZone and x and y and n <= 3 then
+                table.insert(noms, string.format("%s (%s %.0f, %.0f)", nom, nomZone, x, y))
+            elseif nomZone then
+                table.insert(noms, nom .. " (" .. nomZone .. ")")
+            else
+                table.insert(noms, nom)
+            end
+        end
     end
     for _, idObjetSac in ipairs(liste[3] or {}) do
         local nom = Lire("ItemDB", idObjetSac, "name")
@@ -152,6 +171,12 @@ function ref.OuSeFait(id)
     return nil
 end
 function ref.Receveurs(id) return Acteurs(Lire("QuestDB", id, "finishedBy")) end
+-- Rendue a un objet du monde (pas a un personnage) : on ne « rend » pas, on
+-- le trouve et on le fouille.
+function ref.RenduAUnObjet(id)
+    local fin = Lire("QuestDB", id, "finishedBy")
+    return type(fin) == "table" and not (type(fin[1]) == "table" and fin[1][1]) and type(fin[2]) == "table" and fin[2][1] ~= nil
+end
 
 -- Objets a rapporter pour une quete en cours d'un personnage :
 -- { objet, requis, n } ; les objectifs "objet" du journal, dans l'ordre de la

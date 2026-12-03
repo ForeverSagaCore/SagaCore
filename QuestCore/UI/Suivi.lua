@@ -900,7 +900,7 @@ local function RendreQuete(moi, quetes, id, index, y, prefixe)
         if q.complete == true then
             local receveurs = NS.ref.Receveurs(id)
             index = index + 1
-            y = Poser(index, y, receveurs[1] and string.format(L.TRACK_TURN_IN, SansSecondNom(receveurs[1]))
+            y = Poser(index, y, receveurs[1] and string.format(NS.ref.RenduAUnObjet(id) and L.TRACK_FIND_OBJECT or L.TRACK_TURN_IN, SansSecondNom(receveurs[1]))
                 or L.DONE, { retrait = 22, couleur = { 0.31, 0.82, 0.41 },
                 pion = pionQ, voir = voirQ, margeDroite = pionQ and 42 or nil })
         elseif q.complete == -1 then
@@ -1828,15 +1828,15 @@ local function RendrePlan(moi, pc, index, y)
             if ouverte and e ~= "cours" then
                 -- Ce qu'il y a a savoir : chez qui la prendre ou la rendre, et
                 -- ce qu'elle demande.
-                local function Pnj(champ)
-                    local l = NS.ref.Lire("QuestDB", id, champ)
-                    local pid = type(l) == "table" and type(l[1]) == "table" and l[1][1]
-                    return pid and NS.ref.Lire("NpcDB", pid, "name") or nil
-                end
-                local qui = e == "rendre" and Pnj("finishedBy") or Pnj("startedBy")
+                -- Personnages et objets du monde (avec leur endroit).
+                local champ = NS.ref.Lire("QuestDB", id, e == "rendre" and "finishedBy" or "startedBy")
+                local parQuelquUn = type(champ) == "table" and ((type(champ[1]) == "table" and champ[1][1]) or (type(champ[2]) == "table" and champ[2][1]))
+                local liste = parQuelquUn and (e == "rendre" and NS.ref.Receveurs(id) or NS.ref.Donneurs(id)) or {}
+                local qui = liste[1]
                 if qui then
+                    local modele = e == "rendre" and (NS.ref.RenduAUnObjet(id) and L.TRACK_FIND_OBJECT or L.GUIDE_DO_TURNIN) or L.GUIDE_DO_PICKUP
                     index = index + 1
-                    y = Poser(index, y, string.format(e == "rendre" and L.GUIDE_DO_TURNIN or L.GUIDE_DO_PICKUP, qui),
+                    y = Poser(index, y, string.format(modele, qui),
                         { retrait = 30, uneLigne = true, couleur = { 0.8, 0.8, 0.8 }, police = "GameFontNormalSmall", petit = true })
                 end
                 local textes = NS.ref.Lire("QuestDB", id, "objectivesText")
@@ -4301,7 +4301,7 @@ end
 local function DetailsDeRendu(q, id)
     local receveurs = id and NS.ref.Receveurs(id) or {}
     local ligne1 = L.BANNER_DONE
-    if receveurs[1] then ligne1 = ligne1 .. "   " .. string.format(L.TRACK_TURN_IN, SansSecondNom(receveurs[1])) end
+    if receveurs[1] then ligne1 = ligne1 .. "   " .. string.format(NS.ref.RenduAUnObjet(id) and L.TRACK_FIND_OBJECT or L.TRACK_TURN_IN, SansSecondNom(receveurs[1])) end
     local morceaux = {}
     local r = q and q.recompenses or {}
     if (tonumber(r.xp) or 0) > 0 then table.insert(morceaux, NS.ref.NombreLisible(r.xp) .. " XP") end

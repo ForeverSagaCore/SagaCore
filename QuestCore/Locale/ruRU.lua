@@ -40,6 +40,7 @@ L.MINIMAP_TIP_DRAG = "Перетащить: двигать вокруг мини
 L.TRACK_TITLE = "Задания (%d)"
 L.TRACK_NONE = "Нет текущих заданий."
 L.TRACK_TURN_IN = "Сдать: %s"
+L.TRACK_FIND_OBJECT = "Найти : %s"
 L.TRACK_OTHERS = "Есть у %s"
 L.TRACK_OPEN_TIP = "Открыть QuestCore"
 L.MINIMAP_TIP_TRACK = "ПКМ: показать или скрыть список заданий"
