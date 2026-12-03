@@ -246,8 +246,9 @@ local function EtatDe(p, id, dispo, avecRetirees)
     if q then return (q.complete == true) and "rendre" or "cours" end
     -- Prenable maintenant (disponibles.Liste) : a prendre, quel que soit son niveau.
     -- Une quete d'un metier que vous n'avez pas : elle ne vous concerne pas.
-    local CMq = NS.classeMetiers
-    if CMq and CMq.PasPourMoi and CMq.PasPourMoi(id) then return nil end
+    -- Ecartee (le donneur ne la propose pas, metier impossible) : elle ne
+    -- compte plus dans la zone (le 100 % reste atteignable).
+    if NS.parcours.Ecartee and NS.parcours.Ecartee(p, id) then return nil end
     if dispo[id] then return "prendre" end
     local retiree = NS.histoire.Retiree(id) or (NS.ref.Retiree and NS.ref.Retiree(id))
     if retiree then return avecRetirees and "retiree" or nil end
@@ -270,6 +271,9 @@ local dyn, cleDyn
 local function Signature(p)
     local n, journal = 0, {}
     for _ in pairs(p.faites or {}) do n = n + 1 end
+    local ecartees = 0
+    for _ in pairs(type(p.nonProposees) == "table" and p.nonProposees or {}) do ecartees = ecartees + 1 end
+    n = n .. "e" .. ecartees
     for id, q in pairs(p.quetes or {}) do table.insert(journal, id .. (q.complete == true and "r" or "")) end
     table.sort(journal)
     return table.concat({ tostring(p.cle), tostring(p.niveau), n, table.concat(journal, ","),

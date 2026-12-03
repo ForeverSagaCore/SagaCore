@@ -626,7 +626,12 @@ do
                 change = true
             end
         end
-        if change and NS.suivi and NS.suivi.Rendre then pcall(NS.suivi.Rendre) end
+        if change then
+            -- Le guidage se recalcule tout de suite (le plan sans ces quetes).
+            local S = NS.suite or _G.CoreSuite
+            if S and S.Invalider then pcall(S.Invalider) end
+            if NS.suivi and NS.suivi.Rendre then pcall(NS.suivi.Rendre) end
+        end
     end
     local f = CreateFrame("Frame")
     for _, ev in ipairs({ "GOSSIP_SHOW", "QUEST_GREETING", "QUEST_DETAIL", "PLAYER_TARGET_CHANGED",

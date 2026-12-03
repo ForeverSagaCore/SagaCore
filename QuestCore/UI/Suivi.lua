@@ -1571,7 +1571,9 @@ RendreEtapeBase = function(moi, id, rang, e, index, y, pion)
         -- Le rond du jeu comme toute quete : a prendre (point d'exclamation),
         -- ou en attente d'un prerequis (gris, comme la suite d'une suite).
         marque = attente and "suite" or "prendre",
-        couleur = attente and { 0.6, 0.6, 0.6 } or { 1, 0.82, 0 },
+        -- En attente (quete d'avant, niveau) : en blanc ; le gris reste
+        -- reserve aux quetes de bas niveau.
+        couleur = attente and { 0.9, 0.9, 0.9 } or { 1, 0.82, 0 },
         -- Repliee : la ligne du titre seule, sans icones (memes ecarts partout).
         survol = function(tt)
             NS.ref.InfobulleDeLaBase(tt, idE, moi)
@@ -1780,14 +1782,23 @@ local function RendrePlan(moi, pc, index, y)
             if not der or der.nom ~= a.nom then der = { nom = a.nom, ids = {}, vus = {} } table.insert(arrets, der) end
             for _, l in ipairs({ a.prendre, a.faire, a.rendre }) do
                 for _, id in ipairs(l or {}) do
-                    if not der.vus[id] then der.vus[id] = true table.insert(der.ids, id) end
+                    -- Seulement ce qui reste a faire maintenant : une quete
+                    -- ecartee ou rendue entre deux calculs n'apparait plus.
+                    local e = NS.parcours.EtatEtape(moi, id)
+                    if not der.vus[id] and (e == "prendre" or e == "cours" or e == "rendre") then
+                        der.vus[id] = true table.insert(der.ids, id)
+                    end
                 end
             end
         end
+        local gardes = {}
+        for _, a in ipairs(arrets) do if #a.ids > 0 then table.insert(gardes, a) end end
+        arrets = gardes
         local MARQUE = { prendre = "prendre", cours = false, rendre = true }
         local ETAT = { prendre = L.STORY_TO_TAKE, cours = L.TRACK_SECTION_ACTIVE, rendre = L.TRACK_SECTION_DONE }
         local COUL = { prendre = { 1, 0.82, 0 }, cours = { 1, 0.82, 0 }, rendre = { 0.31, 0.82, 0.41 } }
         local premier = arrets[1]
+        if not premier then return index, y end
         index = index + 1
         y = Poser(index, y, string.format(L.ROUTE_PLAN_GO, premier.nom or ""), { uneLigne = true, couleur = { 1, 0.82, 0 },
             police = "GameFontNormal" }) + 4
@@ -2362,7 +2373,7 @@ RendreVueParcours = function(moi, index, y)
                     end
                 end
                 Etapes(aPrendre, L.STORY_TO_TAKE, { 1, 0.82, 0 })
-                Etapes(plusTard, L.ROUTE_GROUP_TODO, { 0.7, 0.7, 0.7 })
+                Etapes(plusTard, L.ROUTE_GROUP_TODO, { 0.9, 0.9, 0.9 })
                 -- Les quetes a rendre toujours sous celles a faire.
                 if #aRendreEnBas > 0 then
                     Groupe(L.TRACK_SECTION_DONE, #aRendreEnBas, { 1, 0.6, 0.2 })
