@@ -259,6 +259,13 @@ local function ObjectifsDeProgression(liste)
                     local cleM = tostring(fiche.cle) .. ":" .. tostring(cle) .. ":" .. tostring(vise)
                     if sien.rang >= vise then g.aApprendre[cleM] = nil return {} end
                     local memo = type(g.aApprendre[cleM]) == "table" and g.aApprendre[cleM] or {}
+                    -- Une recette d'un ancien calcul, que le plan actuel ne
+                    -- demande plus et pas apprise : elle n'est plus a apprendre
+                    -- (sinon elle bloquerait Creer pour rien). Les apprises
+                    -- restent, en vert.
+                    for idM in pairs(memo) do
+                        if not vus[tonumber(idM) or idM] and not catalogue.EstApprise(tonumber(idM) or idM) then memo[idM] = nil end
+                    end
                     for _, r in ipairs(trouvees) do
                         local ancien = type(memo[tostring(r.id)]) == "table" and memo[tostring(r.id)] or {}
                         memo[tostring(r.id)] = { nom = r.nom or tostring(r.id), rang = rangsRequis[r.id],
