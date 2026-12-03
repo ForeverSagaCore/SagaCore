@@ -456,7 +456,8 @@ DessinerPortrait = function(liste, r)
     if not portrait.cadre then
         portrait.cadre = CreateFrame("Frame", "AuraCoreConsommables", UIParent)
         portrait.cadre:SetSize(1, 1)
-        portrait.cadre:SetFrameStrata("MEDIUM")
+        -- Avec le portrait, sous toutes les fenetres (jamais par-dessus).
+        portrait.cadre:SetFrameStrata((_G.PlayerFrame and _G.PlayerFrame:GetFrameStrata()) or "LOW")
     end
     local cadre = portrait.cadre
     local ancre = PortraitJoueur()

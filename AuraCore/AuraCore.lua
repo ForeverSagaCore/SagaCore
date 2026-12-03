@@ -153,7 +153,7 @@ do
         -- clair, a sa couleur : pose au-dessus du nom de la cible, sans cadre.
         local p = CreateFrame("Frame", "AuraCorePastilleCible", UIParent)
         p:SetSize(120, 16)
-        p:SetFrameStrata("MEDIUM")
+        p:SetFrameStrata("LOW") -- sous toutes les fenetres
         p.icone = p:CreateTexture(nil, "ARTWORK")
         p.icone:SetSize(14, 14)
         p.icone:SetPoint("RIGHT", p, "RIGHT", 0, 0)
@@ -569,6 +569,7 @@ do
     local function ConstruireBarre()
         if barre then return barre end
         local b = CreateFrame("Frame", "AuraCoreCycle", UIParent)
+        b:SetFrameStrata("LOW") -- sous toutes les fenetres
         b:SetSize(TAILLE * 6, TAILLE + 18)
         b:SetMovable(true)
         -- Tout le bloc se glisse a la souris (titre ou icones).
