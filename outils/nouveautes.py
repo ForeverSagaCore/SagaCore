@@ -121,6 +121,7 @@ TITRES = {
     "4.0.3": "Le cycle de sorts plus juste",
     "4.0.4": "Le cycle du paladin complet",
     "4.0.5": "Le cycle devient une liste de priorités",
+    "4.0.6": "Un cycle de combat, lisible",
 }
 
 # Versions sans fichier de notes : ce qu'elles ont apporte.

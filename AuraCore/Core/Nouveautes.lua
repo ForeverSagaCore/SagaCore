@@ -2,12 +2,19 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 4000005
+local VERSION = 4000006
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
     { cle = "s4.0", titre = "4.0 : AuraCore 2 et le centre à la manette", periode = "03/12 au 03/12/2026", resume = "AuraCore devient un compagnon de combat : cycle de sorts en bêta, recharges défensives, consommables autour du portrait, pastille de la cible, tout réglable. Dans toute la suite, la manette contrôle le centre de la fenêtre et rien d'autre.", versions = {
+        { v = "4.0.6", date = "03/12/2026", titre = "Un cycle de combat, lisible", blocs = {
+            { "p", "AuraCore : le cycle de sorts ne garde que le combat, et devient lisible." },
+            { "h", "AuraCore" },
+            { "li", "**Un cycle de combat, rien d'autre.** Bénédictions, auras, Fureur vertueuse, armures, cris et aspects quittent le cycle : ils restent dans l'anneau d'AuraCore, comme avant. Seul le sceau du paladin reste dans le cycle, parce qu'il fait partie du combat. Votre propre cycle garde tout ce que vous y mettez." },
+            { "li", "**Un sort lancé s'éteint tout de suite**, même quand le jeu cache le sort lancé en combat : AuraCore le reconnaît au bouton d'action pressé. Il reste gris avec son temps restant, puis se rallume quand il est de nouveau prêt." },
+            { "li", "**Plus lisible** : le prochain sort est plus grand, cerclé d'or ; ce qui attend est plus petit et gris." },
+        } },
         { v = "4.0.5", date = "03/12/2026", titre = "Le cycle devient une liste de priorités", blocs = {
             { "p", "AuraCore : le cycle de sorts devient une liste de priorités." },
             { "h", "AuraCore" },

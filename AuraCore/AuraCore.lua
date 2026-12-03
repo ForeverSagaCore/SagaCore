@@ -251,6 +251,10 @@ do
     -- Chaque etape : le sort au rang 1, et B pour un entretien (buff, aura,
     -- armure) : il n'est demande que s'il manque.
     local function B(id) return { id = id, entretien = true } end
+    -- Ce qu'on garde sur soi ET qui fait partie du combat (le sceau du
+    -- paladin) : dans le cycle. Les autres B() (benedictions, auras, armures,
+    -- cris, aspects) restent dans l'anneau, jamais dans le cycle.
+    local function S(id) return { id = id, entretien = true, cycle = true } end
     -- Un choix selon ce que vous connaissez : le premier sort appris de la
     -- liste (le meilleur d'abord, le plus courant en dernier).
     local function UN(...) return { choix = { ... } } end
@@ -273,10 +277,10 @@ do
             --   tank, plusieurs cibles : Piete (menace egale sur tous).
             -- Les sorts que vous ne connaissez pas encore (talents, niveau)
             -- n'apparaissent pas : le cycle grandit avec vous.
-            degats = { B(19740), UN(B(20375), B(21084)), 20271, 35395, 26573, 879, 20473, 24275 },
-            degatsMulti = { B(19740), UN(B(20375), B(21084)), 26573, 20271, 2812, 35395 },
-            tank = { B(25780), B(465), UN(B(31801), B(53736), B(21084)), 20271, 20925, 26573, 31935, 35395 },
-            tankMulti = { B(25780), B(465), B(21084), 26573, 20925, 31935, 20271, 2812 } },
+            degats = { UN(S(20375), S(21084)), 20271, 35395, 26573, 879, 20473, 24275 },
+            degatsMulti = { UN(S(20375), S(21084)), 26573, 20271, 2812, 35395 },
+            tank = { UN(S(31801), S(53736), S(21084)), 20271, 20925, 26573, 31935, 35395 },
+            tankMulti = { S(21084), 26573, 20925, 31935, 20271, 2812 } },
         HUNTER = {
             degats = { B(13165), 1130, 1978, 19434, 3044, 2643, 2973, 1495 },
             degatsMulti = { B(13165), 1130, 13813, 2643, 1510, 2643 } },
@@ -528,7 +532,8 @@ do
                 e = retenu or e.choix[#e.choix]
             end
             local id = type(e) == "table" and e.id or e
-            if Connu(id) then table.insert(t, { id = id, entretien = type(e) == "table" and e.entretien or nil }) end
+            local hors = type(e) == "table" and e.entretien and not e.cycle
+            if Connu(id) and not hors then table.insert(t, { id = id, entretien = type(e) == "table" and e.entretien or nil }) end
         end
         C.Persos()[mode] = t
     end
@@ -770,6 +775,7 @@ do
         local mode, cycles = Mode()
         if mode ~= etat.mode then etat.mode, etat.fait = mode, {} end
         local liste, vus = {}, {}
+        local perso = cycles ~= (CYCLES[Classe() or ""] or {})
         for _, e in ipairs(cycles[mode] or {}) do
             -- Un choix : le premier sort connu de la liste.
             if type(e) == "table" and e.choix then
@@ -782,8 +788,12 @@ do
             end
             local id = type(e) == "table" and e.id or e
             local entretien = type(e) == "table" and e.entretien or false
+            -- Le cycle, c'est le combat : buffs, auras et benedictions vont a
+            -- l'anneau (sauf le sceau, qui fait partie du combat).
+            -- Votre propre cycle garde tout ce que vous y avez mis.
+            local horsCycle = entretien and not (type(e) == "table" and e.cycle) and not perso
             local nom, icone = InfoSort(id)
-            if nom and Connu(id) and PourCetteCible(id) and not vus[nom] then
+            if nom and not horsCycle and Connu(id) and PourCetteCible(id) and not vus[nom] then
                 -- Une liste de priorites : chaque sort une seule fois.
                 local k = nom .. "#1"
                 vus[nom] = 1
@@ -1006,7 +1016,7 @@ do
         if f.rang then f.rang:SetParent(f.dessus) end
         if f.coche then f.coche:SetParent(f.dessus) end
     end
-    local function PoserRecharge(f, nom)
+    local function PoserRecharge(f, nom, estime)
         PreparerRecharge(f)
         local cd = f.cd
         f.duree:SetText("")
@@ -1046,6 +1056,17 @@ do
             return
         end
         f.cdExp = nil
+        -- Valeurs cachees : notre estimation (dernier lancer + recharge de base).
+        if estime and estime > 0.2 and estime < math.huge then
+            cd:Clear()
+            if cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(true) end
+            local fin = GetTime() + estime
+            local base = cdBase[nom] or 1.5
+            pcall(cd.SetCooldown, cd, fin - math.max(base, estime), math.max(base, estime))
+            if estime > 1.6 then f.duree:SetText(Court(estime)) end
+            if f.rang then f.rang:SetShown(place == "interieur" and estime <= 1.6) end
+            return
+        end
         if gcd or debut == nil then cd:Clear() return end
         if cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(false) end
         pcall(cd.SetCooldown, cd, debut, duree)
@@ -1127,7 +1148,9 @@ do
     function C.DessinerRecharges()
         local b = barre
         if not (b and b:IsShown()) then return end
-        for _, f in ipairs(b.icones or {}) do if f:IsShown() and f.nom then pcall(PoserRecharge, f, f.nom) end end
+        for _, f in ipairs(b.icones or {}) do
+            if f:IsShown() and f.nom then pcall(PoserRecharge, f, f.nom, f.estimeFin and (f.estimeFin - GetTime()) or nil) end
+        end
         for _, f in ipairs(b.defs or {}) do if f:IsShown() and f.nom then pcall(PoserRecharge, f, f.nom) end end
     end
     function C.Dessiner()
@@ -1155,6 +1178,8 @@ do
             -- Valeurs cachees (en combat) : d'apres le dernier lancer et la recharge de base.
             local l, c = etat.lance[x.nom], cdBase[x.nom]
             if l and c and c > 1.5 then return math.max(0, l + c - maintenant) end
+            -- Recharge inconnue : grise au moins le temps global apres le lancer.
+            if l and maintenant - l < 1.5 then return 1.5 - (maintenant - l) end
             return 0
         end
         local prochain, plusTot
@@ -1192,11 +1217,18 @@ do
             -- La coche : seulement ce qui est deja sur vous.
             f.coche:SetShown(dejaLa)
             -- Le prochain : plus grand, anneau dore vif ; les autres, anneau terne.
-            f:SetScale(1)
-            f.bordure:SetVertexColor(f.prochain and 1 or 0.7, f.prochain and 0.85 or 0.7, f.prochain and 0.3 or 0.7)
+            -- Le prochain ressort : plus grand, anneau dore ; ce qui attend
+            -- est plus petit et gris, avec son temps restant.
+            local ech = f.prochain and 1.3 or (attente and 0.85 or 1)
+            f:SetScale(ech)
+            f:ClearAllPoints()
+            f:SetPoint("CENTER", b, "LEFT", ((i - 1) * (TAILLE + 8) + 4 + TAILLE / 2) / ech, -8 / ech)
+            f.bordure:SetVertexColor(f.prochain and 1 or 0.6, f.prochain and 0.82 or 0.6, f.prochain and 0.2 or 0.6)
             f.rang:SetText(i)
             f:Show()
-            pcall(PoserRecharge, f, s.nom)
+            local est = (not dejaLa) and s.reste or nil
+            f.estimeFin = (est and est > 0.2 and est < math.huge) and (GetTime() + est) or nil
+            pcall(PoserRecharge, f, s.nom, est)
         end
         for i = n + 1, #b.icones do b.icones[i]:Hide() end
         b.conseil:SetShown(r.explication ~= false)
@@ -1231,8 +1263,29 @@ do
         pcall(C.DessinerDefensifs)
     end
     -- Un sort lance : sa premiere place pas encore faite est cochee.
+    -- L'appui sur un bouton d'action dit quel sort part, meme quand le jeu
+    -- cache l'identifiant du sort lance en combat.
+    local appui = { id = nil, t = 0 }
+    local function Appui(id)
+        if type(id) == "number" and not Secret(id) then appui.id, appui.t = id, GetTime() end
+    end
+    if hooksecurefunc then
+        pcall(hooksecurefunc, "UseAction", function(slot)
+            local ok, genre, id = pcall(GetActionInfo, slot)
+            if not ok or Secret(genre) or Secret(id) then return end
+            if genre == "spell" then Appui(id)
+            elseif genre == "macro" and GetMacroSpell then
+                local okM, idM = pcall(GetMacroSpell, id)
+                if okM then Appui(idM) end
+            end
+        end)
+        if _G.CastSpellByID then pcall(hooksecurefunc, "CastSpellByID", function(id) Appui(id) end) end
+    end
     local function Lance(idSort)
-        if idSort == nil or Secret(idSort) then return end
+        if idSort == nil or Secret(idSort) then
+            if appui.id and GetTime() - appui.t < 2 then idSort = appui.id else return end
+        end
+        appui.id = nil
         local nom = InfoSort(idSort)
         if not nom then return end
         -- Enregistrement de votre cycle : le sort s'ajoute ; s'il reste sur
