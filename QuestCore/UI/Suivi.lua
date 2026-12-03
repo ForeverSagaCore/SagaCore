@@ -1789,7 +1789,7 @@ local function RendrePlan(moi, pc, index, y)
         local COUL = { prendre = { 1, 0.82, 0 }, cours = { 1, 0.82, 0 }, rendre = { 0.31, 0.82, 0.41 } }
         local premier = arrets[1]
         index = index + 1
-        y = Poser(index, y, L.ROUTE_PLAN_NOW .. "  " .. (premier.nom or ""), { uneLigne = true, couleur = { 1, 0.82, 0 },
+        y = Poser(index, y, string.format(L.ROUTE_PLAN_GO, premier.nom or ""), { uneLigne = true, couleur = { 1, 0.82, 0 },
             police = "GameFontNormal" }) + 4
         for _, id in ipairs(premier.ids) do
             local e = NS.parcours.EtatEtape(moi, id)
@@ -2146,7 +2146,7 @@ RendreVueParcours = function(moi, index, y)
                 for rang, id in ipairs(pc.etapes) do
                     local e = NS.parcours.EtatEtape(moi, id)
                     -- Une quete d'un metier que vous n'avez pas : pas montree.
-                    if e == "prendre" and CMq and CMq.PasPourMoi and CMq.PasPourMoi(id) then e = "horsSujet" end
+                    if e == "ecartee" or (e == "prendre" and CMq and CMq.PasPourMoi and CMq.PasPourMoi(id)) then e = "horsSujet" end
                     local q = moi.quetes[id]
                     -- Une etape rendue dont la suite continue : la suivante
                     -- prend sa place (prise, a rendre ou a prendre).

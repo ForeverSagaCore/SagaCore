@@ -1534,7 +1534,14 @@ local function Commun(def)
             etat.sautees = type(etat.sautees) == "table" and etat.sautees or {}
             etat.sautees[cible.cle] = cible.etatQuete or true
         end
-        etat.plan = nil
+        -- Vider une zone : la quete passee sort du plan tant que son etat ne
+        -- change pas (prise, objectif rempli, rendue).
+        if cible.id then
+            local moi = Moi()
+            etat.passeesZone = type(etat.passeesZone) == "table" and etat.passeesZone or {}
+            etat.passeesZone[cible.id] = moi and NS.parcours.EtatEtape(moi, cible.id) or true
+        end
+        etat.plan, etat.planZone = nil, nil
     end
     -- Arrive sur un lieu d'objectif : il est fait, le suivant est vise.
     def.Arrivee = def.Arrivee or function(_, etat, cible)
@@ -1965,6 +1972,17 @@ local EtapesDeZone = function(moi, pc, etat, compte, carteZone)
     -- Dans la zone : le plan hub / terrains (guidage.PlanDeZone). On vise
     -- seulement l'arret en cours ; le plan se refait quand le journal change.
     if phase == "ici" then
+        -- Les quetes passees a la main (« Suivante ») : hors du plan tant que
+        -- leur etat n'a pas change.
+        if type(etat.passeesZone) == "table" and next(etat.passeesZone) then
+            local garde = {}
+            for _, id in ipairs(ids) do
+                local passee = etat.passeesZone[id]
+                if passee and passee ~= NS.parcours.EtatEtape(moi, id) then etat.passeesZone[id] = nil passee = nil end
+                if not passee then table.insert(garde, id) end
+            end
+            ids = garde
+        end
         local sig = {}
         for _, id in ipairs(ids) do
             local q = moi.quetes and moi.quetes[id]

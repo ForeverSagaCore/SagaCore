@@ -232,7 +232,7 @@ function parcours.Prenable(p, id)
     -- niveau maximum est depasse.
     if parcours.Fermee(p, id) then return false end
     -- Le donneur ne la propose pas (on lui a parle, rien) : pas a ce niveau.
-    if p and type(p.nonProposees) == "table" and p.nonProposees[id] and p.nonProposees[id] == p.niveau then return false end
+    if p and type(p.nonProposees) == "table" and p.nonProposees[id] then return false end
     return parcours.PrerequisRemplis(p, id)
 end
 
@@ -480,17 +480,29 @@ end
 
 -- Etat d'une etape : "faite", "rendre", "cours", "prendre" (disponible
 -- maintenant) ou "attente" (pas encore prenable).
+-- Ecartee : le donneur ne la propose pas (on lui a parle), ou c'est une
+-- quete d'un metier que vous ne pouvez pas apprendre. Elle compte comme
+-- faite pour l'itineraire et n'est plus montree.
+function parcours.Ecartee(p, id)
+    if p and p.quetes and p.quetes[id] then return false end
+    if p and type(p.nonProposees) == "table" and p.nonProposees[id] then return true end
+    local CMq = NS.classeMetiers
+    return CMq and CMq.PasPourMoi and CMq.PasPourMoi(id) or false
+end
+local function Reglee(p, id) return Faite(p, id) or parcours.Ecartee(p, id) end
+
 function parcours.EtatEtape(p, id)
     if Faite(p, id) then return "faite" end
     local q = p and p.quetes and p.quetes[id]
     if q then return (q.complete == true) and "rendre" or "cours" end
+    if parcours.Ecartee(p, id) then return "ecartee" end
     if parcours.Prenable(p, id) then return "prendre" end
     return "attente"
 end
 
 function parcours.Avancement(p, pc)
     local faites = 0
-    for _, id in ipairs(pc.etapes) do if Faite(p, id) then faites = faites + 1 end end
+    for _, id in ipairs(pc.etapes) do if Reglee(p, id) then faites = faites + 1 end end
     local total = #pc.etapes
     local pct = total > 0 and math.floor(faites * 100 / total + 0.5) or 0
     return faites, total, pct
@@ -499,7 +511,7 @@ end
 -- Le compte du guidage (« Etape X sur Y ») avance a chaque geste, pas
 -- seulement quand une quete est rendue : chaque quete compte trois gestes,
 -- la prendre, la faire, la rendre. Une quete prise compte donc deja.
-local GESTES = { faite = 3, rendre = 2, cours = 1, prendre = 0, attente = 0 }
+local GESTES = { faite = 3, ecartee = 3, rendre = 2, cours = 1, prendre = 0, attente = 0 }
 function parcours.AvancementGestes(p, pc)
     local fait = 0
     for _, id in ipairs(pc.etapes or {}) do fait = fait + (GESTES[parcours.EtatEtape(p, id)] or 0) end
@@ -509,7 +521,7 @@ end
 -- Premiere etape pas encore faite : la prochaine chose a faire.
 function parcours.Prochaine(p, pc)
     for rang, id in ipairs(pc.etapes) do
-        if not Faite(p, id) then return rang, id end
+        if not Reglee(p, id) then return rang, id end
     end
     return nil
 end
@@ -604,7 +616,7 @@ do
         end
         local change = false
         for _, id in ipairs(donne) do
-            if not proposees[id] and not Faite(p, id) and not EnCours(p, id) and p.nonProposees[id] ~= p.niveau then
+            if not proposees[id] and not Faite(p, id) and not EnCours(p, id) and not p.nonProposees[id] then
                 p.nonProposees[id] = p.niveau
                 change = true
             elseif proposees[id] and p.nonProposees[id] then
