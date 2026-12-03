@@ -45,7 +45,7 @@ local function Memoire()
 end
 function equipement.Scenario() return tonumber(Memoire().scenario) or 1 end
 function equipement.PoserScenario(n) Memoire().scenario = n end
-function equipement.Categorie() return Memoire().categorie or "craftInterne" end
+function equipement.Categorie() return Memoire().categorie or "possede" end
 function equipement.PoserCategorie(c) Memoire().categorie = c end
 function equipement.FiltreActif(c)
     local f = Memoire().filtres

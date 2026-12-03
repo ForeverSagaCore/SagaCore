@@ -561,6 +561,9 @@ function sources.Candidats(code, fiche, marge)
         if code2 ~= code or not sources.Portable(classe, sous, fiche) then return end
         local req = sources.NiveauRequis(id)
         if req and req > niveauMax then return end
+        -- A portee de main : seulement ce qui s'equipe tout de suite (niveau
+        -- atteint) ; le reste n'est pas encore utile.
+        if categorie == "possede" and req and req > niveau then return end
         entree.id, entree.niveau = id, req
         vus[categorie][id] = true
         table.insert(r[categorie], entree)
