@@ -226,7 +226,7 @@ if not _G.SagaCoreUnifieur then
     end)
 end
 
-local VERSION = 161
+local VERSION = 162
 
 local Suite = _G.CoreSuite
 if Suite and (Suite.version or 0) >= VERSION then
@@ -1813,12 +1813,11 @@ end
 -- Acces direct depuis les fenetres du jeu (essai, mode prive seulement) : dans
 -- chaque fenetre officielle liee a un add-on de la suite, un onglet du jeu en
 -- bas a droite ouvre cet add-on. Metiers et fenetre d'un metier : CraftCore ;
--- fiche du personnage : StuffCore ; journal de quetes : QuestCore ; carte du
+-- journal de quetes : QuestCore ; carte du
 -- monde : MapCore (et QuestCore quand le journal y est ouvert).
 -- ---------------------------------------------------------------------------
 Suite.ACCES_JEU = {
     { fenetres = { "ProfessionsBookFrame", "ProfessionsFrame", "TradeSkillFrame" }, cles = { "CraftCore" } },
-    { fenetres = { "CharacterFrame" }, cles = { "StuffCore" } },
     { fenetres = { "QuestLogFrame" }, cles = { "QuestCore" } },
     { fenetres = { "WorldMapFrame" }, cles = { "MapCore", "QuestCore" } },
 }
