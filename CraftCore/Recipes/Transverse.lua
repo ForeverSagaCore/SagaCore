@@ -134,6 +134,22 @@ function transverse.Candidats(code)
     for cle, fiche in pairs((type(d) == "table" and d.personnages) or {}) do
         -- Un personnage de l'autre camp ne peut ni fabriquer pour celui-ci, ni
         -- lui envoyer quoi que ce soit.
+        --
+        -- Ce qu'il a deja : dans ses propres sacs et sa banque d'abord (un
+        -- objet qui vient de tomber), puis chez ses autres personnages.
+        if cle == cleAffichee or NS.inventaire.MemeCamp(fiche) then
+            for _, entree in ipairs(ObjetsDe(fiche, code)) do
+                table.insert(resultat.possedes, {
+                    objet = entree.objet,
+                    qui = cle,
+                    nomCourt = NomCourt(cle),
+                    ou = entree.ou,
+                    quantite = entree.quantite,
+                    matiere = transverse.MatiereDe(entree.objet),
+                    sousClasse = transverse.SousClasseDe(entree.objet),
+                })
+            end
+        end
         if cle ~= cleAffichee and NS.inventaire.MemeCamp(fiche) then
             for _, entree in ipairs(RecettesDe(fiche, code)) do
                 local objet = entree.recette.objetProduit
@@ -144,17 +160,6 @@ function transverse.Candidats(code)
                     nomCourt = NomCourt(cle),
                     matiere = transverse.MatiereDe(objet),
                     sousClasse = transverse.SousClasseDe(objet),
-                })
-            end
-            for _, entree in ipairs(ObjetsDe(fiche, code)) do
-                table.insert(resultat.possedes, {
-                    objet = entree.objet,
-                    qui = cle,
-                    nomCourt = NomCourt(cle),
-                    ou = entree.ou,
-                    quantite = entree.quantite,
-                    matiere = transverse.MatiereDe(entree.objet),
-                    sousClasse = transverse.SousClasseDe(entree.objet),
                 })
             end
         end
