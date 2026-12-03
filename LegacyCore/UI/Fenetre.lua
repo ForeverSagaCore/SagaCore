@@ -1282,7 +1282,10 @@ end
 
 local function Defiler(sens)
     local d = cadre.defilement
-    local maxi = math.max(0, (cadre.contenu:GetHeight() or 0) - (d:GetHeight() or 0))
+    -- La vraie hauteur defilable, celle du jeu (le contenu peut grandir
+    -- apres coup, une liste de defis par exemple).
+    local maxi = (d.GetVerticalScrollRange and d:GetVerticalScrollRange()) or 0
+    maxi = math.max(maxi, (cadre.contenu:GetHeight() or 0) - (d:GetHeight() or 0), 0)
     d:SetVerticalScroll(math.max(0, math.min(maxi, (d:GetVerticalScroll() or 0) + sens * 60)))
 end
 

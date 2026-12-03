@@ -226,7 +226,7 @@ if not _G.SagaCoreUnifieur then
     end)
 end
 
-local VERSION = 159
+local VERSION = 160
 
 local Suite = _G.CoreSuite
 if Suite and (Suite.version or 0) >= VERSION then
@@ -8907,7 +8907,9 @@ function Suite.FenetreAPages(o)
     end
     local function Deplacer(dx, dy)
         local liste = Elements()
-        if #liste == 0 then Relacher() return end
+        -- Une page sans rien a choisir (un texte, une liste a lire) : la
+        -- croix haut / bas la fait defiler.
+        if #liste == 0 then Relacher() if dy ~= 0 then Defiler(dy) end return end
         local depart = focus and focus:IsVisible() and Boite(focus)
         if not depart then
             table.sort(liste, function(a, b)
