@@ -754,3 +754,5 @@ L.ADD_BUTTON = "Добавить"
 L.INFO_BY = "Сведения: %s"
 L.AH_OR_MATERIAL = "или %s для изготовления, + %d %s"
 L.AH_OR_MATERIAL_ONLY = "или %s для изготовления"
+
+L.GOAL_LEARN_ALL = "Сначала изучить, все %d (нужно для изготовления)"

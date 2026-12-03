@@ -1844,6 +1844,8 @@ local function DessinerObjectifs(y, objectifs, vue)
     local zone = cadreSuivi.zone
     local largeur = LARGEUR_SUIVI - 2 * NS.charte.MARGE - 10
     local nt, ni, nbo, ne, nf = 0, 0, 0, 0, 0
+    local nGA = 0
+    for _, g in ipairs(cadreSuivi.guidesApprendre or {}) do g:Hide() end
     local LIGNE = Police("ObjectiveTrackerLineFont", "GameFontHighlightSmall")
     local TITRE = Police("ObjectiveTrackerHeaderFont", "GameFontNormal")
     local function T(police, taille)
@@ -2027,8 +2029,12 @@ local function DessinerObjectifs(y, objectifs, vue)
                     for _, a in ipairs(objectif.aApprendre or {}) do
                         if not a.appris then
                             if premiere then
+                                local n = 0
+                                for _, a2 in ipairs(objectif.aApprendre or {}) do
+                                    if not a2.appris and not a2.plusTard then n = n + 1 end
+                                end
                                 GameTooltip:AddLine(" ")
-                                GameTooltip:AddLine(L.GOAL_LEARN_WHERE, 1, 0.82, 0)
+                                GameTooltip:AddLine(n > 1 and string.format(L.GOAL_LEARN_ALL, n) or L.GOAL_LEARN_WHERE, 1, 0.82, 0)
                                 premiere = false
                             end
                             -- La recette, ou (le mot court), puis le detail :
@@ -2380,6 +2386,29 @@ local function DessinerObjectifs(y, objectifs, vue)
                         t:SetPoint("LEFT", icone, "RIGHT", 6, 0)
                         t:SetPoint("RIGHT", zone, "TOPLEFT", largeur - 22, -(y + 8))
                         t:SetWordWrap(false)
+                        -- Me guider chez le formateur ou le marchand, sur la ligne.
+                        if not a.appris and not a.plusTard and NS.ActionApprendre then
+                            local okC, nature = pcall(NS.recettes.CommentApprendre, a.recette)
+                            local action = okC and NS.ActionApprendre(a.recette, nature)
+                            if action then
+                                cadreSuivi.guidesApprendre = cadreSuivi.guidesApprendre or {}
+                                nGA = nGA + 1
+                                local g = cadreSuivi.guidesApprendre[nGA]
+                                if not g then
+                                    g = CreateFrame("Button", nil, zone, "UIPanelButtonTemplate")
+                                    cadreSuivi.guidesApprendre[nGA] = g
+                                end
+                                g:ClearAllPoints()
+                                g:SetSize(70, 16)
+                                g:SetPoint("RIGHT", zone, "TOPLEFT", largeur - 2, -(y + 8))
+                                g:SetText(L.RANK_MAX_GUIDE or "")
+                                local txtG = g:GetFontString()
+                                if txtG then Taille(txtG, 10) end
+                                g:SetScript("OnClick", function() pcall(action) end)
+                                g:Show()
+                                t:SetPoint("RIGHT", g, "LEFT", -6, 0)
+                            end
+                        end
                         if ouTexte then
                             local ou = T(LIGNE, TAILLE_LIGNE)
                             ou:ClearAllPoints()
@@ -2484,6 +2513,7 @@ function suivi.Dessiner()
     for _, b in ipairs(cadreSuivi.barres) do b:Hide() end
     for _, b in ipairs(cadreSuivi.boutons) do b:Hide() end
     for _, b in ipairs(cadreSuivi.entetes or {}) do b:Hide() end
+    for _, g in ipairs(cadreSuivi.guidesApprendre or {}) do g:Hide() end
     for _, f in ipairs(cadreSuivi.filets or {}) do f:Hide() end
     if cadreSuivi.filetCommandes then cadreSuivi.filetCommandes:Hide() end
     local vue = Vue()

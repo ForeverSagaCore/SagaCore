@@ -754,3 +754,5 @@ L.ADD_BUTTON = "Añadir"
 L.INFO_BY = "Información de %s"
 L.AH_OR_MATERIAL = "o %s para fabricar, + %d %s"
 L.AH_OR_MATERIAL_ONLY = "o %s para fabricar"
+
+L.GOAL_LEARN_ALL = "Aprender primero, las %d (necesario para fabricar)"

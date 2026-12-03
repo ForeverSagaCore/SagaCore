@@ -1190,3 +1190,5 @@ L.ADD_BUTTON = "Add"
 L.INFO_BY = "Info from %s"
 L.AH_OR_MATERIAL = "or %s to craft, + %d %s"
 L.AH_OR_MATERIAL_ONLY = "or %s to craft"
+
+L.GOAL_LEARN_ALL = "Learn first, all %d (required to craft)"

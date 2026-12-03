@@ -549,7 +549,9 @@ end
 -- Un bouton « Me guider » au bout d'une ligne de recette a apprendre : vers
 -- le formateur (celui de son palier, le plus proche) ou le marchand qui vend
 -- son plan. Rien a guider : pas de bouton.
-local function PoserBoutonGuider(ligne, recette, nature)
+-- Ce que fait « Me guider » pour apprendre une recette (formateur ou
+-- marchand), ou nil si on ne sait pas ou aller.
+local function ActionApprendre(recette, nature)
     local action
     if nature == "RECIPES_HOW_TRAINER" and NS.avisRang and NS.avisRang.FormateurPour and NS.guidage and NS.guidage.MaitreDeMetier then
         local f = NS.avisRang.FormateurPour(recette)
@@ -568,6 +570,11 @@ local function PoserBoutonGuider(ligne, recette, nature)
             action = function() NS.guidage.Marchand(objet) end
         end
     end
+    return action
+end
+NS.ActionApprendre = ActionApprendre
+local function PoserBoutonGuider(ligne, recette, nature)
+    local action = ActionApprendre(recette, nature)
     if not action then return end
     if not ligne.guider then
         ligne.guider = CreateFrame("Button", nil, ligne, "UIPanelButtonTemplate")
