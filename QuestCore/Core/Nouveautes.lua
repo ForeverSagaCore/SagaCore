@@ -9,7 +9,7 @@ _G.CoreSuiteNouveautesVersion = VERSION
 _G.CoreSuiteNouveautes = {
     { cle = "s4.0", titre = "4.0 : AuraCore 2 et le centre à la manette", periode = "03/12 au 03/12/2026", resume = "AuraCore devient un compagnon de combat : cycle de sorts en bêta, recharges défensives, consommables autour du portrait, pastille de la cible, tout réglable. Dans toute la suite, la manette contrôle le centre de la fenêtre et rien d'autre.", versions = {
         { v = "4.0.9", date = "03/12/2026", titre = "Plus rien d'interdit, plus de panne silencieuse", blocs = {
-            { "p", "Une version de fiabilité : plus rien d'interdit par le jeu, plus aucune fenêtre du jeu touchée, et plus aucune panne silencieuse." },
+            { "p", "Une version de fiabilité : plus rien d'interdit par le jeu, plus aucune fenêtre du jeu touchée, et plus aucune panne silencieuse. Et deux nouveautés : les quêtes hors de portée à votre niveau, et MacroCore rangé par domaine." },
             { "h", "Plus rien d'interdit" },
             { "li", "**GloryCore ne lit plus le journal de combat**, interdit aux add-ons sur WoW Forever (c'était l'erreur « action bloquée par GloryCore »). Les rares et les boss tués se comptent autrement : un monstre vu mort dont le butin est pour vous ou votre groupe, ou un corps que vous fouillez. En donjon, quand le jeu cache l'identité des monstres, rien n'est compté plutôt qu'inventé." },
             { "li", "**Le bouton Assembler de CraftCore** n'est plus bloqué en combat." },
@@ -25,6 +25,14 @@ _G.CoreSuiteNouveautes = {
             { "li", "**Donjons et champs de bataille** : les positions, sorts et messages que le jeu cache ne provoquent plus d'erreur." },
             { "li", "**CraftCore** : « Ranger les piles » s'arrête si la banque se ferme ou si un combat commence." },
             { "li", "**QuestCore** : une étape du guidage illisible ne fait plus croire que la zone est finie." },
+            { "h", "QuestCore : hors de portée à votre niveau" },
+            { "li", "**Une rubrique à part** dans un itinéraire : les quêtes que votre niveau bloque (niveau requis, ou bien au-dessus du vôtre), avec la raison." },
+            { "li", "**Tout ce qui se fait à votre niveau est fait** : l'itinéraire le dit (« Pas finie, mais tout est fait à votre niveau »), se replie et laisse la place à une autre zone. Le pourcentage reste le vrai." },
+            { "li", "**Prévenu quand vous pouvez revenir** : en montant de niveau, une question vous dit qu'un itinéraire a de nouvelles quêtes à votre portée. Oui : il s'ouvre, prêt à être guidé." },
+            { "h", "MacroCore rangé par domaine" },
+            { "li", "**Les familles** : les add-ons, quêtes, fabrications, groupe et discussion, réglages et guidage, mes macros. Même rangement dans la page des macros." },
+            { "li", "**Plus de doublons** dans la rangée du haut." },
+            { "li", "**Nouveau réglage** « Cadre autour de MacroCore » : décoché, seulement les titres et les icônes." },
         } },
         { v = "4.0.8", date = "03/12/2026", titre = "Vider une zone comme un guide", blocs = {
             { "p", "QuestCore vide une zone comme un guide de montée : un endroit à la fois, tout ce qui s'y fait." },
