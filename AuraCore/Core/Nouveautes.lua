@@ -17,7 +17,6 @@ _G.CoreSuiteNouveautes = {
             { "li", "**Plus de détails dans QuestCore** : une quête dépliée dans le suivi garde l'essentiel, un clic ouvre tout le reste dans QuestCore." },
             { "li", "**Le bilan du suivi** ne dépasse plus le bord, et la raison d'une suite hors de portée s'affiche une seule fois." },
             { "h", "Fabrications (CraftCore)" },
-            { "li", "**Créer** apparaît dès que toutes les matières sont dans les sacs, même s'il reste une recette à apprendre : les étapes déjà connues se font." },
             { "li", "**Les recettes à apprendre** sont dites obligatoires, avec leur nombre, et passent en premier dans l'infobulle." },
             { "li", "**Plus de détails** : un objectif déplié ouvre la bonne page de CraftCore (monter ce métier, caisses ou projets), avec où apprendre et les boutons pour y aller." },
             { "h", "Combat (AuraCore)" },
