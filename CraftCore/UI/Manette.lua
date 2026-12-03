@@ -334,51 +334,103 @@ local function PremierVisible(win, liste)
     return liste[1]
 end
 
+-- Mon equipement : une navigation fixe, toujours la meme, sans calcul de
+-- positions. Trois parties :
+--   les emplacements : colonne de gauche, colonne de droite, armes en bas ;
+--   les filtres de matiere (s'il y en a), au-dessus de la liste ;
+--   la liste des objets a comparer.
+-- Haut / bas : dans la colonne. Droite : colonne de gauche -> colonne de
+-- droite -> liste. Gauche : liste -> l'emplacement choisi ; colonne de droite
+-- -> colonne de gauche. Les onglets d'origine sont a LT / RT, jamais a la croix.
+local function PartiesEquipement(liste)
+    local g, d, bas, filtres, lignes, choisie = {}, {}, {}, {}, {}, nil
+    for _, e in ipairs(liste) do
+        local emp = e.emplacement
+        if e.caseEquipement and emp then
+            if emp.cote == "g" then table.insert(g, e)
+            elseif emp.cote == "d" then table.insert(d, e)
+            else table.insert(bas, e) end
+            if e.caseChoisie then choisie = e end
+        elseif e.filtreMatiere then table.insert(filtres, e)
+        elseif e.ligneCandidat then table.insert(lignes, e) end
+    end
+    local function Haut(a, b) return (a:GetTop() or 0) > (b:GetTop() or 0) end
+    local function Gauche(a, b) return (a:GetLeft() or 0) < (b:GetLeft() or 0) end
+    table.sort(g, Haut) table.sort(d, Haut) table.sort(lignes, Haut)
+    table.sort(bas, Gauche) table.sort(filtres, Gauche)
+    return { g = g, d = d, bas = bas, filtres = filtres, lignes = lignes, choisie = choisie }
+end
+local function Indice(t, e) for i, x in ipairs(t) do if x == e then return i end end end
+
+local function CibleEquipement(win, liste, dx, dy)
+    local P = PartiesEquipement(liste)
+    local f = focus
+    local function LigneChoisie()
+        for _, l in ipairs(P.lignes) do if l.fond and l.fond:IsShown() then return l end end
+        return P.lignes[1]
+    end
+    local function Vers(col, i) return col[math.max(1, math.min(#col, i))] end
+    local i
+    i = Indice(P.g, f)
+    if i then
+        if dy > 0 then return P.g[i + 1] or P.bas[1] end
+        if dy < 0 then return P.g[i - 1] end
+        if dx > 0 then return Vers(P.d, i) or LigneChoisie() or P.filtres[1] end
+        return nil
+    end
+    i = Indice(P.d, f)
+    if i then
+        if dy > 0 then return P.d[i + 1] or P.bas[#P.bas] end
+        if dy < 0 then return P.d[i - 1] end
+        if dx > 0 then return LigneChoisie() or P.filtres[1] end
+        if dx < 0 then return Vers(P.g, i) end
+        return nil
+    end
+    i = Indice(P.bas, f)
+    if i then
+        if dx > 0 then return P.bas[i + 1] or LigneChoisie() or P.filtres[1] end
+        if dx < 0 then return P.bas[i - 1] end
+        if dy < 0 then return (i == #P.bas and #P.bas > 1) and P.d[#P.d] or P.g[#P.g] end
+        return nil
+    end
+    i = Indice(P.filtres, f)
+    if i then
+        if dx > 0 then return P.filtres[i + 1] end
+        if dx < 0 then return P.filtres[i - 1] or P.choisie end
+        if dy > 0 then return P.lignes[1] end
+        return nil
+    end
+    i = Indice(P.lignes, f)
+    if i then
+        if dy > 0 then return P.lignes[i + 1] end
+        if dy < 0 then return P.lignes[i - 1] or P.filtres[1] end
+        if dx < 0 then return P.choisie end
+        return nil
+    end
+    -- Rien de choisi encore : l'emplacement choisi, sinon le premier.
+    return P.choisie or P.g[1]
+end
+
 -- Deplacement dans une direction, d'apres les positions a l'ecran.
 -- dx, dy : -1, 0 ou 1 (dy = 1 vers le bas).
 local function DeplacerVers(win, dx, dy)
     local liste = ElementsDeLaPage(win)
     if #liste == 0 then Relacher() rangFocus = 0 return end
+    if NS.ecran.page == "equipement" then
+        local cible = focus and focus:IsVisible() and CibleEquipement(win, liste, dx, dy)
+            or (not (focus and focus:IsVisible()) and CibleEquipement(win, liste, 0, 0)) or nil
+        if cible then
+            for rang, e in ipairs(liste) do if e == cible then rangFocus = rang end end
+            Choisir(win, cible)
+        end
+        return
+    end
     local depart = focus and focus:IsVisible() and Boite(focus)
     if not depart then
         local premier = PremierVisible(win, liste)
         for rang, e in ipairs(liste) do if e == premier then rangFocus = rang end end
         Choisir(win, premier)
         return
-    end
-    -- Equipement, gauche et droite : on passe toujours d'un cote a l'autre,
-    -- sans remonter aux onglets. Depuis une case de la poupee (sans autre
-    -- case plus a droite sur sa ligne), droite va a l'objet choisi dans la
-    -- liste, sinon au premier ; depuis la liste, gauche revient a la case
-    -- choisie.
-    if NS.ecran.page == "equipement" and dx ~= 0 then
-        local cible
-        if dx > 0 and focus.caseEquipement then
-            local voisine = false
-            for _, e in ipairs(liste) do
-                local b = e ~= focus and e.caseEquipement and Boite(e)
-                if b and b.x > depart.x + 2 and math.abs(b.y - depart.y) < math.max(depart.h, b.h) / 2 + 2 then voisine = true break end
-            end
-            if not voisine then
-                local premiere
-                for _, e in ipairs(liste) do
-                    if e.ligneCandidat then
-                        premiere = premiere or e
-                        if e.fond and e.fond:IsShown() then cible = e break end
-                    end
-                end
-                cible = cible or premiere
-            end
-        elseif dx < 0 and focus.ligneCandidat then
-            for _, e in ipairs(liste) do
-                if e.caseEquipement and e.caseChoisie then cible = e break end
-            end
-        end
-        if cible then
-            for rang, e in ipairs(liste) do if e == cible then rangFocus = rang end end
-            Choisir(win, cible)
-            return
-        end
     end
     local meilleur, scoreMin
     for rang, e in ipairs(liste) do
@@ -519,7 +571,20 @@ Traiter = function(win, bouton)
         if bouton == "PADDDOWN" then DeplacerVers(win, 0, 1) return false end
         if bouton == "PADDLEFT" then DeplacerVers(win, -1, 0) return false end
         if bouton == "PADDRIGHT" then DeplacerVers(win, 1, 0) return false end
-        if bouton == "PAD1" then Cliquer("LeftButton") return false end
+        if bouton == "PAD1" then
+            -- Mon equipement : A sur un emplacement le choisit et passe
+            -- directement a ses objets.
+            local case = NS.ecran.page == "equipement" and focus and focus.caseEquipement
+            Cliquer("LeftButton")
+            if case then
+                local function AllerALaListe()
+                    local P = PartiesEquipement(ElementsDeLaPage(win))
+                    if P.lignes[1] then Choisir(win, P.lignes[1]) end
+                end
+                if _G.C_Timer and _G.C_Timer.After then _G.C_Timer.After(0, AllerALaListe) else AllerALaListe() end
+            end
+            return false
+        end
         if bouton == "PAD3" then Cliquer("RightButton") return false end
         -- Mon equipement en presentation 2 : LT / RT changent d'onglet
         -- d'origine sans quitter la page.
@@ -528,7 +593,9 @@ Traiter = function(win, bouton)
             NS.ecran.MetierVoisin(bouton == "PADLTRIGGER" and -1 or 1)
             return false
         end
-        -- Toute autre navigation fait sortir de la zone (Repartir).
+        -- Dans la page, la manette ne sert qu'a la page : seul le menu de
+        -- gauche (LB / RB) en sort. Tout autre bouton ne fait rien.
+        if bouton ~= "PADLSHOULDER" and bouton ~= "PADRSHOULDER" then return false end
     end
 
     -- Curseur sur les add-ons de la suite (en haut a droite) : la croix s'y

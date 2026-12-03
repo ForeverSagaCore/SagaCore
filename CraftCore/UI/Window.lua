@@ -6402,7 +6402,7 @@ local function PoserIndicesManette(win)
             actions = { { { "PADDUP", "PADDDOWN" }, L.PAD_UPDOWN or "Monter, descendre" },
                 { "PADDLEFT", L.PAD_TO_SLOTS or "Vos emplacements" },
                 { "PADDRIGHT", L.PAD_TO_ITEMS or "Objets à comparer" },
-                { "PAD1", L.PAD_SELECT } }
+                { "PAD1", L.PAD_PICK_COMPARE or "Choisir, comparer" } }
         else
             actions = { { { "PADDUP", "PADDDOWN", "PADDLEFT", "PADDRIGHT" }, L.PAD_MOVE }, { "PAD1", L.PAD_SELECT } }
         end

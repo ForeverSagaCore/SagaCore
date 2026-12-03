@@ -292,6 +292,8 @@ function equipement.Construire(contenu, bandeau)
     depot = okCase and cree or CreateFrame("Button", nil, bandeau)
     depot:SetPoint("TOPRIGHT", bandeau, "TOPRIGHT", -14, -26)
     depot:SetSize(37, 37)
+    -- Case pour glisser a la souris : la manette ne s'y arrete pas.
+    depot.horsNavigation = true
     depot:EnableMouse(true)
     depot:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     depot.vide = depot:CreateTexture(nil, "BACKGROUND")
@@ -720,6 +722,7 @@ function equipement.Rendre(contenu, bandeau)
         local bouton = choix.filtres[rang]
         if not bouton then
             bouton = CreerBoutonFiltre(choix)
+            bouton.filtreMatiere = true
             choix.filtres[rang] = bouton
         end
         local actif = filtresPerso[sous] == true
