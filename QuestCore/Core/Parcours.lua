@@ -304,7 +304,7 @@ function parcours.Suite(p, id)
         if k < dernier and not Sure(c) and c ~= id then
             if not ecartsNotes[c] and NS.base and NS.base.NoterIncident then
                 ecartsNotes[c] = true
-                NS.base.NoterIncident("suite " .. tostring(c), "QuestieDB contredit par le jeu : placee avant une quete deja prise ou rendue")
+                NS.base.NoterIncident("suite " .. tostring(c), "QuestieDB contredit par le jeu : placee avant une quete deja prise ou rendue", true)
             end
         else
             table.insert(res, c)

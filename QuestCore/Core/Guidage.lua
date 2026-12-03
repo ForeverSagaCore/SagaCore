@@ -1741,7 +1741,7 @@ local function PointsZone(id, genre, continent, carteZone)
     for _, pt in ipairs(ok and type(pts) == "table" and pts or {}) do
         if pt.genre == genre and not pt.parReceveur and (not carteZone or not pt.carte or DansLaCarte(pt.carte, carteZone)) then
             local x, y = NS.carte.Reporter(pt, continent)
-            if x then table.insert(res, { x = x, y = y, quoi = pt.quoi }) end
+            if x then table.insert(res, { x = x, y = y, quoi = pt.quoi, farm = pt.farm or nil, nomObjet = pt.nomObjet }) end
         end
     end
     return res
@@ -1822,7 +1822,8 @@ function guidage.PlanDeZone(moi, ids, continent, carteZone, ici)
             -- de la zone : pas dans ce plan (le guidage la fait en sortant).
             if not (e == "prendre" and not q.donneur) then
                 Q[id] = q
-                if q.donneur then table.insert(donneurs, { x = q.donneur.x, y = q.donneur.y, quoi = q.donneur.quoi, id = id, role = "prendre" }) end
+                if q.donneur then table.insert(donneurs, { x = q.donneur.x, y = q.donneur.y, quoi = q.donneur.quoi, id = id, role = "prendre",
+                    farm = q.donneur.farm, nomObjet = q.donneur.nomObjet }) end
                 if q.receveur then table.insert(receveurs, { x = q.receveur.x, y = q.receveur.y, quoi = q.receveur.quoi, id = id, role = "rendre" }) end
                 if q.lieu then table.insert(lieux, { x = q.lieu.x, y = q.lieu.y, quoi = q.lieu.quoi, id = id }) end
             end
@@ -1883,9 +1884,13 @@ function guidage.PlanDeZone(moi, ids, continent, carteZone, ici)
                 table.insert(aChoix.rendre, id) etat[id] = "faite"
             end
         end
-        local nom
+        local nom, farm, nomObjet
         if choix.genre == "hub" then
             nom = choix.membres[1] and choix.membres[1].quoi
+            -- Une quete lancee par un objet que laissent des monstres : ici,
+            -- on ne va voir personne, on tue ces monstres.
+            farm = choix.membres[1] and choix.membres[1].farm or nil
+            nomObjet = choix.membres[1] and choix.membres[1].nomObjet or nil
         else
             local vus, noms = {}, {}
             for _, m in ipairs(choix.membres) do
@@ -1893,7 +1898,7 @@ function guidage.PlanDeZone(moi, ids, continent, carteZone, ici)
             end
             nom = table.concat(noms, ", ")
         end
-        table.insert(plan, { genre = choix.genre, x = choix.x, y = choix.y, nom = nom,
+        table.insert(plan, { genre = choix.genre, x = choix.x, y = choix.y, nom = nom, farm = farm, nomObjet = nomObjet,
             prendre = aChoix.prendre, rendre = aChoix.rendre, faire = aChoix.faire })
         pos = choix
     end

@@ -1779,7 +1779,7 @@ local function RendrePlan(moi, pc, index, y)
         local arrets = {}
         for _, a in ipairs(plan) do
             local der = arrets[#arrets]
-            if not der or der.nom ~= a.nom then der = { nom = a.nom, ids = {}, vus = {} } table.insert(arrets, der) end
+            if not der or der.nom ~= a.nom then der = { nom = a.nom, farm = a.farm, nomObjet = a.nomObjet, ids = {}, vus = {} } table.insert(arrets, der) end
             for _, l in ipairs({ a.prendre, a.faire, a.rendre }) do
                 for _, id in ipairs(l or {}) do
                     -- Seulement ce qui reste a faire maintenant : une quete
@@ -1800,8 +1800,17 @@ local function RendrePlan(moi, pc, index, y)
         local premier = arrets[1]
         if not premier then return index, y end
         index = index + 1
-        y = Poser(index, y, string.format(L.ROUTE_PLAN_GO, premier.nom or ""), { uneLigne = true, couleur = { 1, 0.82, 0 },
+        y = Poser(index, y, string.format(premier.farm and L.ROUTE_PLAN_KILL or L.ROUTE_PLAN_GO, premier.nom or ""), { uneLigne = true, couleur = { 1, 0.82, 0 },
             police = "GameFontNormal" }) + 4
+        if premier.farm and premier.nomObjet then
+            -- Ce qu'on cherche sur eux, et ce qu'on en fait.
+            index = index + 1
+            y = Poser(index, y, string.format(L.ROUTE_PLAN_KILL_ITEM, premier.nomObjet), { uneLigne = true, retrait = 22,
+                couleur = { 0.8, 0.8, 0.8 }, police = "GameFontHighlightSmall", petit = true }) + 2
+            index = index + 1
+            y = Poser(index, y, L.ROUTE_PLAN_KILL_THEN, { uneLigne = true, retrait = 22,
+                couleur = { 0.5, 0.5, 0.55 }, police = "GameFontHighlightSmall", petit = true }) + 4
+        end
         for _, id in ipairs(premier.ids) do
             local e = NS.parcours.EtatEtape(moi, id)
             local niveau = tonumber(NS.ref.Lire("QuestDB", id, "questLevel")) or 0

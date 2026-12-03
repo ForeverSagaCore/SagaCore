@@ -138,8 +138,9 @@ function base.PoserFiltreARendre(actif)
 end
 
 -- Journal d'incidents, borne : une erreur ne casse jamais la fenetre.
-function base.NoterIncident(quoi, souci)
-    local S = _G.CoreSuite if S and S.Signaler then pcall(S.Signaler, "QuestCore", quoi, souci) end
+function base.NoterIncident(quoi, souci, discret)
+    -- Discret : une remarque sur les donnees, pas une panne (pas de message).
+    local S = _G.CoreSuite if S and S.Signaler and not discret then pcall(S.Signaler, "QuestCore", quoi, souci) end
     local d = QuestCoreDB
     if type(d) ~= "table" then return end
     d.incidents = d.incidents or {}
