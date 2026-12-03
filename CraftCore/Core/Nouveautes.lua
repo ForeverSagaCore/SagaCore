@@ -2,12 +2,17 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 4000000
+local VERSION = 4000001
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
-    { cle = "s4.0", titre = "4.0 : AuraCore 2 et le centre à la manette", periode = "03/12/2026", resume = "AuraCore devient un compagnon de combat : cycle de sorts en bêta, recharges défensives, consommables autour du portrait, pastille de la cible, tout réglable. Dans toute la suite, la manette contrôle le centre de la fenêtre et rien d'autre.", versions = {
+    { cle = "s4.0", titre = "4.0 : AuraCore 2 et le centre à la manette", periode = "03/12 au 03/12/2026", resume = "AuraCore devient un compagnon de combat : cycle de sorts en bêta, recharges défensives, consommables autour du portrait, pastille de la cible, tout réglable. Dans toute la suite, la manette contrôle le centre de la fenêtre et rien d'autre.", versions = {
+        { v = "4.0.1", date = "03/12/2026", titre = "Le cycle selon la créature en face", blocs = {
+            { "p", "AuraCore : le cycle de sorts tient compte de la créature en face." },
+            { "h", "AuraCore" },
+            { "li", "**Des sorts faits pour la cible.** Contre un mort-vivant ou un démon, les sorts de dégâts de votre grimoire faits pour eux (Exorcisme, Colère divine...) entrent dans le cycle, juste après ce que vous gardez sur vous. Contre une autre créature, ils en sortent. Toujours en bêta : un ordre conseillé, jamais une règle." },
+        } },
         { v = "4.0.0", date = "03/12/2026", titre = "AuraCore 2 et le centre à la manette", blocs = {
             { "p", "AuraCore 2 : l'anneau devient un vrai compagnon de combat. Et dans toute la suite, la manette contrôle le centre sans rien d'autre." },
             { "h", "AuraCore 2" },

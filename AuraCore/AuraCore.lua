@@ -658,6 +658,20 @@ do
         return false
     end
 
+    -- Le type de la cible, parmi ceux que des sorts visent (1 morts-vivants,
+    -- 2 demons), sinon nil.
+    local function GroupeCible()
+        if not UnitExists("target") then return nil end
+        local t = Lire(UnitCreatureType, "target")
+        if type(t) ~= "string" or Secret(t) or t == "" then return nil end
+        t = t:lower()
+        for g, mots in ipairs(TYPES_VISES) do
+            for _, m in ipairs(mots) do if t:find(m, 1, true) then return g end end
+        end
+        return nil
+    end
+    local SortsContreLeType -- plus bas : les sorts de degats du grimoire qui visent un type
+
     function C.Relire()
         local mode, cycles = Mode()
         if mode ~= etat.mode then etat.mode, etat.fait = mode, {} end
@@ -681,6 +695,27 @@ do
                 vus[nom] = (vus[nom] or 0) + 1
                 table.insert(liste, { id = id, nom = nom, icone = icone, cle = k, entretien = entretien, pourquoi = Pourquoi(id),
                     actif = entretien and Actif(nom) or nil })
+            end
+        end
+        -- Contre un mort-vivant ou un demon : les sorts de degats de votre
+        -- grimoire faits pour lui entrent dans le cycle, juste apres ce qu'on
+        -- garde sur soi (Exorcisme, Colere divine...).
+        local g = GroupeCible()
+        if g and SortsContreLeType then
+            local apres = 0
+            for i, x in ipairs(liste) do if x.entretien then apres = i end end
+            local deja = {}
+            for _, x in ipairs(liste) do deja[x.nom] = true end
+            for _, sp in ipairs(SortsContreLeType()) do
+                if sp.vises[g] then
+                    local nom, icone = InfoSort(sp.id)
+                    if nom and not deja[nom] then
+                        deja[nom] = true
+                        apres = apres + 1
+                        table.insert(liste, apres, { id = sp.id, nom = nom, icone = icone, cle = nom .. "#1",
+                            pourquoi = Pourquoi(sp.id) or T("Fait pour ce type de créature : plus de dégâts contre elle", "Made for this creature type : more damage against it") })
+                    end
+                end
             end
         end
         etat.liste = liste
@@ -778,7 +813,27 @@ do
         end
         scanDefensifs = trouves
     end
-    C.ScannerDefensifs = function() scanDefensifs = nil end
+    -- Les sorts de degats du grimoire qui visent un type de creature (la
+    -- description dit le type et des degats) : releves hors combat, gardes.
+    local MOTS_DEGATS = { "dégâts", "damage", "schaden", "daño", "danni", "урон", "伤害" }
+    local typesGrimoire
+    SortsContreLeType = function()
+        if typesGrimoire then return typesGrimoire end
+        if InCombatLockdown() then return {} end
+        local t = {}
+        for _, id in ipairs(SortsDuGrimoire()) do
+            local vises = TypesDuSort(id)
+            if vises then
+                local d = Texte(id) or ""
+                local degats = false
+                for _, m in ipairs(MOTS_DEGATS) do if d:find(m, 1, true) then degats = true break end end
+                if degats then table.insert(t, { id = id, vises = vises }) end
+            end
+        end
+        typesGrimoire = t
+        return t
+    end
+    C.ScannerDefensifs = function() scanDefensifs = nil typesGrimoire = nil end
     local function Defensifs()
         local liste, vus = {}, {}
         local function Ajouter(id)
