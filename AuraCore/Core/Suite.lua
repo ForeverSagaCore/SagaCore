@@ -226,7 +226,7 @@ if not _G.SagaCoreUnifieur then
     end)
 end
 
-local VERSION = 165
+local VERSION = 166
 
 local Suite = _G.CoreSuite
 if Suite and (Suite.version or 0) >= VERSION then
@@ -5976,12 +5976,6 @@ local function Messages(fonction, ...)
 end
 
 Suite.RACCOURCIS = {
-    { cle = "pilotefab", desc = "Prend le contrôle à la manette du suivi Mes fabrications, en l'ouvrant s'il est fermé. La croix se déplace, A valide, B rend la main.", descEn = "Takes gamepad control of the My crafts tracker, opening it if needed. D-pad moves, A confirms, B releases.",
-      fr = "Piloter mes fabrications", en = "Drive my crafts", icone = "Trade_BlackSmithing",
-      action = function() Suite.Piloter(nil, "CraftCoreSuivi") end, dispo = function() return _G.CraftCoreAPI ~= nil end },
-    { cle = "pilotequetes", desc = "Prend le contrôle à la manette du suivi des quêtes, en l'ouvrant s'il est fermé. La croix se déplace, A valide, B rend la main.", descEn = "Takes gamepad control of the quest tracker, opening it if needed. D-pad moves, A confirms, B releases.",
-      fr = "Piloter les quêtes", en = "Drive the quests", icone = "INV_Letter_15",
-      action = function() Suite.Piloter(nil, "QuestCoreSuivi") end, dispo = function() return _G.QuestCoreAPI ~= nil end },
     { cle = "ouvrir", desc = "Ouvre ou ferme la dernière fenêtre de la suite que tu as utilisée.", descEn = "Opens or closes the last suite window you used.",
       fr = "Ouvrir la suite", en = "Open the suite", icone = "INV_Misc_Book_11",
       action = function()
@@ -5992,9 +5986,15 @@ Suite.RACCOURCIS = {
     { cle = "fabrications", desc = "Affiche ou cache le suivi Mes fabrications.", descEn = "Shows or hides the My crafts tracker.",
       fr = "Suivi des fabrications", en = "Crafting tracker", icone = "Trade_BlackSmithing",
       action = function() Api("CraftCoreAPI", "BasculerSuivi") end, dispo = function() return _G.CraftCoreAPI ~= nil end },
+    { cle = "pilotefab", desc = "Prend le contrôle à la manette du suivi Mes fabrications, en l'ouvrant s'il est fermé. La croix se déplace, A valide, B rend la main.", descEn = "Takes gamepad control of the My crafts tracker, opening it if needed. D-pad moves, A confirms, B releases.",
+      fr = "Piloter mes fabrications", en = "Drive my crafts", icone = "Trade_BlackSmithing",
+      action = function() Suite.Piloter(nil, "CraftCoreSuivi") end, dispo = function() return _G.CraftCoreAPI ~= nil end },
     { cle = "quetes", desc = "Affiche ou cache le suivi des quêtes.", descEn = "Shows or hides the quest tracker.",
       fr = "Suivi des quêtes", en = "Quest tracker", icone = "INV_Letter_15",
       action = function() Api("QuestCoreAPI", "BasculerSuivi") end, dispo = function() return _G.QuestCoreAPI ~= nil end },
+    { cle = "pilotequetes", desc = "Prend le contrôle à la manette du suivi des quêtes, en l'ouvrant s'il est fermé. La croix se déplace, A valide, B rend la main.", descEn = "Takes gamepad control of the quest tracker, opening it if needed. D-pad moves, A confirms, B releases.",
+      fr = "Piloter les quêtes", en = "Drive the quests", icone = "INV_Letter_15",
+      action = function() Suite.Piloter(nil, "QuestCoreSuivi") end, dispo = function() return _G.QuestCoreAPI ~= nil end },
     { cle = "stop", desc = "Arrête le guidage en cours.", descEn = "Stops the current guidance.",
       fr = "Arrêter le guidage", en = "Stop guidance", icone = "Spell_Holy_Silence",
       action = function() Suite.Arreter("joueur") end },
@@ -6020,11 +6020,11 @@ Suite.RACCOURCIS = {
       fr = "Réglages de la suite", en = "Suite settings", icone = "Trade_Engineering",
       action = function() Suite.OuvrirReglagesGeneraux() end },
     { cle = "improve", desc = "Ouvre les réglages d'AuraCore.", descEn = "Opens the AuraCore settings.",
-      fr = "Réglages AuraCore", en = "AuraCore settings", icone = "Spell_Holy_AuraOfLight",
+      fr = "AuraCore", en = "AuraCore", icone = "Spell_Holy_AuraOfLight",
       action = function() if SlashCmdList.AURACORE then SlashCmdList.AURACORE("") end end,
       dispo = function() return SlashCmdList.AURACORE ~= nil end },
     { cle = "buffs", desc = "Demande au groupe, en un seul message, les buffs qui manquent et qui peut les donner. Hors combat seulement ; rien n'est envoyé s'il ne manque rien.", descEn = "Asks your group, in a single message, for the missing buffs and who can give them. Out of combat only ; nothing is sent when nothing is missing.",
-      fr = "Demander les buffs", en = "Ask for buffs", icone = "INV_Misc_Horn_01", famille = "repondre",
+      fr = "Demander les buffs", en = "Ask for buffs", icone = "INV_Misc_Horn_01",
       action = function() if _G.AuraCore_DemanderBuffs then _G.AuraCore_DemanderBuffs() end end,
       dispo = function() return _G.AuraCore_DemanderBuffs ~= nil end },
     { cle = "raccourcis", fr = "Panneau des raccourcis", en = "Shortcut panel", icone = "INV_Misc_Book_11",
@@ -6033,21 +6033,32 @@ Suite.RACCOURCIS = {
 
 -- Les familles de raccourcis : une ligne chacune dans le panneau, un groupe
 -- dans la page des macros. Un nouveau raccourci prend sa famille ici.
+-- Par domaine, comme la suite elle-meme : ses fenetres, puis tout ce qui
+-- touche aux quetes, puis aux fabrications, puis le groupe et la
+-- discussion, puis la suite (reglages, guidage), puis vos macros.
 Suite.FAMILLES = {
-    { cle = "manette", fr = "Prendre le contrôle d'une fenêtre", en = "Take control of a window" },
-    { cle = "ouvrir", fr = "Ouvrir une fenêtre", en = "Open a window" },
-    { cle = "guider", fr = "Guider", en = "Guide" },
-    { cle = "repondre", fr = "Répondre aux messages", en = "Answer messages" },
+    { cle = "fenetres", fr = "Les add-ons", en = "The add-ons" },
+    { cle = "quetes", fr = "Quêtes", en = "Quests" },
+    { cle = "fabrications", fr = "Fabrications", en = "Crafting" },
+    { cle = "groupe", fr = "Groupe et discussion", en = "Group and chat" },
+    { cle = "suite", fr = "Réglages et guidage", en = "Settings and guidance" },
     { cle = "perso", fr = "Mes macros", en = "My macros" },
 }
 local FAMILLE_DE = {
-    pilotefab = "manette", pilotequetes = "manette",
-    ouvrir = "ouvrir", craftcore = "ouvrir", questcore = "ouvrir", mapcore = "ouvrir", legacycore = "ouvrir",
-    fabrications = "ouvrir", quetes = "ouvrir", metier = "ouvrir", reglages = "ouvrir", improve = "ouvrir",
-    messages = "ouvrir", raccourcis = "ouvrir",
-    rendus = "guider", recolte = "guider", stop = "guider",
-    oui = "repondre", non = "repondre",
+    ouvrir = "fenetres", improve = "fenetres",
+    quetes = "quetes", pilotequetes = "quetes", rendus = "quetes",
+    fabrications = "fabrications", pilotefab = "fabrications", recolte = "fabrications", metier = "fabrications",
+    oui = "groupe", non = "groupe", buffs = "groupe", messages = "groupe",
+    reglages = "suite", stop = "suite", raccourcis = "suite",
 }
+-- Ce que fait un raccourci (pour MacroCore, qui se fige le temps qu'une
+-- fenetre s'ouvre ou qu'on la pilote) : piloter, ouvrir, guider, repondre.
+local GENRE_DE = {
+    pilotefab = "manette", pilotequetes = "manette",
+    rendus = "guider", recolte = "guider", stop = "guider",
+    oui = "repondre", non = "repondre", buffs = "repondre",
+}
+function Suite.GenreDe(r) return GENRE_DE[r.cle] or "ouvrir" end
 -- Un raccourci par add-on de la suite, tire de sa liste (Suite.ORDRE) :
 -- un add-on ajoute a la suite a son raccourci partout, sans rien oublier.
 do
@@ -6073,7 +6084,7 @@ do
     end
 end
 
-function Suite.FamilleDe(r) return r.famille or FAMILLE_DE[r.cle] or "ouvrir" end
+function Suite.FamilleDe(r) return FAMILLE_DE[r.cle] or r.famille or "fenetres" end
 
 function Suite.Raccourci(cle)
     if not cle then return nil end
@@ -6994,7 +7005,7 @@ local function Entrees()
     local liste = {}
     for _, r in ipairs(Suite.RACCOURCIS) do
         if Dispo(r) and r.cle ~= "raccourcis" and Suite.RaccourciActif("r:" .. r.cle) then
-            table.insert(liste, { nom = Suite.NomRaccourci(r), icone = "Interface\\Icons\\" .. r.icone, texte = "/sagacore " .. r.cle, famille = Suite.FamilleDe(r), cle = r.cle,
+            table.insert(liste, { nom = Suite.NomRaccourci(r), icone = "Interface\\Icons\\" .. r.icone, texte = "/sagacore " .. r.cle, famille = Suite.FamilleDe(r), genre = Suite.GenreDe(r), cle = r.cle,
                 desc = r.desc and TR(r.desc, r.descEn or r.desc) or nil })
         end
     end
@@ -7002,11 +7013,11 @@ local function Entrees()
         if type(m) == "table" and Suite.RaccourciActif(IdPerso(m)) then
             if m.texte then
                 if m.texte ~= "" then
-                    table.insert(liste, { nom = m.nom or "?", icone = Suite.IconeDe and Suite.IconeDe(m.icone) or m.icone, texte = m.texte, famille = "perso" })
+                    table.insert(liste, { nom = m.nom or "?", icone = Suite.IconeDe and Suite.IconeDe(m.icone) or m.icone, texte = m.texte, famille = "perso", genre = "perso" })
                 end
             elseif m.nom and _G.GetMacroInfo then
                 local nom, icone, corps = _G.GetMacroInfo(m.nom)
-                if nom then table.insert(liste, { nom = nom, icone = icone, macro = nom, corps = corps, famille = "perso" }) end
+                if nom then table.insert(liste, { nom = nom, icone = icone, macro = nom, corps = corps, famille = "perso", genre = "perso" }) end
             end
         end
     end
@@ -7465,57 +7476,9 @@ local function MacroCore()
     b.infobulleDe = "CoreSuiteMacroCore"
     cadre.icone = b
 
-    -- A droite de l'icone : les deux suivis. Un clic les montre ou les cache.
+    -- Les suivis (Quetes, Mes fabrications) ont leur place dans leur famille,
+    -- plus en double dans la rangee du haut.
     cadre.suivis = {}
-    for rang, v in ipairs({
-        { "CraftCoreSuivi", "CraftCoreAPI", TR("Mes fabrications", "My crafts"), nil, "Interface\\Icons\\Trade_BlackSmithing",
-          TR("Affiche ou cache le suivi Mes fabrications.", "Shows or hides the My crafts tracker.") },
-        { "QuestCoreSuivi", "QuestCoreAPI", TR("Quêtes", "Quests"), "QuestNormal", "Interface\\GossipFrame\\AvailableQuestIcon",
-          TR("Affiche ou cache le suivi des quêtes.", "Shows or hides the quest tracker.") } }) do
-        local s = CreateFrame("Button", nil, UIParent)
-        s:SetFrameStrata(cadre:GetFrameStrata())
-        s:SetFrameLevel(cadre:GetFrameLevel() + 10)
-        s:SetSize(24, 24)
-        -- Tout au bord droit, pour ne pas les confondre avec l'icone de MacroCore.
-        s:SetPoint("TOPRIGHT", cadre.zone, "TOPRIGHT", -2 - (2 - rang) * (24 + 8), 0)
-        s.fond = s:CreateTexture(nil, "BACKGROUND")
-        s.fond:SetSize(19, 19)
-        s.fond:SetPoint("CENTER")
-        s.fond:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
-        s.image = s:CreateTexture(nil, "ARTWORK")
-        s.image:SetPoint("CENTER")
-        s.image:SetSize(16, 16)
-        if not (v[4] and s.image.SetAtlas and pcall(s.image.SetAtlas, s.image, v[4]) and s.image:GetAtlas()) then
-            s.image:SetTexture(v[5])
-        end
-        if not v[4] and s.image.SetMask then pcall(s.image.SetMask, s.image, "Interface\\CharacterFrame\\TempPortraitAlphaMask") end
-        s.anneau = s:CreateTexture(nil, "OVERLAY")
-        s.anneau:SetSize(41, 41)
-        s.anneau:SetPoint("TOPLEFT", s, "TOPLEFT", 0, 0)
-        s.anneau:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
-        s:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight", "ADD")
-        s.nomSuivi, s.api, s.nom, s.desc = v[1], v[2], v[3], v[6]
-        s.infobulleDe = "CoreSuiteMacroCore"
-        s:SetAlpha(ALPHA_EN_COURSE)
-        s:SetScript("OnClick", function(self)
-            local a = _G[self.api]
-            if a and a.BasculerSuivi then pcall(a.BasculerSuivi) end
-        end)
-        s:SetScript("OnEnter", function(self)
-            self:SetAlpha(1)
-            if Reglages().macroCoreSansInfobulle then return end
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(self.nom, 1, 0.82, 0)
-            GameTooltip:AddLine(self.desc, 1, 1, 1, true)
-            GameTooltip:Show()
-        end)
-        s:SetScript("OnLeave", function(self)
-            self:SetAlpha(ALPHA_EN_COURSE)
-            GameTooltip:Hide()
-        end)
-        s:Hide()
-        table.insert(cadre.suivis, s)
-    end
 
     local filet = cadre:CreateTexture(nil, "ARTWORK")
     filet:SetHeight(1)
@@ -7541,7 +7504,31 @@ local function MacroCore()
     end
     fenMC = cadre
     Suite.ActiverMacroCore(false)
+    Suite.AppliquerCadreMacroCore()
     return cadre
+end
+
+-- Reglage « Cadre de MacroCore » coupe : seulement les titres des familles
+-- et les icones, sans fond, bordure, barre de titre ni filets.
+local cachesMC = {}
+function Suite.AppliquerCadreMacroCore()
+    local f = fenMC
+    if not f then return end
+    local sans = Reglages().macroCoreSansCadre == true
+    local garder = {}
+    for _, t in ipairs(f.titres or {}) do garder[t] = true end
+    local elements = { f:GetRegions() }
+    for _, c in ipairs({ f:GetChildren() }) do table.insert(elements, c) end
+    for _, e in ipairs(elements) do
+        if not garder[e] then
+            if sans then
+                if e:IsShown() then cachesMC[e] = true e:Hide() end
+            elseif cachesMC[e] then
+                cachesMC[e] = nil
+                e:Show()
+            end
+        end
+    end
 end
 
 -- Inactive : la fenetre est invisible (et ne gene pas les clics), seul le
@@ -7695,10 +7682,10 @@ function Suite.RemplirMacroCore()
                     -- bouton lance l'action, on observe ce qui s'ouvre).
                     b:SetScript("PreClick", function(self)
                         Suite.AvantLancementMacroCore()
-                        if self.e and Suite.FigerAvantMacroCore then Suite.FigerAvantMacroCore(self.e.famille) end
+                        if self.e and Suite.FigerAvantMacroCore then Suite.FigerAvantMacroCore(self.e.genre) end
                     end)
                     b:SetScript("PostClick", function(self)
-                        if self.e then Suite.ApresLancementMacroCore(self.e.famille) end
+                        if self.e then Suite.ApresLancementMacroCore(self.e.genre) end
                     end)
                     f.pastilles[n] = b
                 end
@@ -7727,6 +7714,7 @@ function Suite.RemplirMacroCore()
     local marge = (charte and charte.MARGE) or 12
     local contenu = premiere and (HAUT_ONGLETS - 6) or (-y + ECART_L)
     f:SetHeight(math.max(100, 24 + marge + contenu + marge + 4))
+    if Suite.AppliquerCadreMacroCore then Suite.AppliquerCadreMacroCore() end
 end
 
 -- Ce que MacroCore ouvre le remplace : tant que cette fenetre est ouverte,
@@ -7852,9 +7840,9 @@ end
 Suite.FigerAvantMacroCore = FigerAvant
 function Suite.LancerDepuisMacroCore(r)
     Suite.AvantLancementMacroCore()
-    FigerAvant(Suite.FamilleDe(r))
+    FigerAvant(Suite.GenreDe(r))
     Suite.Lancer(r)
-    Suite.ApresLancementMacroCore(Suite.FamilleDe(r))
+    Suite.ApresLancementMacroCore(Suite.GenreDe(r))
 end
 
 function Suite.BasculerMacroCore()
@@ -9188,6 +9176,13 @@ local function FenetreMacrosPages()
                   page.rInfo = O.Rangee()
                   page.cInfo = O.Case(page.rInfo, function(oui) Reglages().macroCoreSansInfobulle = (not oui) or nil end)
                   page.cInfo:SetPoint("RIGHT", page.rInfo, "RIGHT", -10, 0)
+                  -- Le cadre de MacroCore : coupe, seulement les titres et les icones.
+                  page.rCadre = O.Rangee()
+                  page.cCadre = O.Case(page.rCadre, function(oui)
+                      Reglages().macroCoreSansCadre = (not oui) or nil
+                      if Suite.AppliquerCadreMacroCore then Suite.AppliquerCadreMacroCore() end
+                  end)
+                  page.cCadre:SetPoint("RIGHT", page.rCadre, "RIGHT", -10, 0)
                   -- Cote des infobulles, par fenetre.
                   page.rCotes = {}
                   for _, nom in ipairs({ "CoreSuiteMacroCore", "CraftCoreSuivi", "QuestCoreSuivi" }) do
@@ -9227,6 +9222,8 @@ local function FenetreMacrosPages()
                   page.cRond:SetChecked(not r.raccourcisCache)
                   page.rInfo.nom:SetText(TR("Infobulles des raccourcis", "Shortcut tooltips"))
                   page.cInfo:SetChecked(not r.macroCoreSansInfobulle)
+                  page.rCadre.nom:SetText(TR("Cadre autour de MacroCore", "Frame around MacroCore"))
+                  page.cCadre:SetChecked(not r.macroCoreSansCadre)
                   local NOMS = { CoreSuiteMacroCore = TR("Infobulles de MacroCore", "MacroCore tooltips"),
                       CraftCoreSuivi = TR("Infobulles de Mes fabrications", "My crafts tooltips"),
                       QuestCoreSuivi = TR("Infobulles des quêtes", "Quest tooltips") }
