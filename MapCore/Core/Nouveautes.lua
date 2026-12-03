@@ -2,11 +2,28 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 3000007
+local VERSION = 4000000
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
+    { cle = "s4.0", titre = "4.0 : AuraCore 2 et le centre à la manette", periode = "03/12/2026", resume = "AuraCore devient un compagnon de combat : cycle de sorts en bêta, recharges défensives, consommables autour du portrait, pastille de la cible, tout réglable. Dans toute la suite, la manette contrôle le centre de la fenêtre et rien d'autre.", versions = {
+        { v = "4.0.0", date = "03/12/2026", titre = "AuraCore 2 et le centre à la manette", blocs = {
+            { "p", "AuraCore 2 : l'anneau devient un vrai compagnon de combat. Et dans toute la suite, la manette contrôle le centre sans rien d'autre." },
+            { "h", "AuraCore 2" },
+            { "li", "**Le cycle de sorts (bêta).** Vos sorts dans l'ordre conseillé selon votre classe, votre rôle (dégâts ou tank) et le nombre d'ennemis. Un sort lancé se coche, le cycle recommence après le dernier. Ce que vous devez garder sur vous (aura, sceau, armure) se grise tant qu'il est actif. Les sorts qui ne touchent qu'un type de créature (morts-vivants, démons) n'apparaissent que contre lui. Bêta : des estimations, jamais une règle. AuraCore ne lance aucun sort à votre place, rien n'est automatique, rien que ce que Blizzard autorise." },
+            { "li", "**Les recharges défensives.** Une rangée au-dessus du cycle : les protections de votre classe et tout sort de votre grimoire qui vous protège, avec leur temps de recharge." },
+            { "li", "**Les recharges en chiffres.** Comme les durées de l'anneau : le chiffre seul, petit, aux mêmes réglages." },
+            { "li", "**Seul contre la cible.** À côté de la cible : facile, à risque ou à éviter seul, d'après son niveau, son rang et vos combats passés." },
+            { "li", "**Les consommables autour du portrait.** Nourriture, flacon, élixir, potions de soins et de mana : sur vous avec le temps restant, dans vos sacs avec le nombre, ou rien." },
+            { "li", "**Tout se règle.** La fenêtre est rangée par catégories (buffs, nuisibles, consommables, combat), et chaque élément a sa taille et sa place, choisies par vous." },
+            { "h", "Toute la suite" },
+            { "li", "**La manette contrôle le centre, et rien d'autre.** Vue (les deux petits rectangles) entre dans le centre : le reste de la fenêtre passe sous un voile, seuls la croix, A, X et B y servent, et Vue en ressort." },
+            { "li", "**StuffCore.** Un premier onglet « À portée de main » (sacs, banque, autres personnages, ce qui s'équipe tout de suite), les bagues et bijoux comparés aux deux portés avec celui à remplacer, et une navigation à la manette fixe entre vos emplacements et les objets." },
+            { "li", "**MapCore.** Les lieux de récolte suivent leur filtre, même pendant le guidage d'un trajet de quêtes." },
+            { "li", "**LegacyCore.** « Mes défis » défile à la croix." },
+        } },
+    } },
     { cle = "s3.0", titre = "3.0 : GloryCore et l'itinéraire qui choisit", periode = "28/11 au 03/12/2026", resume = "GloryCore rejoint la suite (des points pour chaque haut fait, des objectifs à votre rythme réel). L'itinéraire de QuestCore pèse les visites, les sacs et les rendus pour choisir le meilleur ordre. Toutes les fenêtres partagent le même pied : Commandes, Aide, Dernière mise à jour, Réglages, Fermer.", versions = {
         { v = "3.0.7", date = "03/12/2026", titre = "Le jeu fait foi, les plans en main comptent", blocs = {
             { "p", "QuestCore se fie au jeu avant la base de quêtes, et CraftCore compte les plans que vous avez déjà." },

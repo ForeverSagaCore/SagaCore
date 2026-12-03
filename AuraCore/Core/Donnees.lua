@@ -90,7 +90,11 @@ D.SOI = {
 }
 
 -- Consommables : flacons et elixirs courants, nourriture.
-D.FLACONS = { 17626, 17627, 17628, 17629, 17538, 11405, 11334, 11328, 3160, 3593, 11348, 11396, 17535, 11390, 11406, 17537, 17539 }
+-- Flacons (deux heures, gardes a la mort) : Titans, Sagesse distillee,
+-- Pouvoir supreme, Resistance chromatique.
+D.FLACONS = { 17626, 17627, 17628, 17629 }
+-- Elixirs (plus courts, perdus a la mort).
+D.ELIXIRS = { 17538, 11405, 11334, 11328, 3160, 3593, 11348, 11396, 17535, 11390, 11406, 17537, 17539 }
 D.NOURRITURE = { 19705, 24799, 18191, 18192, 18193, 18194, 18222, 22730, 25661 }
 
 -- Tous les elixirs et flacons, pas seulement ceux de la liste : chaque objet
@@ -98,7 +102,26 @@ D.NOURRITURE = { 19705, 24799, 18191, 18192, 18193, 18194, 18222, 22730, 25661 }
 -- (GetItemSpell). Appris une fois, garde pour toujours (AuraCoreDB), meme
 -- quand le dernier a ete bu.
 -- (string.lower ne touche pas aux lettres accentuees : "Élixir" a sa propre entree.)
-local MOTS_CONSO = { "élixir", "Élixir", "elixir", "flacon", "flask" }
+local MOTS_FLACON = { "flacon", "Flacon", "flask", "fläschchen", "Fläschchen", "frasco", "fiala", "фляг", "Фляг", "合剂" }
+local MOTS_ELIXIR = { "élixir", "Élixir", "elixir", "elixier", "elisir", "эликсир", "Эликсир", "药剂" }
+local MOTS_CONSO = {}
+for _, m in ipairs(MOTS_FLACON) do table.insert(MOTS_CONSO, m) end
+for _, m in ipairs(MOTS_ELIXIR) do table.insert(MOTS_CONSO, m) end
+-- Flacon ou elixir, d'apres le nom de l'objet.
+local genres = {}
+function D.GenreConso(objet)
+    if genres[objet] then return genres[objet] end
+    local infoDe = (_G.C_Item and _G.C_Item.GetItemNameByID) or _G.GetItemInfo
+    local ok, nom = pcall(infoDe, objet)
+    if not ok or type(nom) ~= "string" then return "elixir" end
+    local bas = string.lower(nom)
+    local g = "elixir"
+    for _, m in ipairs(MOTS_FLACON) do
+        if string.find(bas, m, 1, true) or string.find(nom, m, 1, true) then g = "flacon" break end
+    end
+    genres[objet] = g
+    return g
+end
 local function ConsoApprises()
     AuraCoreDB = type(AuraCoreDB) == "table" and AuraCoreDB or {}
     AuraCoreDB.elixirs = type(AuraCoreDB.elixirs) == "table" and AuraCoreDB.elixirs or {}
@@ -152,7 +175,40 @@ do
         if _G.C_Timer and _G.C_Timer.After then _G.C_Timer.After(1, Faire) else Faire() end
     end)
 end
+-- La nourriture des sacs : tout objet qui se mange (son effet est le sort
+-- « Nourriture » du jeu, dans sa langue). Rend l'objet le plus nombreux et
+-- le total.
+function D.NourritureDesSacs()
+    local C = _G.C_Container
+    local nbCases = (C and C.GetContainerNumSlots) or _G.GetContainerNumSlots
+    local idDe = (C and C.GetContainerItemID) or _G.GetContainerItemID
+    local sortDe = (_G.C_Item and _G.C_Item.GetItemSpell) or _G.GetItemSpell
+    local compteDe = (_G.C_Item and _G.C_Item.GetItemCount) or _G.GetItemCount
+    local manger = D.Nom(433)
+    if not (nbCases and idDe and sortDe and compteDe and manger) then return nil end
+    local vus, meilleur, nMeilleur, total = {}, nil, 0, 0
+    for sac = 0, 4 do
+        local okN, n = pcall(nbCases, sac)
+        for case = 1, (okN and tonumber(n)) or 0 do
+            local okI, id = pcall(idDe, sac, case)
+            if okI and id and not vus[id] then
+                vus[id] = true
+                local okS, effet = pcall(sortDe, id)
+                if okS and effet == manger then
+                    local okC, c = pcall(compteDe, id)
+                    c = okC and tonumber(c) or 0
+                    total = total + c
+                    if c > nMeilleur then meilleur, nMeilleur = id, c end
+                end
+            end
+        end
+    end
+    return meilleur, total
+end
+
 -- Potions de soins et de mana, de la meilleure a la plus petite.
+D.POTIONS_SOINS = { 13446, 3928, 1710, 929, 858, 118 }
+D.POTIONS_MANA = { 13444, 13443, 6149, 3827, 3385, 2455 }
 D.POTIONS = { 13446, 3928, 1710, 929, 858, 118, 13444, 13443, 6149, 3827, 3385, 2455 }
 
 -- Nom d'un sort, dans la langue du jeu.

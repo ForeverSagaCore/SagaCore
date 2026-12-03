@@ -155,33 +155,8 @@ function F.Construire()
     local S = _G.CoreSuite
     if F.w or not (S and S.FenetreAPages) then return F.w end
     local pages = {
-            { cle = "disposition", icone = "Interface\\Icons\\INV_Misc_Spyglass_02",
-              libelle = function() return T("Disposition", "Layout") end,
-              construire = function(page, O)
-                  page.t1 = O.Section()
-                  page.intro = O.Detail(40)
-                  page.rSchema = O.Rangee(270)
-                  page.schema = Schema(page.rSchema)
-                  page.schema:SetPoint("TOP", page.rSchema, "TOP", 0, 0)
-                  table.insert(page.controles, page.schema)
-                  for _, b in ipairs(page.schema.boutons) do table.insert(page.focus, b) end
-                  page.rDepart = O.Rangee()
-                  O.Liste(page.rDepart, function() return { { "haut", T("Haut", "Top") }, { "droite", T("Droite", "Right") },
-                      { "bas", T("Bas", "Bottom") }, { "gauche", T("Gauche", "Left") } } end,
-                      function() return R().depart end, function(v) R().depart = v Redessiner() end)
-                  page.rSens = O.Rangee()
-                  O.Liste(page.rSens, function() return { { "horaire", T("Horaire", "Clockwise") }, { "antihoraire", T("Antihoraire", "Counterclockwise") } } end,
-                      function() return R().sens end, function(v) R().sens = v Redessiner() end)
-              end,
-              rendre = function(page)
-                  page.t1:SetText(T("Disposition des icônes", "Icon layout"))
-                  page.intro:SetText(T("Comment se placent les icônes hors des quarts réservés (nourriture, flacon, potion et buffs de groupe) : ce que vous vous mettez vous-même et ce qui se déclenche.",
-                      "How the icons outside the reserved quarters are placed : what you put on yourself and what procs."))
-                  page.schema.Rendre()
-                  page.rDepart.nom:SetText(T("Point de départ", "Starting point"))
-                  page.rSens.nom:SetText(T("Sens", "Direction"))
-              end },
             { cle = "anneau", icone = "Interface\\Icons\\Spell_Holy_AuraOfLight",
+              section = function() return T("Les buffs", "Buffs") end,
               libelle = function() return T("L'anneau", "The ring") end,
               construire = function(page, O)
                   local function Pct(v) return string.format("%d %%", math.floor(v * 100 + 0.5)) end
@@ -215,42 +190,14 @@ function F.Construire()
                   page.cAbsLie:SetPoint("RIGHT", page.rAbsLie, "RIGHT", -8, 0)
                   page.rAbsCercle = O.Rangee()
                   O.Curseur(page.rAbsCercle, 0.1, 1, 0.05, function() return R().absentCercle end, function(v) R().absentCercle = v Redessiner() end, Pct, true)
-                  page.sQuarts = O.Section()
-                  page.rConso = O.Rangee()
-                  page.cConso = O.Case(page.rConso, function(oui) R().consoVisibles = oui and true or false Redessiner() end)
-                  page.cConso:SetPoint("RIGHT", page.rConso, "RIGHT", -8, 0)
-                  page.rConsoPlace = O.Rangee()
-                  O.Liste(page.rConsoPlace, function() return { { "haut", T("Quart du haut", "Top quarter") }, { "droite", T("Quart droit", "Right quarter") },
-                      { "bas", T("Quart du bas", "Bottom quarter") }, { "gauche", T("Quart gauche", "Left quarter") } } end,
-                      function() return R().consoPlace end, function(v) R().consoPlace = v Redessiner() end)
-                  page.rGroupe = O.Rangee()
-                  page.cGroupe = O.Case(page.rGroupe, function(oui) R().groupeVisibles = oui and true or false Redessiner() end)
-                  page.cGroupe:SetPoint("RIGHT", page.rGroupe, "RIGHT", -8, 0)
-                  page.rGroupePlace = O.Rangee()
-                  O.Liste(page.rGroupePlace, function() return { { "haut", T("Quart du haut", "Top quarter") }, { "droite", T("Quart droit", "Right quarter") },
-                      { "bas", T("Quart du bas", "Bottom quarter") }, { "gauche", T("Quart gauche", "Left quarter") } } end,
-                      function() return R().groupePlace end, function(v) R().groupePlace = v Redessiner() end)
-                  page.sDemande = O.Section()
-                  page.rDemande = O.Rangee()
-                  page.bDemande = O.Bouton(page.rDemande, 100, function() NS.demande.Envoyer() end)
-                  page.bDemande:SetPoint("RIGHT", page.rDemande, "RIGHT", -8, 0)
-                  page.apercu = O.Detail(44)
-                  page.rBouton = O.Rangee()
-                  page.cBouton = O.Case(page.rBouton, function(oui) R().boutonBuffsCache = (not oui) or nil pcall(NS.demande.MettreAJour) end)
-                  page.cBouton:SetPoint("RIGHT", page.rBouton, "RIGHT", -8, 0)
-                  page.bReplacer = O.Bouton(page.rBouton, 90, function() NS.demande.ReplacerBouton() end)
-                  page.bReplacer:SetPoint("RIGHT", page.cBouton, "LEFT", -8, 0)
-                  page.aide = O.Detail(30)
               end,
               rendre = function(page)
                   page.t1:SetText(T("L'anneau autour du personnage", "The ring around your character"))
-                  page.intro:SetText(T("Seize places fixes en cercle autour du personnage. En couleur ce qui est actif, en gris ce qui manque. Passez la souris sur une icône pour voir ce qu'elle est.",
-                      "Sixteen fixed places in a circle around your character. In colour what is active, in grey what is missing. Hover an icon to see what it is."))
+                  page.intro:SetText(T("Seize places fixes en cercle autour du personnage : vous choisissez sa taille, sa hauteur et son rayon. En couleur ce qui est actif, en gris ce qui manque.",
+                      "Sixteen fixed places in a circle around your character : you choose its size, height and radius. In colour what is active, in grey what is missing."))
                   page.sAffichage:SetText(T("Affichage", "Display"))
                   page.sDuree:SetText(T("Durée restante", "Time left"))
                   page.sAbsents:SetText(T("Icônes absentes", "Missing icons"))
-                  page.sQuarts:SetText(T("Quarts réservés", "Reserved quarters"))
-                  page.sDemande:SetText(T("Demander les buffs", "Ask for buffs"))
                   page.rVoir.nom:SetText(T("Afficher l'anneau", "Show the ring"))
                   page.cVoir:SetChecked(not R().cache)
                   page.rTaille.nom:SetText(T("Taille des icônes", "Icon size"))
@@ -263,63 +210,32 @@ function F.Construire()
                   page.rAbsLie.nom:SetText(T("Cercle lié à l'intérieur", "Ring linked to the inside"))
                   page.cAbsLie:SetChecked(R().absentLie == true)
                   page.rAbsCercle.nom:SetText(T("Absents : opacité du cercle", "Missing : ring opacity"))
-                  page.rConso.nom:SetText(T("Nourriture, flacon et potion", "Food, flask and potion"))
-                  page.cConso:SetChecked(R().consoVisibles ~= false)
-                  page.rConsoPlace.nom:SetText(T("Leur place", "Their place"))
-                  page.rGroupe.nom:SetText(T("Buffs que le groupe peut donner", "Buffs your group can give"))
-                  page.cGroupe:SetChecked(R().groupeVisibles ~= false)
-                  page.rGroupePlace.nom:SetText(T("Leur place", "Their place"))
-                  page.rDemande.nom:SetText(T("Demander au groupe les buffs manquants", "Ask the group for missing buffs"))
-                  page.bDemande:SetText(T("Demander", "Ask"))
-                  page.apercu:SetText(NS.demande.Apercu())
-                  page.rBouton.nom:SetText(T("Bouton au-dessus du portrait", "Button above the portrait"))
-                  page.cBouton:SetChecked(not R().boutonBuffsCache)
-                  page.bReplacer:SetText(T("Replacer", "Reset"))
-                  page.aide:SetText(T("/auracore off cache tout, /auracore on le remet, /auracore buffs demande les buffs manquants.", "/auracore off hides everything, /auracore on shows it again, /auracore buffs asks for missing buffs."))
               end },
-            { cle = "nuisibles", icone = "Interface\\Icons\\Spell_Shadow_CurseOfTounges",
-              libelle = function() return T("Nuisibles", "Debuffs") end,
+            { cle = "disposition", icone = "Interface\\Icons\\INV_Misc_Spyglass_02",
+              libelle = function() return T("Disposition", "Layout") end,
               construire = function(page, O)
                   page.t1 = O.Section()
                   page.intro = O.Detail(40)
-                  page.sCercle = O.Section()
-                  page.rAPart = O.Rangee()
-                  page.cAPart = O.Case(page.rAPart, function(oui) R().nuisiblesAPart = oui and true or false Redessiner() end)
-                  page.cAPart:SetPoint("RIGHT", page.rAPart, "RIGHT", -8, 0)
-                  page.rPlace = O.Rangee()
-                  O.Liste(page.rPlace, function() return { { "dedans", T("À l'intérieur de l'anneau", "Inside the ring") }, { "dehors", T("À l'extérieur de l'anneau", "Outside the ring") } } end,
-                      function() return R().nuisiblesPlace end, function(v) R().nuisiblesPlace = v Redessiner() end)
-                  page.rTaille = O.Rangee()
-                  O.Liste(page.rTaille, function() return { { "petite", T("Plus petites", "Smaller") }, { "meme", T("Comme l'anneau", "Same as the ring") }, { "grande", T("Plus grandes", "Larger") } } end,
-                      function() return R().nuisiblesTaille end, function(v) R().nuisiblesTaille = v Redessiner() end)
-                  page.sOrdre = O.Section()
+                  page.rSchema = O.Rangee(270)
+                  page.schema = Schema(page.rSchema)
+                  page.schema:SetPoint("TOP", page.rSchema, "TOP", 0, 0)
+                  table.insert(page.controles, page.schema)
+                  for _, b in ipairs(page.schema.boutons) do table.insert(page.focus, b) end
                   page.rDepart = O.Rangee()
-                  O.Liste(page.rDepart, function() return { { "haut", T("Haut", "Top") }, { "hautdroite", T("En haut à droite", "Top right") },
-                      { "droite", T("Droite", "Right") }, { "basdroite", T("En bas à droite", "Bottom right") }, { "bas", T("Bas", "Bottom") },
-                      { "basgauche", T("En bas à gauche", "Bottom left") }, { "gauche", T("Gauche", "Left") }, { "hautgauche", T("En haut à gauche", "Top left") } } end,
-                      function() return R().nuisiblesDepart end, function(v) R().nuisiblesDepart = v Redessiner() end)
+                  O.Liste(page.rDepart, function() return { { "haut", T("Haut", "Top") }, { "droite", T("Droite", "Right") },
+                      { "bas", T("Bas", "Bottom") }, { "gauche", T("Gauche", "Left") } } end,
+                      function() return R().depart end, function(v) R().depart = v Redessiner() end)
                   page.rSens = O.Rangee()
                   O.Liste(page.rSens, function() return { { "horaire", T("Horaire", "Clockwise") }, { "antihoraire", T("Antihoraire", "Counterclockwise") } } end,
-                      function() return R().nuisiblesSens end, function(v) R().nuisiblesSens = v Redessiner() end)
-                  page.sDureeN = O.Section()
-                  page.rDuree = O.Rangee()
-                  O.Liste(page.rDuree, function() return { { "interieur", T("Dans l'icône", "Inside the icon") }, { "exterieur", T("À l'extérieur de l'icône", "Outside the icon") }, { "aucune", T("Non affichée", "Hidden") } } end,
-                      function() return R().nuisiblesDuree end, function(v) R().nuisiblesDuree = v Redessiner() end)
+                      function() return R().sens end, function(v) R().sens = v Redessiner() end)
               end,
               rendre = function(page)
-                  page.t1:SetText(T("Les effets nuisibles", "Debuffs"))
-                  page.intro:SetText(T("Sur leur propre cercle, autour ou à l'intérieur de l'anneau, sans jamais le toucher. Le premier arrivé prend la place 1, le suivant la 2, et ainsi de suite.",
-                      "On their own circle, around or inside the ring, never touching it. The first one takes place 1, the next place 2, and so on."))
-                  page.sCercle:SetText(T("Le cercle", "The circle"))
-                  page.sOrdre:SetText(T("Ordre d'arrivée", "Arrival order"))
-                  page.sDureeN:SetText(T("Durée restante", "Time left"))
-                  page.rAPart.nom:SetText(T("Cercle à part", "Separate circle"))
-                  page.cAPart:SetChecked(R().nuisiblesAPart ~= false)
-                  page.rPlace.nom:SetText(T("Position", "Position"))
-                  page.rTaille.nom:SetText(T("Taille des icônes", "Icon size"))
+                  page.t1:SetText(T("Disposition des icônes", "Icon layout"))
+                  page.intro:SetText(T("Comment se placent les icônes hors des quarts réservés (nourriture, flacon, potion et buffs de groupe) : ce que vous vous mettez vous-même et ce qui se déclenche.",
+                      "How the icons outside the reserved quarters are placed : what you put on yourself and what procs."))
+                  page.schema.Rendre()
                   page.rDepart.nom:SetText(T("Point de départ", "Starting point"))
                   page.rSens.nom:SetText(T("Sens", "Direction"))
-                  page.rDuree.nom:SetText(T("Où l'afficher", "Where to show it"))
               end },
             { cle = "petits", icone = "Interface\\Icons\\Spell_Holy_WordFortitude",
               libelle = function() return T("Buffs suivis", "Tracked buffs") end,
@@ -385,6 +301,205 @@ function F.Construire()
                       l.case:SetChecked(NS.donnees.Choisi(l.e))
                   end
               end },
+            { cle = "groupe", icone = "Interface\\Icons\\Spell_Holy_PrayerOfFortitude",
+              libelle = function() return T("Buffs du groupe", "Group buffs") end,
+              construire = function(page, O)
+                  page.t1 = O.Section()
+                  page.intro = O.Detail(40)
+                  page.rGroupe = O.Rangee()
+                  page.cGroupe = O.Case(page.rGroupe, function(oui) R().groupeVisibles = oui and true or false Redessiner() end)
+                  page.cGroupe:SetPoint("RIGHT", page.rGroupe, "RIGHT", -8, 0)
+                  page.rGroupePlace = O.Rangee()
+                  O.Liste(page.rGroupePlace, function() return { { "haut", T("Quart du haut", "Top quarter") }, { "droite", T("Quart droit", "Right quarter") },
+                      { "bas", T("Quart du bas", "Bottom quarter") }, { "gauche", T("Quart gauche", "Left quarter") } } end,
+                      function() return R().groupePlace end, function(v) R().groupePlace = v Redessiner() end)
+                  page.sDemande = O.Section()
+                  page.rDemande = O.Rangee()
+                  page.bDemande = O.Bouton(page.rDemande, 100, function() NS.demande.Envoyer() end)
+                  page.bDemande:SetPoint("RIGHT", page.rDemande, "RIGHT", -8, 0)
+                  page.apercu = O.Detail(44)
+                  page.rBouton = O.Rangee()
+                  page.cBouton = O.Case(page.rBouton, function(oui) R().boutonBuffsCache = (not oui) or nil pcall(NS.demande.MettreAJour) end)
+                  page.cBouton:SetPoint("RIGHT", page.rBouton, "RIGHT", -8, 0)
+                  page.bReplacer = O.Bouton(page.rBouton, 90, function() NS.demande.ReplacerBouton() end)
+                  page.bReplacer:SetPoint("RIGHT", page.cBouton, "LEFT", -8, 0)
+              end,
+              rendre = function(page)
+                  page.t1:SetText(T("Les buffs que le groupe peut vous donner", "Buffs your group can give you"))
+                  page.intro:SetText(T("Dans un quart de l'anneau : grisés s'ils manquent, en couleur s'ils sont actifs. Vous choisissez le quart.",
+                      "In a quarter of the ring : grey when missing, in colour when active. You choose the quarter."))
+                  page.rGroupe.nom:SetText(T("Les afficher", "Show them"))
+                  page.cGroupe:SetChecked(R().groupeVisibles ~= false)
+                  page.rGroupePlace.nom:SetText(T("Leur quart de l'anneau", "Their quarter of the ring"))
+                  page.sDemande:SetText(T("Demander les buffs", "Ask for buffs"))
+                  page.rDemande.nom:SetText(T("Demander au groupe les buffs manquants", "Ask the group for missing buffs"))
+                  page.bDemande:SetText(T("Demander", "Ask"))
+                  page.apercu:SetText(NS.demande.Apercu())
+                  page.rBouton.nom:SetText(T("Bouton au-dessus du portrait", "Button above the portrait"))
+                  page.cBouton:SetChecked(not R().boutonBuffsCache)
+                  page.bReplacer:SetText(T("Replacer", "Reset"))
+              end },
+            { cle = "nuisibles", icone = "Interface\\Icons\\Spell_Shadow_CurseOfTounges",
+              section = function() return T("Les nuisibles", "Debuffs") end,
+              libelle = function() return T("Nuisibles", "Debuffs") end,
+              construire = function(page, O)
+                  page.t1 = O.Section()
+                  page.intro = O.Detail(40)
+                  page.sCercle = O.Section()
+                  page.rAPart = O.Rangee()
+                  page.cAPart = O.Case(page.rAPart, function(oui) R().nuisiblesAPart = oui and true or false Redessiner() end)
+                  page.cAPart:SetPoint("RIGHT", page.rAPart, "RIGHT", -8, 0)
+                  page.rPlace = O.Rangee()
+                  O.Liste(page.rPlace, function() return { { "dedans", T("À l'intérieur de l'anneau", "Inside the ring") }, { "dehors", T("À l'extérieur de l'anneau", "Outside the ring") } } end,
+                      function() return R().nuisiblesPlace end, function(v) R().nuisiblesPlace = v Redessiner() end)
+                  page.rTaille = O.Rangee()
+                  O.Liste(page.rTaille, function() return { { "petite", T("Plus petites", "Smaller") }, { "meme", T("Comme l'anneau", "Same as the ring") }, { "grande", T("Plus grandes", "Larger") } } end,
+                      function() return R().nuisiblesTaille end, function(v) R().nuisiblesTaille = v Redessiner() end)
+                  page.sOrdre = O.Section()
+                  page.rDepart = O.Rangee()
+                  O.Liste(page.rDepart, function() return { { "haut", T("Haut", "Top") }, { "hautdroite", T("En haut à droite", "Top right") },
+                      { "droite", T("Droite", "Right") }, { "basdroite", T("En bas à droite", "Bottom right") }, { "bas", T("Bas", "Bottom") },
+                      { "basgauche", T("En bas à gauche", "Bottom left") }, { "gauche", T("Gauche", "Left") }, { "hautgauche", T("En haut à gauche", "Top left") } } end,
+                      function() return R().nuisiblesDepart end, function(v) R().nuisiblesDepart = v Redessiner() end)
+                  page.rSens = O.Rangee()
+                  O.Liste(page.rSens, function() return { { "horaire", T("Horaire", "Clockwise") }, { "antihoraire", T("Antihoraire", "Counterclockwise") } } end,
+                      function() return R().nuisiblesSens end, function(v) R().nuisiblesSens = v Redessiner() end)
+                  page.sDureeN = O.Section()
+                  page.rDuree = O.Rangee()
+                  O.Liste(page.rDuree, function() return { { "interieur", T("Dans l'icône", "Inside the icon") }, { "exterieur", T("À l'extérieur de l'icône", "Outside the icon") }, { "aucune", T("Non affichée", "Hidden") } } end,
+                      function() return R().nuisiblesDuree end, function(v) R().nuisiblesDuree = v Redessiner() end)
+              end,
+              rendre = function(page)
+                  page.t1:SetText(T("Les effets nuisibles", "Debuffs"))
+                  page.intro:SetText(T("Sur leur propre cercle, autour ou à l'intérieur de l'anneau, sans jamais le toucher. Le premier arrivé prend la place 1, le suivant la 2, et ainsi de suite.",
+                      "On their own circle, around or inside the ring, never touching it. The first one takes place 1, the next place 2, and so on."))
+                  page.sCercle:SetText(T("Le cercle", "The circle"))
+                  page.sOrdre:SetText(T("Ordre d'arrivée", "Arrival order"))
+                  page.sDureeN:SetText(T("Durée restante", "Time left"))
+                  page.rAPart.nom:SetText(T("Cercle à part", "Separate circle"))
+                  page.cAPart:SetChecked(R().nuisiblesAPart ~= false)
+                  page.rPlace.nom:SetText(T("Position", "Position"))
+                  page.rTaille.nom:SetText(T("Taille des icônes", "Icon size"))
+                  page.rDepart.nom:SetText(T("Point de départ", "Starting point"))
+                  page.rSens.nom:SetText(T("Sens", "Direction"))
+                  page.rDuree.nom:SetText(T("Où l'afficher", "Where to show it"))
+              end },
+            { cle = "conso", icone = "Interface\\Icons\\INV_Potion_54",
+              section = function() return T("Les consommables", "Consumables") end,
+              libelle = function() return T("Nourriture et potions", "Food and potions") end,
+              construire = function(page, O)
+                  page.t1 = O.Section()
+                  page.intro = O.Detail(56)
+                  page.rConso = O.Rangee()
+                  page.cConso = O.Case(page.rConso, function(oui) R().consoVisibles = oui and true or false Redessiner() end)
+                  page.cConso:SetPoint("RIGHT", page.rConso, "RIGHT", -8, 0)
+                  page.rOu = O.Rangee()
+                  O.Liste(page.rOu, function() return { { "portrait", T("Autour du portrait", "Around the portrait") }, { "anneau", T("Dans un quart de l'anneau", "In a quarter of the ring") } } end,
+                      function() return R().consoPortrait == false and "anneau" or "portrait" end,
+                      function(v) R().consoPortrait = (v == "portrait") Redessiner() end)
+                  page.rTaille = O.Rangee()
+                  O.Liste(page.rTaille, function() return { { 22, T("Petite", "Small") }, { 26, T("Moyenne", "Medium") }, { 32, T("Grande", "Large") } } end,
+                      function() return R().consoTaille or 26 end, function(v) R().consoTaille = v Redessiner() end)
+                  page.rQuart = O.Rangee()
+                  O.Liste(page.rQuart, function() return { { "haut", T("Quart du haut", "Top quarter") }, { "droite", T("Quart droit", "Right quarter") },
+                      { "bas", T("Quart du bas", "Bottom quarter") }, { "gauche", T("Quart gauche", "Left quarter") } } end,
+                      function() return R().consoPlace end, function(v) R().consoPlace = v Redessiner() end)
+              end,
+              rendre = function(page)
+                  page.t1:SetText(T("Nourriture, flacon, élixir, potions", "Food, flask, elixir, potions"))
+                  page.intro:SetText(T("Sur vous : anneau doré et le temps restant. Dans vos sacs : en couleur, anneau gris. Rien : gris. Le chiffre « x » dit combien il vous en reste.",
+                      "On you : golden ring and the time left. In your bags : in colour, grey ring. None : grey. The « x » number says how many you have left."))
+                  page.rConso.nom:SetText(T("Les afficher", "Show them"))
+                  page.cConso:SetChecked(R().consoVisibles ~= false)
+                  page.rOu.nom:SetText(T("Où les placer", "Where to place them"))
+                  page.rTaille.nom:SetText(T("Taille autour du portrait", "Size around the portrait"))
+                  page.rQuart.nom:SetText(T("Quart de l'anneau (si dans l'anneau)", "Ring quarter (if in the ring)"))
+              end },
+            { cle = "cible", icone = "Interface\\Icons\\Ability_DualWield",
+              section = function() return T("Le combat", "Combat") end,
+              libelle = function() return T("Seul contre la cible", "Alone against the target") end,
+              construire = function(page, O)
+                  local function C() return NS.combat.Reglages() end
+                  local function Maj() pcall(NS.combat.Relire) pcall(NS.combat.MettreAJourPastille) pcall(NS.combat.Dessiner) end
+                  page.t1 = O.Section()
+                  page.intro = O.Detail(40)
+                  page.rPastille = O.Rangee()
+                  page.cPastille = O.Case(page.rPastille, function(oui) C().pastille = oui and true or false Maj() end)
+                  page.cPastille:SetPoint("RIGHT", page.rPastille, "RIGHT", -8, 0)
+              end,
+              rendre = function(page)
+                  page.t1:SetText(T("Seul contre la cible", "Alone against the target"))
+                  page.intro:SetText(T("À gauche des barres de la cible : facile, à risque ou à éviter seul, d'après son niveau, son rang et vos combats passés.",
+                      "Left of the target's bars : easy, risky or avoid alone, from its level, its rank and your past fights."))
+                  page.rPastille.nom:SetText(T("Afficher la pastille", "Show the badge"))
+                  page.cPastille:SetChecked(NS.combat.Reglages().pastille)
+              end },
+            { cle = "cycle", icone = "Interface\\Icons\\Spell_Holy_SealOfMight",
+              libelle = function() return T("Cycle de sorts (bêta)", "Spell cycle (beta)") end,
+              construire = function(page, O)
+                  local function C() return NS.combat.Reglages() end
+                  local function Maj() pcall(NS.combat.Relire) pcall(NS.combat.MettreAJourPastille) pcall(NS.combat.Dessiner) end
+                  page.t1 = O.Section()
+                  page.intro = O.Detail(56)
+                  page.beta = O.Detail(56)
+                  page.rCycle = O.Rangee()
+                  page.cCycle = O.Case(page.rCycle, function(oui) C().cycle = oui and true or false Maj() end)
+                  page.cCycle:SetPoint("RIGHT", page.rCycle, "RIGHT", -8, 0)
+                  page.rTaille = O.Rangee()
+                  O.Liste(page.rTaille, function() return { { 26, T("Petite", "Small") }, { 34, T("Moyenne", "Medium") }, { 42, T("Grande", "Large") } } end,
+                      function() return C().tailleCycle or 34 end, function(v) C().tailleCycle = v Maj() end)
+                  page.rExplication = O.Rangee()
+                  page.cExplication = O.Case(page.rExplication, function(oui) C().explication = oui and true or false Maj() end)
+                  page.cExplication:SetPoint("RIGHT", page.rExplication, "RIGHT", -8, 0)
+                  page.rRole = O.Rangee()
+                  O.Liste(page.rRole, function() return { { "auto", T("Selon la posture ou la forme", "From stance or form") },
+                      { "degats", T("Dégâts", "Damage") }, { "tank", T("Tank", "Tank") } } end,
+                      function() return C().role end, function(v) C().role = v Maj() end)
+                  page.rCibles = O.Rangee()
+                  O.Liste(page.rCibles, function() return { { "auto", T("Selon les ennemis autour", "From enemies around") },
+                      { "mono", T("Une cible", "One target") }, { "multi", T("Plusieurs cibles", "Several targets") } } end,
+                      function() return C().cibles end, function(v) C().cibles = v Maj() end)
+                  page.rHauteur = O.Rangee()
+                  O.Curseur(page.rHauteur, -500, 300, 10, function() return C().hauteurCycle end,
+                      function(v) C().hauteurCycle = v C().cycleX, C().cycleY = nil, nil Maj() end, nil, true)
+              end,
+              rendre = function(page)
+                  page.t1:SetText(T("Le cycle de sorts (bêta)", "The spell cycle (beta)"))
+                  page.beta:SetText(T("Bêta : des estimations, jamais une règle. AuraCore ne lance aucun sort à votre place : il montre un ordre conseillé, et vous jouez. Rien d'automatique, rien que ce que Blizzard autorise.",
+                      "Beta : estimates, never a rule. AuraCore never casts a spell for you : it shows an advised order, and you play. Nothing automatic, nothing Blizzard does not allow."))
+                  page.intro:SetText(T("Vos sorts dans l'ordre conseillé. Un sort lancé se coche, le cycle recommence après le dernier. Vous choisissez sa taille, et vous le glissez à la souris où vous voulez.",
+                      "Your spells in the advised order. A cast spell is ticked, the cycle starts again after the last one. You choose its size, and drag it with the mouse wherever you want."))
+                  page.rCycle.nom:SetText(T("Afficher le cycle", "Show the cycle"))
+                  page.cCycle:SetChecked(NS.combat.Reglages().cycle)
+                  page.rTaille.nom:SetText(T("Taille des icônes", "Icon size"))
+                  page.rExplication.nom:SetText(T("Ligne « Prochain » sous le cycle", "« Next » line under the cycle"))
+                  page.cExplication:SetChecked(NS.combat.Reglages().explication ~= false)
+                  page.rRole.nom:SetText(T("Rôle", "Role"))
+                  page.rCibles.nom:SetText(T("Cibles", "Targets"))
+                  page.rHauteur.nom:SetText(T("Remettre sous l'anneau, à cette hauteur", "Put back under the ring, at this height"))
+              end },
+            { cle = "defensifs", icone = "Interface\\Icons\\Spell_Holy_DivineProtection",
+              libelle = function() return T("Recharges défensives", "Defensive cooldowns") end,
+              construire = function(page, O)
+                  local function C() return NS.combat.Reglages() end
+                  local function Maj() pcall(NS.combat.Relire) pcall(NS.combat.MettreAJourPastille) pcall(NS.combat.Dessiner) end
+                  page.t1 = O.Section()
+                  page.intro = O.Detail(40)
+                  page.rDefensifs = O.Rangee()
+                  page.cDefensifs = O.Case(page.rDefensifs, function(oui) C().defensifs = oui and true or false Maj() end)
+                  page.cDefensifs:SetPoint("RIGHT", page.rDefensifs, "RIGHT", -8, 0)
+                  page.rTaille = O.Rangee()
+                  O.Liste(page.rTaille, function() return { { 26, T("Petite", "Small") }, { 34, T("Moyenne", "Medium") }, { 42, T("Grande", "Large") } } end,
+                      function() return C().tailleDefensifs or 34 end, function(v) C().tailleDefensifs = v Maj() end)
+              end,
+              rendre = function(page)
+                  page.t1:SetText(T("Les recharges défensives", "Defensive cooldowns"))
+                  page.intro:SetText(T("Sur une rangée au-dessus du cycle, avec leur temps de recharge : celles de votre classe, et tout sort de votre grimoire qui vous protège.",
+                      "On a row above the cycle, with their cooldown : your class's, and any spell of your spellbook that protects you."))
+                  page.rDefensifs.nom:SetText(T("Afficher la rangée", "Show the row"))
+                  page.cDefensifs:SetChecked(NS.combat.Reglages().defensifs ~= false)
+                  page.rTaille.nom:SetText(T("Taille des icônes", "Icon size"))
+              end },
     }
     -- Seul (sans la suite) : une page pour faire connaitre la suite complete.
     if S.Seul and S.Seul() then table.insert(pages, F.PageSuite()) end
@@ -426,7 +541,7 @@ do
             { "choix", function() return T("Cercle de durée", "Duration circle") end,
               { { "degressif", function() return T("Dégressif", "Decreasing") end }, { "progressif", function() return T("Progressif", "Increasing") end } },
               function() return R().remplissage end, function(v) R().remplissage = v Redessiner() end },
-            { "case", function() return T("Nourriture, flacon et potion", "Food, flask and potion") end,
+            { "case", function() return T("Nourriture, flacon, élixir et potions", "Food, flask, elixir and potions") end,
               function() return R().consoVisibles ~= false end, function(v) R().consoVisibles = v and true or false Redessiner() end },
             { "choix", function() return T("Leur place", "Their place") end,
               { { "haut", function() return T("Quart du haut", "Top quarter") end }, { "droite", function() return T("Quart droit", "Right quarter") end },
@@ -449,6 +564,27 @@ do
               function() return R().sens end, function(v) R().sens = v Redessiner() end },
             { "valeur", function() return T("Opacité de l'anneau", "Ring opacity") end,
               function() return R().opaciteAnneau end, function(v) R().opaciteAnneau = v Redessiner() end, 0.1, 0.1, 1, Pct },
+            -- Seul contre la cible, et cycle de sorts (AuraCore.lua).
+            { "section", function() return T("Seul contre la cible", "Alone against the target") end },
+            { "case", function() return T("Pastille au-dessus de la cible : facile, à risque, à éviter", "Badge above the target : easy, risky, avoid") end,
+              function() return NS.combat.Reglages().pastille end, function(v) NS.combat.Reglages().pastille = v and true or false pcall(NS.combat.MettreAJourPastille) end },
+            { "section", function() return T("Cycle de sorts", "Spell cycle") end },
+            { "case", function() return T("Cycle affiché sous l'anneau", "Cycle shown under the ring") end,
+              function() return NS.combat.Reglages().cycle end, function(v) NS.combat.Reglages().cycle = v and true or false pcall(NS.combat.Dessiner) end },
+            { "case", function() return T("Ligne « Prochain » sous le cycle", "« Next » line under the cycle") end,
+              function() return NS.combat.Reglages().explication ~= false end, function(v) NS.combat.Reglages().explication = v and true or false pcall(NS.combat.Dessiner) end },
+            { "case", function() return T("Recharges défensives au-dessus du cycle", "Defensive cooldowns above the cycle") end,
+              function() return NS.combat.Reglages().defensifs ~= false end, function(v) NS.combat.Reglages().defensifs = v and true or false pcall(NS.combat.Dessiner) end },
+            { "choix", function() return T("Rôle", "Role") end,
+              { { "auto", function() return T("Selon la posture ou la forme", "From stance or form") end },
+                { "degats", function() return T("Dégâts", "Damage") end }, { "tank", function() return T("Tank", "Tank") end } },
+              function() return NS.combat.Reglages().role end, function(v) NS.combat.Reglages().role = v pcall(NS.combat.Relire) pcall(NS.combat.Dessiner) end },
+            { "choix", function() return T("Cibles", "Targets") end,
+              { { "auto", function() return T("Selon les ennemis autour", "From enemies around") end },
+                { "mono", function() return T("Une cible", "One target") end }, { "multi", function() return T("Plusieurs cibles", "Several targets") end } },
+              function() return NS.combat.Reglages().cibles end, function(v) NS.combat.Reglages().cibles = v pcall(NS.combat.Relire) pcall(NS.combat.Dessiner) end },
+            { "valeur", function() return T("Hauteur du cycle à l'écran", "Cycle height on screen") end,
+              function() return NS.combat.Reglages().hauteurCycle end, function(v) local r = NS.combat.Reglages() r.hauteurCycle = v r.cycleX, r.cycleY = nil, nil pcall(NS.combat.Dessiner) end, 10, -500, 300 },
         }
         return liste
     end }

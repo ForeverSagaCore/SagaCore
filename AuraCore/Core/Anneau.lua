@@ -20,6 +20,9 @@ local function Reglages()
     -- Nourriture, flacon, potion : visibles, dans le quart du bas par defaut.
     if r.consoVisibles == nil then r.consoVisibles = true end
     r.consoPlace = r.consoPlace or "bas"
+    -- Nourriture, flacon, elixir, potions : autour du portrait du personnage,
+    -- en plus petit, pour laisser le cercle aux ameliorations du combat.
+    if r.consoPortrait == nil then r.consoPortrait = true end
     -- Duree restante : a l'exterieur de l'icone (ou dedans) ; cercle de
     -- recharge degressif (ou progressif).
     r.dureePlace = r.dureePlace or "interieur"
@@ -162,6 +165,12 @@ local function Cercler(p, etat)
         p.bordure:SetDesaturated(true)
         p.bordure:SetVertexColor(0.75, 0.75, 0.75, 1)
         p.icone:SetDesaturated(true)
+    elseif etat == "dispo" then
+        -- Dans les sacs, pas encore pris : l'objet en couleur, l'anneau
+        -- gris (l'anneau dore est pour ce qui est actif sur vous).
+        p.bordure:SetDesaturated(true)
+        p.bordure:SetVertexColor(0.75, 0.75, 0.75, 1)
+        p.icone:SetDesaturated(false)
     elseif etat == "nuisible" then
         p.bordure:SetDesaturated(false)
         p.bordure:SetVertexColor(1, 0.25, 0.2, 1)
@@ -427,18 +436,97 @@ end
 -- ---------------------------------------------------------------------------
 
 local PLACES = 16
+
+-- Les consommables autour du portrait du personnage : nourriture, flacon,
+-- elixir, potions, sur un arc qui va de la gauche (juste au-dessus du
+-- niveau) au haut du portrait, sans aller sur la droite (nom et barres).
+-- L'ecart se calcule sur l'anneau de chaque icone (plus large que l'image) :
+-- l'arc s'eloigne du portrait plutot que de serrer les icones.
+-- Lecture : sur vous, anneau dore et le temps dans l'icone ; dans les sacs,
+-- en couleur, anneau gris, « x14 » a l'exterieur de l'arc ; aucun, gris.
+local portrait = { cadre = nil, p = {} }
+local function PortraitJoueur()
+    local pf = _G.PlayerFrame
+    local c = pf and pf.PlayerFrameContainer
+    return (c and c.PlayerPortrait) or _G.PlayerPortrait or pf
+end
+local DessinerPortrait
+local StylerReserve -- plus bas
+DessinerPortrait = function(liste, r)
+    if not portrait.cadre then
+        portrait.cadre = CreateFrame("Frame", "AuraCoreConsommables", UIParent)
+        portrait.cadre:SetSize(1, 1)
+        portrait.cadre:SetFrameStrata("MEDIUM")
+    end
+    local cadre = portrait.cadre
+    local ancre = PortraitJoueur()
+    local n = #liste
+    if not ancre or n == 0 or r.cache then cadre:Hide() return end
+    cadre:ClearAllPoints()
+    cadre:SetPoint("CENTER", ancre, "CENTER", 0, 0)
+    cadre:SetFrameLevel(((_G.PlayerFrame and _G.PlayerFrame:GetFrameLevel()) or 1) + 10)
+    cadre:Show()
+    -- Taille reglee dans la fenetre (Consommables), sinon d'apres l'anneau.
+    local t = tonumber(r.consoTaille) or math.max(24, math.floor((r.taille or 30) * 0.85 + 0.5))
+    local w = (ancre.GetWidth and ancre:GetWidth()) or 60
+    if not w or w <= 0 or w > 200 then w = 60 end
+    local anneauIcone = t * 1.3           -- l'anneau dore autour de l'image
+    local rayonPortrait = w / 2 * 1.12    -- le cadre dore du portrait
+    local DE, A_ = 200, 60                -- de la gauche au haut
+    local pas = n > 1 and math.min(40, (DE - A_) / (n - 1)) or 0
+    -- Assez loin pour ne pas toucher le portrait, et pour que deux voisines
+    -- ne se touchent pas (corde >= anneau + 4).
+    local rayon = rayonPortrait + anneauIcone / 2 + 3
+    if n > 1 then
+        local besoin = (anneauIcone + 4) / (2 * math.sin(math.rad(pas) / 2))
+        if besoin > rayon then rayon = besoin end
+    end
+    local debut = (n > 1) and (DE - (DE - A_ - pas * (n - 1)) / 2) or 130
+    for i, e in ipairs(liste) do
+        local p = portrait.p[i]
+        if not p then p = Pastille(cadre) portrait.p[i] = p end
+        p:SetParent(cadre)
+        StylerReserve(p, e, r)
+        p:Taille(t)
+        local a = math.rad(debut - (i - 1) * pas)
+        p:ClearAllPoints()
+        p:SetPoint("CENTER", cadre, "CENTER", math.cos(a) * rayon, math.sin(a) * rayon)
+        p.duree:ClearAllPoints()
+        p.duree:SetPoint("CENTER", p, "CENTER", 0, 0)
+        p.duree:SetTextColor(1, 1, 1)
+        -- Le stock a l'exterieur de l'arc, dans l'axe de l'icone : jamais sur
+        -- une voisine, jamais avec le temps.
+        p.compte:SetFontObject("GameFontHighlightSmall")
+        p.compte:ClearAllPoints()
+        -- Colle a l'anneau, cote exterieur ; toujours affiche, meme x0, meme
+        -- quand l'effet est sur vous (le temps est dans l'icone).
+        local loin = anneauIcone / 2 + 3
+        p.compte:SetPoint("CENTER", p, "CENTER", math.cos(a) * loin, math.sin(a) * loin)
+        p.compte:SetText("x" .. tostring(tonumber(e.compte) or 0))
+        local c = (tonumber(e.compte) or 0) > 0
+        p.compte:SetTextColor(c and 1 or 0.6, c and 1 or 0.6, c and 1 or 0.6)
+        A.Opacite(p, p.absent)
+        p:Show()
+    end
+    for i = n + 1, #portrait.p do portrait.p[i]:Hide() end
+end
 local DessinerNuisibles -- plus bas
 local reservees = {}     -- etat des places reservees (releve hors combat)
 local placesFile = {}    -- [cle d'aura] = rang dans la file (place fixe)
 local premierDessin = true
 
-local function StylerReserve(p, e, r)
+StylerReserve = function(p, e, r)
     p.aura, p.colonne = nil, e
     pcall(p.icone.SetTexture, p.icone, e.icone)
-    p.compte:SetText(e.compte and e.compte > 1 and e.compte or "")
+    -- Nourriture, flacon, potion : combien il en reste dans les sacs, meme un seul.
+    -- Un seul chiffre par icone : sur vous, le temps restant ; dans les sacs,
+    -- combien il en reste (le detail est dans l'infobulle).
+    local seuil = e.conso and 0 or 1
+    local montrerCompte = not (e.conso and e.actif)
+    p.compte:SetText(montrerCompte and e.compte and e.compte > seuil and e.compte or "")
     p.duree:SetText("")
     p.icone:SetVertexColor(1, 1, 1)
-    Cercler(p, e.actif and "actif" or "absent")
+    Cercler(p, e.actif and "actif" or (e.dispo and "dispo" or "absent"))
     -- Place active avec une duree (nourriture, flacon, buff recu...) : la
     -- duree restante, comme les autres icones. Sinon, pas de cercle.
     local avecDuree = e.actif and not e.potion and type(e.expiration) == "number" and e.expiration > 0
@@ -458,7 +546,7 @@ local function StylerReserve(p, e, r)
             end
         end
     end
-    p.absent = not e.actif
+    p.absent = not e.actif and not e.dispo
 end
 
 local indexDes = {}
@@ -554,30 +642,83 @@ local function Relever()
         end
     end
     -- 2. Nourriture, flacon ou elixir, potion.
-    local b, id, nom = Premier(D.NOURRITURE, buffs)
-    table.insert(reservees, { icone = (type(b) ~= "boolean" and b) or "Interface\\Icons\\INV_Misc_Food_14", actif = nom ~= nil,
-        titre = T("Nourriture", "Food"), nom = nom, index = nom and indexDes[nom], conso = true })
-    Noter(nom)
-    b, id, nom = Premier(D.FLACONS, buffs)
-    -- Sinon, un elixir ou un flacon appris dans les sacs.
-    if not nom and D.ConsoApprises then
-        for effet in pairs(D.ConsoApprises()) do
-            if buffs[effet] then b, nom = buffs[effet], effet break end
-        end
-    end
-    table.insert(reservees, { icone = (type(b) ~= "boolean" and b) or "Interface\\Icons\\INV_Potion_97", actif = nom ~= nil,
-        titre = T("Flacon ou élixir", "Flask or elixir"), nom = nom, index = nom and indexDes[nom], conso = true })
-    Noter(nom)
-    local potion
-    for _, objet in ipairs(D.POTIONS) do
+    -- Trois etats, partout pareils : actif sur vous (anneau dore, temps
+    -- restant), dans les sacs mais pas pris (couleur, anneau gris, nombre),
+    -- rien dans les sacs (gris).
+    local function DansLesSacs(objet)
         local n = Compter(objet)
-        if n > 0 then
-            local icone = (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(objet)) or (_G.GetItemIcon and _G.GetItemIcon(objet))
-            potion = { icone = icone, actif = true, compte = n, potion = objet, conso = true }
-            break
+        if n <= 0 then return nil end
+        local icone = (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(objet)) or (_G.GetItemIcon and _G.GetItemIcon(objet))
+        return n, icone
+    end
+    local b, id, nom = Premier(D.NOURRITURE, buffs)
+    -- La nourriture garde toujours le symbole du jeu pour « nourriture »
+    -- (l'assiette), pas l'image d'un plat : on la reconnait d'un coup d'oeil.
+    local eN = { icone = "Interface\\Icons\\Spell_Misc_Food", actif = nom ~= nil,
+        titre = T("Nourriture", "Food"), nom = nom, index = nom and indexDes[nom], conso = true }
+    local objetN, nN = D.NourritureDesSacs and D.NourritureDesSacs()
+    if objetN then
+        eN.objet, eN.compte = objetN, nN
+        if not eN.actif then
+            local _, ic = DansLesSacs(objetN)
+            eN.dispo = true
         end
     end
-    table.insert(reservees, potion or { icone = "Interface\\Icons\\INV_Potion_51", actif = false, potion = D.POTIONS[#D.POTIONS], compte = 0, conso = true })
+    table.insert(reservees, eN)
+    Noter(nom)
+    -- Flacon et elixir, chacun sa place : un flacon dure deux heures et
+    -- reste apres la mort ; un elixir dure moins longtemps et tombe a la
+    -- mort. Chaque objet appris dans les sacs est range par son nom.
+    local function Place(genre, connus, titre, iconeVide)
+        local bb, _, nn = Premier(connus, buffs)
+        local apprises = D.ConsoApprises and D.ConsoApprises() or {}
+        local actifs = {}
+        if nn then table.insert(actifs, nn) end
+        for effet, objet in pairs(apprises) do
+            if buffs[effet] and D.GenreConso(objet) == genre and effet ~= nn then
+                table.insert(actifs, effet)
+                if not nn then bb, nn = buffs[effet], effet end
+            end
+        end
+        local e = { icone = (type(bb) ~= "boolean" and bb) or iconeVide, actif = nn ~= nil,
+            titre = titre, nom = nn, actifs = actifs, index = nn and indexDes[nn], conso = true }
+        local total, meilleur, icM = 0, nil, nil
+        for _, objet in pairs(apprises) do
+            if D.GenreConso(objet) == genre then
+                local n, ic = DansLesSacs(objet)
+                if n then
+                    total = total + n
+                    if not meilleur then meilleur, icM = objet, ic end
+                end
+            end
+        end
+        if meilleur then
+            e.objet, e.compte = meilleur, total
+            if not e.actif then e.dispo, e.icone = true, icM or e.icone end
+        end
+        table.insert(reservees, e)
+        Noter(nn)
+    end
+    Place("flacon", D.FLACONS, T("Flacon", "Flask"), "Interface\\Icons\\INV_Potion_62")
+    Place("elixir", D.ELIXIRS, T("Élixir", "Elixir"), "Interface\\Icons\\INV_Potion_97")
+    -- Les potions se boivent en combat, une a la fois (recharge commune de
+    -- deux minutes) : une place pour les soins, une pour le mana si la
+    -- classe en a.
+    local function Potion(liste, titre, iconeVide)
+        for _, objet in ipairs(liste) do
+            local n, ic = DansLesSacs(objet)
+            if n then
+                table.insert(reservees, { icone = ic, dispo = true, compte = n, potion = objet, conso = true, titre = titre })
+                return
+            end
+        end
+        table.insert(reservees, { icone = iconeVide, actif = false, potion = liste[#liste], compte = 0, conso = true, titre = titre })
+    end
+    Potion(D.POTIONS_SOINS, T("Potion de soins", "Healing potion"), "Interface\\Icons\\INV_Potion_51")
+    local okM, maxMana = pcall(UnitPowerMax, "player", 0)
+    if okM and type(maxMana) == "number" and not Secret(maxMana) and maxMana > 0 then
+        Potion(D.POTIONS_MANA, T("Potion de mana", "Mana potion"), "Interface\\Icons\\INV_Potion_76")
+    end
     -- 3. Les vrais buffs de groupe : ceux que les classes du groupe peuvent
     -- donner (gris s'ils manquent), et ceux qu'on a recus d'un passant.
     for _, classe in ipairs(ORDRE_CLASSES) do
@@ -721,7 +862,9 @@ local function DessinerAnneau(r)
         return l
     end
     local pris = {}
-    local placesConso = r.consoVisibles and Quart(r.consoPlace) or {}
+    local nConso = 0
+    for _, e in ipairs(reservees) do if e.conso then nConso = nConso + 1 end end
+    local placesConso = (r.consoVisibles and not r.consoPortrait) and Quart(r.consoPlace, math.max(3, nConso)) or {}
     for _, a in ipairs(placesConso) do pris[a] = true end
     local placesGroupe = {}
     if r.groupeVisibles then
@@ -768,11 +911,17 @@ local function DessinerAnneau(r)
     -- dans le meme ordre, les nouveaux (procs) a la suite. Le bouton n se
     -- cache donc si l'amelioration n l'etait avant le combat.
     local n, iConso, iGroupe, iAutre = 0, 0, 0, 0
-    local enTrop = {}
+    local enTrop, autourPortrait = {}, {}
     for _, e in ipairs(reservees) do
         local angle
         if e.conso then
-            if r.consoVisibles then iConso = iConso + 1 angle = placesConso[iConso] end
+            if r.consoVisibles and r.consoPortrait then
+                -- Autour du portrait : hors du cercle, mais jamais en double dedans.
+                table.insert(autourPortrait, e)
+                if e.nom then dejaNoms[e.nom] = true end
+                if e.idAura then dejaIds[e.idAura] = true end
+                if e.icone ~= nil and type(e.icone) ~= "boolean" then dejaIcones[e.icone] = true end
+            elseif r.consoVisibles then iConso = iConso + 1 angle = placesConso[iConso] end
         elseif e.groupe then
             if r.groupeVisibles then
                 iGroupe = iGroupe + 1
@@ -795,6 +944,7 @@ local function DessinerAnneau(r)
             if e.icone ~= nil and type(e.icone) ~= "boolean" then dejaIcones[e.icone] = true end
         end
     end
+    pcall(DessinerPortrait, autourPortrait, r)
     -- Buffs de groupe sans place dans leur quart : a la suite, apres le soi.
     for _, e in ipairs(enTrop) do
         iAutre = iAutre + 1
@@ -962,8 +1112,15 @@ Bulle = function(p)
     elseif e then
         local vert, gris = { 0.3, 1, 0.3 }, { 0.6, 0.6, 0.6 }
         if e.potion then
-            if not pcall(G.SetItemByID, G, e.potion) then G:SetText(T("Potion", "Potion"), 1, 0.82, 0) end
-            G:AddLine(T("Dans vos sacs : ", "In your bags : ") .. tostring(e.compte or 0), 1, 1, 1)
+            if (e.compte or 0) == 0 or not pcall(G.SetItemByID, G, e.potion) then G:SetText(e.titre or T("Potion", "Potion"), 1, 0.82, 0) end
+            if (e.compte or 0) > 0 then
+                G:AddLine(T("Dans vos sacs : ", "In your bags : ") .. tostring(e.compte), unpack(vert))
+            else
+                G:AddLine(T("Aucune dans vos sacs", "None in your bags"), unpack(gris))
+            end
+            if p.cdExp and p.cdExp > GetTime() then
+                G:AddLine(T("Bue : utilisable de nouveau quand le cercle est plein.", "Drunk : usable again when the circle is full."), 1, 1, 1, true)
+            end
         elseif e.sort then
             if not pcall(G.SetSpellByID, G, e.sort) then G:SetText(D.Nom(e.sort) or "?", 1, 0.82, 0) end
             local classe = (_G.LOCALIZED_CLASS_NAMES_MALE and _G.LOCALIZED_CLASS_NAMES_MALE[e.classe]) or e.classe
@@ -971,10 +1128,20 @@ Bulle = function(p)
             if e.actif then G:AddLine(T("Actif", "Active"), unpack(vert)) else G:AddLine(T("Absent", "Missing"), unpack(gris)) end
         else
             G:SetText(e.titre or "", 1, 0.82, 0)
+            local nomObjet = e.objet and ((_G.C_Item and _G.C_Item.GetItemNameByID and _G.C_Item.GetItemNameByID(e.objet))
+                or (_G.GetItemInfo and _G.GetItemInfo(e.objet))) or nil
             if e.actif then
-                G:AddLine(T("Actif : ", "Active : ") .. tostring(e.nom or ""), unpack(vert))
+                for _, n in ipairs(e.actifs or { e.nom }) do
+                    G:AddLine(T("Sur vous : ", "On you : ") .. tostring(n or ""), unpack(vert))
+                end
+                G:AddLine(T("Le cercle montre le temps qu'il reste.", "The circle shows the time left."), 0.7, 0.7, 0.7, true)
+            elseif e.dispo then
+                G:AddLine(T("Pas pris : il y en a dans vos sacs", "Not taken : some in your bags"), 1, 0.82, 0)
             else
-                G:AddLine(T("Absent", "Missing"), unpack(gris))
+                G:AddLine(T("Pas pris, et aucun dans vos sacs", "Not taken, and none in your bags"), unpack(gris))
+            end
+            if (e.compte or 0) > 0 then
+                G:AddLine(T("Dans vos sacs : ", "In your bags : ") .. tostring(e.compte) .. (nomObjet and ("  " .. nomObjet) or ""), 1, 1, 1)
             end
         end
         if InCombatLockdown and InCombatLockdown() and not e.potion then
@@ -992,7 +1159,11 @@ function A.Dessiner()
     local r = Reglages()
     racine:ClearAllPoints()
     racine:SetPoint("CENTER", UIParent, "CENTER", 0, r.hauteur)
-    if r.cache then racine:Hide() return end
+    if r.cache then
+        racine:Hide()
+        if portrait.cadre then portrait.cadre:Hide() end
+        return
+    end
     racine:Show()
     -- Opacite generale de l'anneau (moins intrusif) ; les absents restent gris.
     racine:SetAlpha(r.opaciteAnneau)

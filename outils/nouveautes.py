@@ -17,6 +17,11 @@ PORTEURS = ["CraftCore", "QuestCore", "MapCore", "LegacyCore", "AuraCore", "PvPC
 # Les series, de la plus recente a la plus ancienne : un titre, un resume qui
 # explique la serie apres coup, et les versions qui en font partie.
 SERIES = [
+    ("4.0", "4.0 : AuraCore 2 et le centre à la manette",
+     "AuraCore devient un compagnon de combat : cycle de sorts en bêta, recharges défensives, consommables autour "
+     "du portrait, pastille de la cible, tout réglable. Dans toute la suite, la manette contrôle le centre de la "
+     "fenêtre et rien d'autre.",
+     lambda v: v.startswith("4.0.")),
     ("3.0", "3.0 : GloryCore et l'itinéraire qui choisit",
      "GloryCore rejoint la suite (des points pour chaque haut fait, des objectifs à votre rythme réel). "
      "L'itinéraire de QuestCore pèse les visites, les sacs et les rendus pour choisir le meilleur ordre. "
@@ -110,6 +115,7 @@ TITRES = {
     "3.0.5": "CraftCore compte juste ce qu'il reste à faire",
     "3.0.6": "Le suivi des quêtes montre de nouveau tout",
     "3.0.7": "Le jeu fait foi, les plans en main comptent",
+    "4.0.0": "AuraCore 2 et le centre à la manette",
 }
 
 # Versions sans fichier de notes : ce qu'elles ont apporte.
