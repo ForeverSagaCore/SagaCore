@@ -575,18 +575,16 @@ function encheres.Manques()
     return manques
 end
 
--- Lance la recherche d'un objet dans la fenetre de l'hotel des ventes : ses
--- offres s'affichent, et l'achat se fait a la main, comme d'habitude.
+-- Lance la recherche d'un objet a l'hotel des ventes, par la demande du jeu
+-- (jamais en pilotant sa fenetre : la remplir ou changer d'onglet depuis un
+-- add-on la souille, et le jeu bloque ensuite ses propres actions a la
+-- fermeture). Les offres s'affichent dans l'onglet Acheter du jeu.
 function encheres.Chercher(objet)
-    local f = _G.AuctionHouseFrame
+    local ah = _G.C_AuctionHouse
     local nom = NS.inventaire and NS.inventaire.NomDObjet and NS.inventaire.NomDObjet(objet)
-    if not (f and f.SearchBar and nom) then return false end
-    local mode = _G.AuctionHouseFrameDisplayMode
-    if mode and mode.Buy and f.SetDisplayMode then pcall(f.SetDisplayMode, f, mode.Buy) end
-    local boite = f.SearchBar.SearchBox
-    if boite and boite.SetText then pcall(boite.SetText, boite, nom) end
-    if f.SearchBar.StartSearch then pcall(f.SearchBar.StartSearch, f.SearchBar) end
-    return true
+    if not (ah and ah.SendBrowseQuery and nom) then return false end
+    local requete = { searchString = nom, sorts = { { sortOrder = 0, reverseSort = false } }, filters = {}, itemClassFilters = {} }
+    return pcall(ah.SendBrowseQuery, requete)
 end
 
 -- Prix moyen d'une unite pour n unites (les moins cheres du releve), la date
@@ -1054,22 +1052,10 @@ function encheres.DepotDeVente(v)
     return nil
 end
 
--- Preparer : l'objet dans la vente de la fenetre de l'hotel des ventes, comme
--- un clic droit sur l'objet dans le sac. La mise en vente reste au joueur.
+-- Preparer : l'objet en main (comme le prendre dans le sac) ; on le depose
+-- soi-meme dans la case de vente. Jamais en remplissant la fenetre du jeu.
 function encheres.PreparerVente(v)
-    local f = _G.AuctionHouseFrame
-    local Loc = _G.ItemLocation
-    if not (f and f.SetPostItem and Loc and Loc.CreateFromBagAndSlot) then return false end
-    if NS.Appeler(NS.Lecture("InCombatLockdown")) then return false end
-    local okL, loc = pcall(Loc.CreateFromBagAndSlot, Loc, v.sac, v.case)
-    if not okL or not loc then return false end
-    if not pcall(f.SetPostItem, f, loc) then return false end
-    -- Toute la pile, comme demande ; le joueur ajuste ensuite dans la fenetre.
-    for _, nom in ipairs({ "CommoditiesSellFrame", "ItemSellFrame" }) do
-        local sf = f[nom]
-        if sf and sf.IsShown and sf:IsShown() and sf.SetToMaxQuantity then pcall(sf.SetToMaxQuantity, sf) end
-    end
-    return true
+    return encheres.MettreEnVente and encheres.MettreEnVente(v.sac, v.case) or false
 end
 
 function encheres.Vendre(v)
