@@ -156,14 +156,34 @@ function CM.MetierDeQuete(id)
     local metier = type(rs) == "table" and tonumber(rs[1]) or nil
     return metier or METIER_DU_CLASSEMENT[tonumber(Lire("QuestDB", id, "zoneOrSort")) or 0]
 end
-function CM.PasPourMoi(id)
-    local metier = CM.MetierDeQuete(id)
-    if not metier then return false end
+local mesNoms = {}
+local function Relire()
     local maintenant = GetTime and GetTime() or 0
     if not mesLignes or maintenant - mesLignesQuand > 10 then
-        mesLignes, mesLignesQuand = {}, maintenant
-        for _, m in ipairs(CM.Metiers()) do mesLignes[m.ligne] = true end
+        mesLignes, mesLignesQuand, mesNoms = {}, maintenant, {}
+        for _, m in ipairs(CM.Metiers()) do
+            mesLignes[m.ligne] = true
+            if type(m.nom) == "string" and m.nom ~= "" and not m.nom:find("^#") then table.insert(mesNoms, m.nom:lower()) end
+        end
     end
+end
+-- Forever : les quetes de camping (classement -666), une par metier
+-- (« Introduction au camping : la forge »...), sans metier dans la base :
+-- la sienne est celle dont le titre porte le nom d'un de vos metiers.
+local CAMPING = -666
+function CM.PasPourMoi(id)
+    Relire()
+    if tonumber(Lire("QuestDB", id, "zoneOrSort")) == CAMPING then
+        local titre = Lire("QuestDB", id, "name")
+        if type(titre) ~= "string" then return true end
+        titre = titre:lower()
+        for _, nom in ipairs(mesNoms) do
+            if titre:find(nom, 1, true) then return false end
+        end
+        return true
+    end
+    local metier = CM.MetierDeQuete(id)
+    if not metier then return false end
     return not mesLignes[metier]
 end
 

@@ -557,7 +557,7 @@ local function Poser(index, y, texte, options)
         -- Ce qui est a droite, dans sa police finale : l'etat, puis l'etoile
         -- ou la longue-vue. Le texte s'arrete avant, jamais dessous.
         local large = (options.droite and ((l.droite:GetStringWidth() or 0) + 8) or 0) + (options.etoile and 18 or 0)
-            + ((options.voir and not options.pion and not options.etoile) and 24 or 0)
+            + ((options.voir and not options.pion and not options.etoile) and 24 or 0) + largeurGuide
         l.texte:SetPoint("TOPRIGHT", l, "TOPRIGHT", -math.ceil(large), 0)
     end
     -- Titres sur une seule ligne, tronques ; le reste peut passer a la ligne.
@@ -2011,44 +2011,8 @@ end
 -- Le guide : quand un guidage est en cours, ce qu'il faut faire, dans
 -- l'ordre, une action par ligne (prendre, faire, rendre), numerotee comme
 -- sur la carte. Le meme ordre que la fleche : le trajet le plus court.
-local function RendrePlan(index, y)
-    local G = NS.guidage
-    local obj = G and G.Objectif and G.Objectif()
-    local etapes = obj and G.Etapes and G.Etapes()
-    if not obj or type(etapes) ~= "table" or #etapes == 0 then return index, y end
-    local nom = ""
-    if obj.type == "parcours" and NS.parcours and NS.parcours.TrouverUid then
-        local pc = NS.parcours.TrouverUid(NS.ClePersonnage(), obj.params and obj.params.uid)
-        nom = pc and pc.nom or ""
-    end
-    index = index + 1
-    y = Poser(index, y, L.TRACK_PLAN_TITLE .. ((type(nom) == "string" and nom ~= "") and (" : " .. nom) or ""), {
-        police = "GameFontNormal", zone = true, uneLigne = true, couleur = { 1, 0.82, 0 }, apres = 4,
-        droite = string.format(L.TRACK_PLAN_COUNT, #etapes), couleurDroite = { 0.8, 0.8, 0.8 } })
-    local VERBE = { prendre = L.TRACK_PLAN_TAKE, objectif = L.TRACK_PLAN_DO, rendre = L.TRACK_PLAN_TURNIN, entree = L.TRACK_PLAN_ENTER }
-    local MARQUE = { prendre = "prendre", objectif = false, rendre = true }
-    local COULEUR = { prendre = { 1, 0.82, 0 }, objectif = { 1, 1, 1 }, rendre = { 0.31, 0.82, 0.41 }, entree = { 0.4, 0.75, 1 } }
-    for n, e in ipairs(etapes) do
-        local genre = e.genre or (e.objectif and "objectif") or (e.etatQuete == "rendre" and "rendre") or "prendre"
-        local titre = e.titre or (e.id and NS.ref.Lire("QuestDB", e.id, "name")) or ""
-        index = index + 1
-        y = Poser(index, y, n .. ". " .. (VERBE[genre] or "") .. " " .. titre, { uneLigne = true,
-            couleur = COULEUR[genre] or { 1, 1, 1 }, marque = MARQUE[genre],
-            police = n == 1 and "GameFontNormal" or nil,
-            survol = e.id and function(tt) NS.ref.InfobulleDeLaBase(tt, e.id, NS.base.PersoParCle(NS.ClePersonnage())) end or nil,
-            auClic = e.id and function() if NS.fenetre and NS.fenetre.OuvrirQuete then NS.fenetre.OuvrirQuete(NS.ClePersonnage(), e.id) end end or nil })
-        if e.qui and e.qui ~= "" then
-            index = index + 1
-            y = Poser(index, y, e.qui, { retrait = 22, uneLigne = true, couleur = { 0.75, 0.75, 0.75 },
-                police = "GameFontNormalSmall", petit = true })
-        end
-    end
-    return index, y + 10
-end
-suivi.RendrePlan = RendrePlan
 
 RendreVueParcours = function(moi, index, y)
-    index, y = RendrePlan(index, y)
     local s = Reglages()
     local categorie = s.routeCategorie or "divers"
     if categorie == "recolte" then return RendreTournee(index, y) end
@@ -2097,20 +2061,12 @@ RendreVueParcours = function(moi, index, y)
                 s.parcoursChoisi = idP
                 suivi.Rendre()
             end })
-        local guideIci = NS.guidage and NS.guidage.EstActif and NS.guidage.EstActif("parcours", { uid = pc.uid })
-            and NS.guidage.Etapes and type(NS.guidage.Etapes()) == "table" and #NS.guidage.Etapes() > 0
         if ouvert then
             if total > 0 and faites >= total then
                 -- Tout est fait : plus rien a montrer, le bouton Supprimer
                 -- est en bas du suivi.
                 index = index + 1
                 y = Poser(index, y, L.ROUTE_ALL_DONE, { retrait = 22, couleur = { 0.31, 0.82, 0.41 } }) + 6
-            elseif guideIci then
-                -- Guide : ce qu'il faut faire est dans le guide, en haut, dans
-                -- l'ordre ; pas une deuxieme liste rangee autrement.
-                index = index + 1
-                y = Poser(index, y, L.TRACK_PLAN_ABOVE, { retrait = 22, couleur = { 0.7, 0.7, 0.7 },
-                    police = "GameFontNormalSmall", petit = true, uneLigne = true }) + 6
             else
                 -- La petite carte d'une etape : la garder dans l'itineraire
                 -- (guidage et carte) ou l'en retirer ; retiree, elle reste en
@@ -2267,9 +2223,17 @@ RendreVueParcours = function(moi, index, y)
                 local resteAFaire = {}
                 for _, t in ipairs(aFaire) do if not dejaRendues[t.id] then table.insert(resteAFaire, t) end end
                 aFaire = resteAFaire
-                if #aFaire > 0 then
-                    Groupe(L.ROUTE_GROUP_TODO, #aFaire, { 1, 0.82, 0 })
-                    for _, t in ipairs(aFaire) do
+                -- A prendre (prenables maintenant) puis a faire (plus tard :
+                -- niveau, quete d'avant...) : un groupe chacun. L'itinéraire,
+                -- lui, ne suit pas ces groupes : il suit le trajet.
+                local aPrendre, plusTard = {}, {}
+                for _, t in ipairs(aFaire) do
+                    table.insert((t.e == "prendre" or (t.suite and NS.parcours.Prenable(moi, t.id))) and aPrendre or plusTard, t)
+                end
+                local function Etapes(liste, titre, couleur)
+                    if #liste == 0 then return end
+                    Groupe(titre, #liste, couleur)
+                    for _, t in ipairs(liste) do
                         local idQ = t.id
                         if t.suite or Chaine(moi, t.id) then
                             index, y = RendreAvecChaine(moi, moi.quetes, t.id, index, y, t.rang .. ". ")
@@ -2291,6 +2255,8 @@ RendreVueParcours = function(moi, index, y)
                         end
                     end
                 end
+                Etapes(aPrendre, L.STORY_TO_TAKE, { 1, 0.82, 0 })
+                Etapes(plusTard, L.ROUTE_GROUP_TODO, { 0.7, 0.7, 0.7 })
                 -- Les quetes a rendre toujours sous celles a faire.
                 if #aRendreEnBas > 0 then
                     Groupe(L.TRACK_SECTION_DONE, #aRendreEnBas, { 1, 0.6, 0.2 })
@@ -2826,7 +2792,6 @@ function suivi.Rendre()
 
         BasDeListe(#ids > 0)
         local index, y = 0, 0
-        index, y = RendrePlan(index, y)
         -- Suites en attente : la quete d'avant rendue, la suivante pas encore
         -- prise ; la suite reste visible, en tete.
         if not filtre and moi then
