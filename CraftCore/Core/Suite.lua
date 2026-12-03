@@ -226,7 +226,7 @@ if not _G.SagaCoreUnifieur then
     end)
 end
 
-local VERSION = 163
+local VERSION = 164
 
 local Suite = _G.CoreSuite
 if Suite and (Suite.version or 0) >= VERSION then
@@ -5879,6 +5879,22 @@ function Suite.Piloter(oui, nom)
     p.Barre()
 end
 
+
+-- La manette revient au jeu des qu'il ouvre une de ses fenetres (fiche du
+-- personnage, metiers, sac...) ou une question (« Remplacer ? Oui / Non ») :
+-- A et B y repondent, jamais a la suite (qui ouvrait QuestCore a la place).
+do
+    local function RendreAuJeu()
+        local p = Suite.pilote
+        if p and p:IsShown() then pcall(Suite.Piloter, false) end
+    end
+    if hooksecurefunc then
+        for _, nom in ipairs({ "ShowUIPanel", "StaticPopup_Show", "ToggleCharacter", "ToggleSpellBook",
+            "ToggleGameMenu", "ToggleBackpack", "OpenAllBags" }) do
+            if _G[nom] then pcall(hooksecurefunc, nom, RendreAuJeu) end
+        end
+    end
+end
 
 -- ---------------------------------------------------------------------------
 -- Raccourcis et macros
