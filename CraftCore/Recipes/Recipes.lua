@@ -2066,6 +2066,35 @@ function recettes.NoterApprise(id)
     end
 end
 
+-- Une recette apprise chez le formateur ou dans un livre : le jeu l'annonce
+-- dans la discussion (« Vous avez appris comment creer un nouvel objet : X »).
+-- Sur ce client, ni le grimoire ni NEW_RECIPE_LEARNED ne le disent toujours :
+-- on la note aussitot, par son nom, sans attendre la fenetre du metier.
+do
+    local modele = _G.ERR_LEARN_RECIPE_S
+    local motif = type(modele) == "string" and ("^" .. modele:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%%%s", "(.+)") .. "$") or nil
+    local f = CreateFrame("Frame")
+    if motif then f:RegisterEvent("CHAT_MSG_SYSTEM") end
+    f:SetScript("OnEvent", function(_, _, message)
+        if type(message) ~= "string" or (_G.issecretvalue and _G.issecretvalue(message)) then return end
+        local nom = message:match(motif)
+        if not nom then return end
+        nom = nom:gsub("%.$", "")
+        local ok, toutes = pcall(recettes.Toutes)
+        local trouve = false
+        for id, r in pairs(ok and type(toutes) == "table" and toutes or {}) do
+            if type(r) == "table" and r.nom == nom then
+                pcall(recettes.NoterApprise, id)
+                trouve = true
+            end
+        end
+        if trouve then
+            if NS.ecran and NS.ecran.Actualiser then pcall(NS.ecran.Actualiser) end
+            if NS.suivi and NS.suivi.Dessiner then pcall(NS.suivi.Dessiner) end
+        end
+    end)
+end
+
 -- Metiers de recolte : rien a fabriquer, inutile de les ouvrir.
 local SANS_RECETTES = { [182] = true, [393] = true, [356] = true }
 
