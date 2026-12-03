@@ -794,7 +794,7 @@ function X.Lignes(id)
     end
     -- Ou la rendre, toujours (le receveur n'est pas toujours le donneur).
     local fin = NS.ref.Receveurs(id)
-    if fin[1] then table.insert(lignes, { texte = string.format(L.TRACK_TURN_IN, fin[1]), rendu = true }) end
+    if fin[1] then table.insert(lignes, { texte = string.format(NS.ref.RenduAUnObjet(id) and L.TRACK_FIND_OBJECT or L.TRACK_TURN_IN, fin[1]), rendu = true }) end
     -- Une liste vide tant que la base se charge : on ne la garde pas.
     if #lignes > 0 then cache[id] = lignes end
     return lignes

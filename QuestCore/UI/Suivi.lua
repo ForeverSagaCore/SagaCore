@@ -1842,6 +1842,12 @@ local function RendrePlan(moi, pc, index, y)
                 local parQuelquUn = type(champ) == "table" and ((type(champ[1]) == "table" and champ[1][1]) or (type(champ[2]) == "table" and champ[2][1]))
                 local liste = parQuelquUn and (e == "rendre" and NS.ref.Receveurs(id) or NS.ref.Donneurs(id)) or {}
                 local qui = liste[1]
+                -- Lancee par un objet : lequel, qui le laisse, et l'ouvrir.
+                local parObjet = e ~= "rendre" and NS.ref.LignesDepartParObjet(id)
+                for _, l in ipairs(parObjet or {}) do
+                    index = index + 1
+                    y = Poser(index, y, l, { retrait = 30, uneLigne = true, couleur = { 0.8, 0.8, 0.8 }, police = "GameFontNormalSmall", petit = true })
+                end
                 if qui then
                     local modele = e == "rendre" and (NS.ref.RenduAUnObjet(id) and L.TRACK_FIND_OBJECT or L.GUIDE_DO_TURNIN) or L.GUIDE_DO_PICKUP
                     index = index + 1

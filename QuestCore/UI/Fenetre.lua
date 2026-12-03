@@ -654,7 +654,13 @@ local function RendreQuetes(contenu, p, index, y)
                     end
                 end
                 local donneurs = NS.ref.Donneurs(id)
-                if #donneurs > 0 then
+                local parObjet = NS.ref.LignesDepartParObjet(id)
+                if parObjet then
+                    for _, l in ipairs(parObjet) do
+                        index = index + 1
+                        y = Poser(contenu, index, y, { retrait = retrait2, texte = l, couleur = { 0.7, 0.7, 0.7 } })
+                    end
+                elseif #donneurs > 0 then
                     index = index + 1
                     y = Poser(contenu, index, y, { retrait = retrait2,
                         texte = string.format(L.GIVEN_BY, table.concat(donneurs, ", ")), couleur = { 0.7, 0.7, 0.7 } })

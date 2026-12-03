@@ -136,6 +136,42 @@ end
 
 function ref.Donneurs(id) return Acteurs(Lire("QuestDB", id, "startedBy")) end
 
+-- Une quete qui commence avec un objet (une carte, une lettre...) : quel
+-- objet, et qui le laisse (monstres ou objets du monde, avec leur zone).
+-- { objet = nom, par = "noms (zone)" } ou nil.
+function ref.DepartParObjet(id)
+    local debut = Lire("QuestDB", id, "startedBy")
+    if type(debut) ~= "table" or (type(debut[1]) == "table" and debut[1][1]) or (type(debut[2]) == "table" and debut[2][1]) then return nil end
+    local objet = type(debut[3]) == "table" and debut[3][1]
+    if not objet then return nil end
+    local noms, vus, zones = {}, {}, {}
+    local function Ajouter(base, idx)
+        local nom = Lire(base, idx, "name")
+        if nom and not vus[nom] and #noms < 4 then
+            vus[nom] = true
+            table.insert(noms, nom)
+            local z = NomDeZone(Lire(base, idx, "zoneID"))
+            if z and not zones[z] then zones[z] = true zones[#zones + 1] = z end
+        end
+    end
+    for _, pnj in ipairs(Lire("ItemDB", objet, "npcDrops") or {}) do Ajouter("NpcDB", pnj) end
+    for _, o in ipairs(Lire("ItemDB", objet, "objectDrops") or {}) do Ajouter("ObjectDB", o) end
+    local par = #noms > 0 and table.concat(noms, ", ") or nil
+    if par and zones[1] then par = par .. " (" .. table.concat(zones, ", ") .. ")" end
+    return { objet = Lire("ItemDB", objet, "name") or "?", par = par }
+end
+
+-- Les lignes a montrer pour une quete lancee par un objet.
+function ref.LignesDepartParObjet(id)
+    local d = ref.DepartParObjet(id)
+    if not d then return nil end
+    local L = NS.L
+    local t = { string.format(L.STARTS_WITH_ITEM, d.objet) }
+    if d.par then table.insert(t, string.format(L.ITEM_DROPPED_BY, d.par)) end
+    table.insert(t, L.ITEM_OPEN_TO_START)
+    return t
+end
+
 -- Ou se fait une quete en cours : les creatures qui laissent ses objets, les
 -- creatures a tuer, les objets a utiliser, chacun avec sa zone. Sans
 -- objectif localise (parler a quelqu'un...), celui qui la reprend.
@@ -557,7 +593,10 @@ function ref.InfobulleDeQuete(tt, q, id, p)
     if q.niveau and q.niveau > 0 then tt:AddLine(string.format(L.LEVEL, q.niveau), 0.7, 0.7, 0.7) end
     -- Qui donne la quete, comme pour les quetes pas encore prises.
     local donneurs = ref.Donneurs(id)
-    if #donneurs > 0 then tt:AddLine(string.format(L.GIVEN_BY, table.concat(donneurs, ", ")), 0.8, 0.8, 0.8, true) end
+    local parObjet = ref.LignesDepartParObjet(id)
+    if parObjet then
+        for _, l in ipairs(parObjet) do tt:AddLine(l, 0.8, 0.8, 0.8, true) end
+    elseif #donneurs > 0 then tt:AddLine(string.format(L.GIVEN_BY, table.concat(donneurs, ", ")), 0.8, 0.8, 0.8, true) end
     ref.LigneDonjon(tt, id)
     pcall(ref.LigneGroupe, tt, id)
     local r = q.recompenses
@@ -868,7 +907,10 @@ function ref.InfobulleDeLaBase(tt, id, p)
     local niveau = Lire("QuestDB", id, "questLevel")
     if niveau then tt:AddLine(string.format(L.LEVEL, niveau), 0.7, 0.7, 0.7) end
     local donneurs = ref.Donneurs(id)
-    if #donneurs > 0 then tt:AddLine(string.format(L.GIVEN_BY, table.concat(donneurs, ", ")), 0.8, 0.8, 0.8, true) end
+    local parObjet = ref.LignesDepartParObjet(id)
+    if parObjet then
+        for _, l in ipairs(parObjet) do tt:AddLine(l, 0.8, 0.8, 0.8, true) end
+    elseif #donneurs > 0 then tt:AddLine(string.format(L.GIVEN_BY, table.concat(donneurs, ", ")), 0.8, 0.8, 0.8, true) end
     ref.LigneDonjon(tt, id)
     if NS.explications then pcall(NS.explications.Infobulle, tt, id) end
     local xp, estimee = ref.XPDeLaBase(id, p and p.niveau)
