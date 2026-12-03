@@ -25,6 +25,8 @@ local function Reglages()
     local s = g.suivi
     if s.afficher == nil then s.afficher = true end
     s.replies = s.replies or {}
+    -- Les quetes sont repliees par defaut : le joueur deplie celle qu'il veut.
+    s.depliees = type(s.depliees) == "table" and s.depliees or {}
     s.sections = s.sections or {}
     -- Hauteur reduite par l'ancienne borne (suivi pose en bas d'ecran) : une
     -- fois, on revient a la hauteur normale.
@@ -831,7 +833,7 @@ local function RendreQuete(moi, quetes, id, index, y, prefixe)
     -- Quete sortie du journal entre deux rafraichissements : rien a montrer,
     -- et surtout pas d'arret du reste du suivi.
     if not q then return index, y end
-    local replieQ = s.replies[id] == true
+    local replieQ = s.depliees[id] ~= true
     local r, g, b = NS.ref.CouleurDeNiveau(q.niveau, moi.niveau)
     local idQuete = id
     local pourcent = (q.complete ~= true and q.complete ~= -1) and Avancement(q) or nil
@@ -860,7 +862,7 @@ local function RendreQuete(moi, quetes, id, index, y, prefixe)
             if bouton == "RightButton" then
                 NS.fenetre.OuvrirQuete(moi.cle, idQuete)
             else
-                s.replies[idQuete] = not s.replies[idQuete] or nil
+                s.depliees[idQuete] = not s.depliees[idQuete] or nil
                 suivi.Rendre()
             end
         end })
@@ -1550,7 +1552,7 @@ RendreEtapeBase = function(moi, id, rang, e, index, y, pion)
     local niveau = tonumber(NS.ref.Lire("QuestDB", id, "questLevel")) or 0
     local r, g, b = NS.ref.CouleurDeNiveau(niveau, moi.niveau)
     local attente = e == "attente"
-    local replieE = s.replies[id] == true
+    local replieE = s.depliees[id] ~= true
     local idE = id
     -- Petite carte et longue-vue : sur la premiere ligne sous le titre,
     -- comme pour les quetes prises ; sur le titre si l'etape est repliee.
@@ -1570,7 +1572,7 @@ RendreEtapeBase = function(moi, id, rang, e, index, y, pion)
         -- ou en attente d'un prerequis (gris, comme la suite d'une suite).
         marque = attente and "suite" or "prendre",
         couleur = attente and { 0.6, 0.6, 0.6 } or { 1, 0.82, 0 },
-        pion = replieE and pion or nil, voir = replieE and voirE or nil,
+        -- Repliee : la ligne du titre seule, sans icones (memes ecarts partout).
         survol = function(tt)
             NS.ref.InfobulleDeLaBase(tt, idE, moi)
             local textes = NS.ref.Lire("QuestDB", idE, "objectivesText")
@@ -1585,7 +1587,7 @@ RendreEtapeBase = function(moi, id, rang, e, index, y, pion)
         end,
         auClic = function(_, bouton)
             if bouton == "RightButton" then NS.fenetre.OuvrirQuete(moi.cle, idE) return end
-            s.replies[idE] = not s.replies[idE] or nil
+            s.depliees[idE] = not s.depliees[idE] or nil
             suivi.Rendre()
         end })
     if not replieE then
@@ -2140,14 +2142,19 @@ RendreVueParcours = function(moi, index, y)
                 local enCours, aRendre, aFaire, faites = {}, {}, {}, {}
                 local dansLeTrajet = {}
                 for _, id in ipairs(pc.etapes) do dansLeTrajet[id] = true end
+                local CMq = NS.classeMetiers
                 for rang, id in ipairs(pc.etapes) do
                     local e = NS.parcours.EtatEtape(moi, id)
+                    -- Une quete d'un metier que vous n'avez pas : pas montree.
+                    if e == "prendre" and CMq and CMq.PasPourMoi and CMq.PasPourMoi(id) then e = "horsSujet" end
                     local q = moi.quetes[id]
                     -- Une etape rendue dont la suite continue : la suivante
                     -- prend sa place (prise, a rendre ou a prendre).
                     local suite = e == "faite" and SuiteRestante(moi, id)
                     if suite and dansLeTrajet[suite] then suite = nil end
-                    if (e == "cours" or e == "rendre") and q then
+                    if e == "horsSujet" then
+                        -- rien
+                    elseif (e == "cours" or e == "rendre") and q then
                         table.insert(q.complete == true and aRendre or enCours, { rang = rang, id = id })
                     elseif suite and moi.quetes[suite] then
                         table.insert(moi.quetes[suite].complete == true and aRendre or enCours, { rang = rang, id = suite })
@@ -2162,17 +2169,19 @@ RendreVueParcours = function(moi, index, y)
                 -- Les quatre groupes : meme titre, meme retrait ; les quetes y
                 -- gardent leur presentation habituelle.
                 local function Groupe(titre, n, couleur, liste)
-                    -- Une rubrique d'un donjon (avant, dedans, au retour) : son
-                    -- propre Guider, sur ses seules quetes.
+                    -- Une rubrique (a prendre, en cours, a rendre, fait ; avant,
+                    -- dedans, au retour d'un donjon) : un vrai titre, avec son
+                    -- trait fin au-dessus, pour savoir ou l'on est meme dans une
+                    -- longue liste ; celles d'un donjon ont leur propre Guider.
                     local ids
                     if liste and cle == NS.ClePersonnage() then
                         ids = {}
                         for _, t in ipairs(liste) do table.insert(ids, t.id) end
                     end
                     index = index + 1
-                    y = Poser(index, y, titre .. " (" .. n .. ")", { uneLigne = true, couleur = couleur,
-                        police = "GameFontNormalSmall", petit = true,
-                        guider = ids and #ids > 0 and { type = "quetes", params = { ids = ids, suite = true } } or nil }) + 2
+                    y = Poser(index, y + 4, titre .. "  " .. n, { uneLigne = true, couleur = couleur,
+                        police = "GameFontNormal", miniFilet = true, retrait = 4,
+                        guider = ids and #ids > 0 and { type = "quetes", params = { ids = ids, suite = true } } or nil }) + 4
                 end
                 -- Quetes d'un donjon : rangees selon le moment, pour qu'on sache
                 -- tout de suite quoi faire avant d'entrer, quoi faire dedans,
@@ -2820,12 +2829,12 @@ function suivi.Rendre()
 
         -- Bouton "tout replier / tout deplier", en tete de liste.
         local unOuvert = false
-        for _, id in ipairs(ids) do if not s.replies[id] then unOuvert = true break end end
+        for _, id in ipairs(ids) do if s.depliees[id] then unOuvert = true break end end
         local tout = cadre.tout
         tout:SetText(unOuvert and L.TRACK_COLLAPSE_ALL or L.TRACK_EXPAND_ALL)
         tout:SetWidth((tout.GetTextWidth and tout:GetTextWidth() or 80) + 24)
         tout:SetScript("OnClick", function()
-            for _, id in ipairs(ids) do s.replies[id] = unOuvert or nil end
+            for _, id in ipairs(ids) do s.depliees[id] = (not unOuvert) or nil end
             suivi.Rendre()
         end)
         tout:SetShown(#ids > 0)
