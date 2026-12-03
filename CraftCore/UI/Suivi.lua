@@ -2021,8 +2021,8 @@ local function DessinerObjectifs(y, objectifs, vue)
                     -- pas toutes dans les sacs (banque, courrier, autres persos).
                     -- La feuille de route : les etapes dans l'ordre le plus
                     -- rapide (qui envoie quoi, banque, courrier, achats...).
-                    suivi.FeuilleDansLInfobulle(GameTooltip, objectif)
-                    -- Recettes a apprendre : ou les apprendre.
+                    -- D'abord : les recettes a apprendre (obligatoire avant de les
+                    -- fabriquer), et ou. Ensuite seulement la feuille de route.
                     local premiere = true
                     for _, a in ipairs(objectif.aApprendre or {}) do
                         if not a.appris then
@@ -2064,6 +2064,7 @@ local function DessinerObjectifs(y, objectifs, vue)
                             end
                         end
                     end
+                    suivi.FeuilleDansLInfobulle(GameTooltip, objectif)
                     -- A acheter : seulement ce qui manque encore dans les sacs.
                     local aAcheter = {}
                     for objet, n in pairs(objectif.achats or {}) do
