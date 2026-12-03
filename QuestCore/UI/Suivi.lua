@@ -2387,6 +2387,7 @@ RendreVueParcours = function(moi, index, y)
                     Groupe(titre, #liste, couleur)
                     for _, t in ipairs(liste) do
                         local idQ = t.id
+                        local avant = index
                         if t.suite or Chaine(moi, t.id) then
                             index, y = RendreAvecChaine(moi, moi.quetes, t.id, index, y, t.rang .. ". ")
                         else
@@ -2398,7 +2399,8 @@ RendreVueParcours = function(moi, index, y)
                         end
                         -- Itineraire de zone : pourquoi elle ne se fait pas
                         -- maintenant (niveau, prerequis, retiree...), en une ligne.
-                        local pourquoi = carteZone and NS.guidage.PourquoiPasMaintenant
+                        -- (Une fois par suite : ses autres quetes sont deja montrees.)
+                        local pourquoi = index ~= avant and carteZone and NS.guidage.PourquoiPasMaintenant
                             and NS.guidage.PourquoiPasMaintenant(moi, t.id, carteZone, dansLeTrajet, pc.zone)
                         if pourquoi then
                             index = index + 1

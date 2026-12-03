@@ -1360,6 +1360,9 @@ function guidage.EtapeDeZone(moi, id, carteZone, dansIti, zone)
         return "dehors", "cours", nil, nil, ou
     end
     local P = NS.parcours
+    -- Ecartee (pas pour vous : metier, PNJ qui n'a rien, retiree) : jamais
+    -- guidee, comme une quete faite. La liste et le guidage disent pareil.
+    if P.Ecartee and P.Ecartee(moi, id) then return nil end
     if NS.ref.Retiree and NS.ref.Retiree(id) then return "bloquee", "retiree", L.ZONE_WHY_RETIRED end
     if (P.RaceAdmise and not P.RaceAdmise(moi, id)) or (P.ClasseAdmise and not P.ClasseAdmise(moi, id)) then
         return "bloquee", "camp", L.ZONE_WHY_NOT_FOR_YOU

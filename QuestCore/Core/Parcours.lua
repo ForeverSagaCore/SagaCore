@@ -486,6 +486,8 @@ end
 function parcours.Ecartee(p, id)
     if p and p.quetes and p.quetes[id] then return false end
     if p and type(p.nonProposees) == "table" and p.nonProposees[id] then return true end
+    -- Retiree du jeu : elle ne se fera jamais, elle compte comme reglee.
+    if NS.ref and NS.ref.Retiree and NS.ref.Retiree(id) then return true end
     local CMq = NS.classeMetiers
     return CMq and CMq.PasPourMoi and CMq.PasPourMoi(id) or false
 end
