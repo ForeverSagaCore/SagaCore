@@ -24,7 +24,10 @@ end
 function NS.Appeler(fn, ...)
     if type(fn) ~= "function" then return nil end
     local r = { pcall(fn, ...) }
-    if not r[1] then return nil end
+    if not r[1] then
+        local S = _G.CoreSuite if S and S.Signaler then pcall(S.Signaler, "QuestCore", "appel", r[2]) end
+        return nil
+    end
     return unpack(r, 2, 15)
 end
 
@@ -136,6 +139,7 @@ end
 
 -- Journal d'incidents, borne : une erreur ne casse jamais la fenetre.
 function base.NoterIncident(quoi, souci)
+    local S = _G.CoreSuite if S and S.Signaler then pcall(S.Signaler, "QuestCore", quoi, souci) end
     local d = QuestCoreDB
     if type(d) ~= "table" then return end
     d.incidents = d.incidents or {}

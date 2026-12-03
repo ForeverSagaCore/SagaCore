@@ -1552,7 +1552,7 @@ do
         if attendAura and type(info.addedAuras) == "table" and GetTime() - attendAura.t < 1 then
             for _, a in ipairs(info.addedAuras) do
                 local idA = type(a) == "table" and a.auraInstanceID
-                if idA and not Secret(idA) and a.isHelpful ~= false then
+                if idA and not Secret(idA) and not Secret(a.isHelpful) and a.isHelpful ~= false then
                     auraIds[attendAura.nom] = idA
                     attendAura = nil
                     break

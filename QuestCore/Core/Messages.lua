@@ -13,7 +13,7 @@ local _, NS = ...
 -- (sauf l'urgent) : le message attend la fin du combat. Un meme message ne
 -- revient pas avant son delai.
 
-local VERSION = 5
+local VERSION = 7
 
 local M = _G.SagaCoreMessages
 if M and (M.version or 0) >= VERSION then
@@ -211,8 +211,8 @@ function M.Agir(id)
     M.actions[tonumber(id)] = nil
     if M.derniere and M.derniere.oui == tonumber(id) then M.derniere = nil end
     local ok, souci = pcall(fn)
-    if not ok and _G.CoreSuite and _G.CoreSuite.Prive and _G.CoreSuite.Prive() then
-        print("|cffffd100SagaCore|r erreur : " .. tostring(souci))
+    if not ok and _G.CoreSuite and _G.CoreSuite.Signaler then
+        pcall(_G.CoreSuite.Signaler, "SagaCore", "action", souci)
     end
 end
 
@@ -359,9 +359,9 @@ local function Fenetre()
     local S = _G.CoreSuite
     local charte = NS.charte
     if charte and charte.Fenetre then
-        f = charte.Fenetre("SagaCoreMessages", LARGEUR, HAUTEUR, { portrait = false })
+        f = charte.Fenetre("SagaCoreMessagesFenetre", LARGEUR, HAUTEUR, { portrait = false })
     else
-        f = CreateFrame("Frame", "SagaCoreMessages", UIParent, "BasicFrameTemplateWithInset")
+        f = CreateFrame("Frame", "SagaCoreMessagesFenetre", UIParent, "BasicFrameTemplateWithInset")
         f:SetSize(LARGEUR, HAUTEUR)
     end
     -- Devant tout : au-dessus des fenetres de la suite, qui passent dans
@@ -382,7 +382,7 @@ local function Fenetre()
     f.voile = voile
     f:HookScript("OnShow", function() voile:Show() end)
     f:HookScript("OnHide", function() voile:Hide() end)
-    table.insert(UISpecialFrames, "SagaCoreMessages")
+    table.insert(UISpecialFrames, "SagaCoreMessagesFenetre")
     local zone = f.zone or f
     f.intro = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     f.intro:SetPoint("TOPLEFT", zone, "TOPLEFT", 8, -8)

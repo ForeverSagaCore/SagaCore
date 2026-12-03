@@ -234,6 +234,7 @@ function dispo.CalculerProgression(p)
     if continent then
         local pos = NS.Appeler(NS.Lecture("C_Map.GetPlayerMapPosition"), continent, "player")
         if type(pos) == "table" and pos.GetXY then px, py = pos:GetXY() end
+        if _G.issecretvalue and (_G.issecretvalue(px) or _G.issecretvalue(py)) then px, py = nil, nil end
     end
     local depart = { x = px or 0.5, y = py or 0.5 }
 
@@ -428,6 +429,7 @@ function dispo.QuetesPourNiveau(p)
     if continent then
         local pos = NS.Appeler(NS.Lecture("C_Map.GetPlayerMapPosition"), continent, "player")
         if type(pos) == "table" and pos.GetXY then px, py = pos:GetXY() end
+        if _G.issecretvalue and (_G.issecretvalue(px) or _G.issecretvalue(py)) then px, py = nil, nil end
     end
     local depart = { x = px or 0.5, y = py or 0.5 }
     local candidats = {}
@@ -576,6 +578,7 @@ function dispo.Zones(p, avecGrises)
     if continent then
         local pos = NS.Appeler(NS.Lecture("C_Map.GetPlayerMapPosition"), continent, "player")
         if type(pos) == "table" and pos.GetXY then px, py = pos:GetXY() end
+        if _G.issecretvalue and (_G.issecretvalue(px) or _G.issecretvalue(py)) then px, py = nil, nil end
     end
     local ici = NS.Appeler(NS.Lecture("GetRealZoneText"))
     for _, z in ipairs(zones) do

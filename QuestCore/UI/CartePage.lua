@@ -277,6 +277,7 @@ local function PositionJoueur(idCarte)
     local pos = NS.Appeler(Lecture("C_Map.GetPlayerMapPosition"), idCarte, "player")
     local x, y
     if type(pos) == "table" and pos.GetXY then x, y = pos:GetXY() end
+    if _G.issecretvalue and (_G.issecretvalue(x) or _G.issecretvalue(y)) then return nil end
     if not x or not y or (x == 0 and y == 0) then return nil end
     return x, y
 end

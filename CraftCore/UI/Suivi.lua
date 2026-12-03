@@ -2152,15 +2152,24 @@ local function DessinerObjectifs(y, objectifs, vue)
                     local a = Assembleur()
                     if a then
                         assembleurPose = true
+                        -- Pose par coordonnees sur l'ecran, jamais ancre sur la
+                        -- ligne : un bouton securise ancre sur nos cadres les rend
+                        -- proteges, et le suivi ne pourrait plus se redessiner en
+                        -- combat (« action bloquee »).
                         a:ClearAllPoints()
-                        a:SetPoint("RIGHT", b, "RIGHT", -placePct, 0)
+                        local echelle = (b:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+                        local droite, haut, bas = b:GetRight(), b:GetTop(), b:GetBottom()
+                        if droite and haut and bas then
+                            a:SetPoint("RIGHT", UIParent, "BOTTOMLEFT", droite - placePct, (haut + bas) / 2) -- meme echelle que la ligne
+                        end
+                        a:SetScale(echelle > 0 and echelle or 1)
                         a:SetSize(76, 16)
                         a:SetText(L.CRATES_ASSEMBLE)
                         local txt = a:GetFontString()
                         if txt then Taille(txt, 10) end
                         a:SetAttribute("item", "item:" .. tostring(o.caisse))
                         a:Show()
-                        b.nom:SetPoint("RIGHT", a, "LEFT", -6, 0)
+                        b.nom:SetPoint("RIGHT", b, "RIGHT", -placePct - 76 - 6, 0)
                     end
                 elseif recettePrete and toutEnSacs then
                     if not b.creer then
@@ -2660,6 +2669,7 @@ end
 local ecouteSorts = CreateFrame("Frame")
 pcall(ecouteSorts.RegisterUnitEvent or ecouteSorts.RegisterEvent, ecouteSorts, "UNIT_SPELLCAST_SUCCEEDED", "player")
 ecouteSorts:SetScript("OnEvent", function(_, _, _, _, idSort)
+    if _G.issecretvalue and _G.issecretvalue(idSort) then return end
     local nom = NomDeSort(idSort)
     if not nom then return end
     local metier

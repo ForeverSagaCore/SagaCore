@@ -279,7 +279,7 @@ local function PointsDInteret(f, carte)
             local nomPoi = type(poi.name) == "string" and not Secret(poi.name) and poi.name or nil
             t.bouton.nom = nomPoi
             local pose = false
-            if type(poi.atlasName) == "string" and poi.atlasName ~= "" then pose = pcall(t.SetAtlas, t, poi.atlasName) end
+            if type(poi.atlasName) == "string" and not Secret(poi.atlasName) and poi.atlasName ~= "" then pose = pcall(t.SetAtlas, t, poi.atlasName) end
             if not pose and poi.textureIndex and _G.GetPOITextureCoords then
                 local okc, a, b, c2, d = pcall(_G.GetPOITextureCoords, poi.textureIndex)
                 if okc and a then

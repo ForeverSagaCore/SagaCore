@@ -177,7 +177,7 @@ local function PointDeQuete(id, moi, continent, jx, jy, utilises, zoneSeule, ave
             local okC, c = pcall(carteJoueur or function() end, "player")
             if poi and okC and c then
                 local okP, _, x, y = pcall(poi, id)
-                if okP and type(x) == "number" and type(y) == "number" and (x > 0 or y > 0) then carte, gx, gy = c, x, y end
+                if okP and type(x) == "number" and type(y) == "number" and not (_G.issecretvalue and (_G.issecretvalue(x) or _G.issecretvalue(y))) and (x > 0 or y > 0) then carte, gx, gy = c, x, y end
             end
         end
         if carte and not (_G.issecretvalue and (_G.issecretvalue(gx) or _G.issecretvalue(gy))) then
@@ -1919,6 +1919,12 @@ local EtapesDeZone = function(moi, pc, etat, compte, carteZone)
     local attendre
     for rang, id in ipairs(pc.etapes or {}) do
         local ok, cat, code, texte, niveau, ou = pcall(guidage.EtapeDeZone, moi, id, carteZone, dansIti, pc.zone)
+        if not ok then
+            -- Une etape illisible ne passe jamais pour faite : on la garde
+            -- ici, et la panne est montree.
+            if NS.base and NS.base.NoterIncident then NS.base.NoterIncident("guidage, etape " .. tostring(id), cat) end
+            table.insert(par.ici, id)
+        end
         if ok and par[cat] then
             table.insert(par[cat], id)
             if cat == "debloque" then for c in pairs(ou or {}) do ouDebloque[c] = true end end

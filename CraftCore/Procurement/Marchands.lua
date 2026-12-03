@@ -1544,6 +1544,7 @@ local function PlierNom(nom)
 end
 function avisRang.ReleverMaitre()
     local guid = NS.Appeler(UnitGUID, "npc")
+    if _G.issecretvalue and _G.issecretvalue(guid) then guid = nil end
     local id = type(guid) == "string" and tonumber(guid:match("^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)"))
     local nombre = NS.Appeler(NS.Lecture("GetNumTrainerServices"))
     local info = NS.Lecture("GetTrainerServiceInfo")

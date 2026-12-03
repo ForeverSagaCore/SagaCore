@@ -1054,6 +1054,9 @@ local function RangerLesPiles()
             local bac, case = id, emplacement
             local present = ContenuDe(bac, case)
             if present and choisis[present] then table.insert(etapes, function()
+                -- Banque fermee ou combat en route : on n'utilise plus rien
+                -- (sinon l'objet serait equipe ou consomme).
+                if lieu ~= "banque" or EnCombat() then return false, "banque" end
                 local objet, _, verrou = ContenuDe(bac, case)
                 if objet and choisis[objet] and not verrou then
                     NS.Appeler(utiliser, bac, case)

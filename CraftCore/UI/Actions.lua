@@ -304,6 +304,7 @@ local ecouteFabrication = CreateFrame("Frame")
 pcall(ecouteFabrication.RegisterUnitEvent or ecouteFabrication.RegisterEvent, ecouteFabrication,
     "UNIT_SPELLCAST_SUCCEEDED", "player")
 ecouteFabrication:SetScript("OnEvent", function(_, _, unite, _, idSort)
+    if _G.issecretvalue and (_G.issecretvalue(unite) or _G.issecretvalue(idSort)) then return end
     if unite and unite ~= "player" then return end
     local ok, souci = pcall(FabricationFaite, idSort)
     if not ok and NS.base and NS.base.NoterIncident then NS.base.NoterIncident("fabrication faite", souci) end
@@ -320,14 +321,16 @@ end)
 
 local fantome = {}
 actions.fantome = fantome
+-- L'etat des fenetres du jeu est garde ici, jamais ecrit dans leurs champs.
+local avantFantome, fantomeAccroche = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
 
 local function Fenetres() return { _G.ProfessionsFrame, _G.TradeSkillFrame } end
 
 local function Rendre(f)
-    if f and f.avantFantome then
-        pcall(f.SetAlpha, f, f.avantFantome.alpha or 1)
-        if f.avantFantome.souris ~= nil then pcall(f.EnableMouse, f, f.avantFantome.souris) end
-        f.avantFantome = nil
+    if f and avantFantome[f] then
+        pcall(f.SetAlpha, f, avantFantome[f].alpha or 1)
+        if avantFantome[f].souris ~= nil then pcall(f.EnableMouse, f, avantFantome[f].souris) end
+        avantFantome[f] = nil
     end
 end
 
@@ -338,16 +341,16 @@ local function Cacher()
     if not CACHER_LA_FENETRE then return end
     if NS.Appeler(InCombatLockdown) then return end
     for _, f in ipairs(Fenetres()) do
-        if f and f.IsShown and f:IsShown() and not f.avantFantome then
+        if f and f.IsShown and f:IsShown() and not avantFantome[f] then
             local okM, souris = pcall(f.IsMouseEnabled, f)
-            f.avantFantome = { alpha = f:GetAlpha(), souris = okM and souris or nil }
+            avantFantome[f] = { alpha = f:GetAlpha(), souris = okM and souris or nil }
             -- Transparente, sans toucher a sa taille : la reduire faisait
             -- recalculer au jeu la barre de ses boutons, qui restait ensuite
             -- etiree sur tout l'ecran (boutons Creer tronques).
             pcall(f.SetAlpha, f, 0)
             pcall(f.EnableMouse, f, false)
-            if not f.fantomeAccroche then
-                f.fantomeAccroche = true
+            if not fantomeAccroche[f] then
+                fantomeAccroche[f] = true
                 f:HookScript("OnHide", function(self)
                     Rendre(self)
                     fantome.actif = nil
@@ -557,12 +560,9 @@ function enchant.Repli(recette)
     if actions.fantome and actions.fantome.Montrer then actions.fantome.Montrer() end
     local ouvrir = NS.Lecture("C_TradeSkillUI.OpenRecipe")
     if ouvrir then NS.Appeler(ouvrir, tonumber(recette.id) or recette.id) end
-    if not NS.Appeler(InCombatLockdown) then
-        if _G.OpenAllBags then pcall(_G.OpenAllBags) end
-        local echange = _G.TradeFrame and _G.TradeFrame:IsShown()
-        local fiche = _G.CharacterFrame and _G.CharacterFrame:IsShown()
-        if not echange and not fiche and _G.ToggleCharacter then pcall(_G.ToggleCharacter, "PaperDollFrame") end
-    end
+    -- On n'ouvre plus ni les sacs ni la fiche du personnage a sa place :
+    -- ouvertes par un add-on, ces fenetres du jeu restent souillees (le
+    -- gestionnaire d'equipement n'affichait plus ses ensembles).
     NS.Dire(L.ENCHANT_FALLBACK)
 end
 
@@ -575,7 +575,6 @@ do
         if addon ~= "CraftCore" or not enchant.essai then return end
         if not string.find(tostring(fonction), "Enchant") then return end
         ReglagesEnchant().enchantDirectRefuse = true
-        if _G.StaticPopup_Hide then pcall(_G.StaticPopup_Hide, "ADDON_ACTION_FORBIDDEN") end
         local r = enchant.essai
         enchant.essai = nil
         enchant.Repli(r)

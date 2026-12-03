@@ -1201,8 +1201,10 @@ function Ta.MettreEnAvant()
         if not t then return end
         local b = tf:GetTalentButtonByNodeID(t.id)
         if not (b and b:IsVisible()) then return end
-        h:SetParent(b)
-        h:SetFrameLevel((b:GetFrameLevel() or 1) + 10)
+        -- Le halo reste a nous (sous UIParent) : il est seulement pose sur le
+        -- bouton du jeu, jamais rattache a lui.
+        h:SetFrameStrata((cadre.GetFrameStrata and cadre:GetFrameStrata()) or "HIGH")
+        h:SetFrameLevel(math.min(9000, ((cadre.GetFrameLevel and cadre:GetFrameLevel()) or 1) + 500))
         h:ClearAllPoints()
         h:SetPoint("CENTER", b, "CENTER", 0, 0)
         local w = (b:GetWidth() or 40) * 1.6

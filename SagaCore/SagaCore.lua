@@ -228,8 +228,8 @@ local function BrancherManette(f)
         elseif bouton == "PAD2" then self:Hide() return end
         Allumer(self)
     end)
-    f:HookScript("OnShow", function(self) pcall(self.EnableGamePadButton, self, true) self.rang = 1 Allumer(self) end)
-    f:HookScript("OnHide", function(self) pcall(self.EnableGamePadButton, self, false) end)
+    f:HookScript("OnShow", function(self) if not (InCombatLockdown and InCombatLockdown()) then pcall(self.EnableGamePadButton, self, true) end self.rang = 1 Allumer(self) end)
+    f:HookScript("OnHide", function(self) if not (InCombatLockdown and InCombatLockdown()) then pcall(self.EnableGamePadButton, self, false) end end)
 end
 
 local function Ouvrir()

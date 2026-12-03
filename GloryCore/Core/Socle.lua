@@ -27,7 +27,10 @@ end
 function NS.Appeler(fn, ...)
     if type(fn) ~= "function" then return nil end
     local r = { pcall(fn, ...) }
-    if not r[1] then return nil end
+    if not r[1] then
+        local S = _G.CoreSuite if S and S.Signaler then pcall(S.Signaler, "GloryCore", "appel", r[2]) end
+        return nil
+    end
     return unpack(r, 2, 15)
 end
 
@@ -165,6 +168,7 @@ function base.Table(fiche, champ)
 end
 
 function base.NoterIncident(quoi, souci)
+    local S = _G.CoreSuite if S and S.Signaler then pcall(S.Signaler, "GloryCore", quoi, souci) end
     local d = base.DB()
     d.incidents = type(d.incidents) == "table" and d.incidents or {}
     table.insert(d.incidents, { quoi = tostring(quoi), souci = tostring(souci), quand = NS.Appeler(time) })

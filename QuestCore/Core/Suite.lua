@@ -226,7 +226,7 @@ if not _G.SagaCoreUnifieur then
     end)
 end
 
-local VERSION = 164
+local VERSION = 165
 
 local Suite = _G.CoreSuite
 if Suite and (Suite.version or 0) >= VERSION then
@@ -4808,7 +4808,9 @@ local function CadreObjectifs()
         end
         self.arrivee:Hide()
         self.fleche:Show()
-        local face = tonumber(_G.GetPlayerFacing and _G.GetPlayerFacing()) or 0
+        local brut = _G.GetPlayerFacing and _G.GetPlayerFacing()
+        if _G.issecretvalue and _G.issecretvalue(brut) then brut = nil end
+        local face = tonumber(brut) or 0
         local angle = math.atan2(ouest, nord) - face
         if self.fleche.SetRotation then self.fleche:SetRotation(angle) end
         -- La fleche tourne autour de l'anneau, du cote de la destination.
@@ -4914,8 +4916,8 @@ function Suite.ChoisirGuide()
                 elseif bouton == "PAD2" then f:Hide()
                 end
             end)
-            f:HookScript("OnShow", function(self) pcall(self.EnableGamePadButton, self, true) end)
-            f:HookScript("OnHide", function(self) pcall(self.EnableGamePadButton, self, false) end)
+            f:HookScript("OnShow", function(self) if not (InCombatLockdown and InCombatLockdown()) then pcall(self.EnableGamePadButton, self, true) end end)
+            f:HookScript("OnHide", function(self) if not (InCombatLockdown and InCombatLockdown()) then pcall(self.EnableGamePadButton, self, false) end end)
         end
         f.choisi = true
         f:Hide()
@@ -5363,7 +5365,7 @@ if not Suite.cadreVersion then
             if _G.C_Timer and _G.C_Timer.After then _G.C_Timer.After(20, Annoncer) end
         elseif ev == "GROUP_ROSTER_UPDATE" then
             Annoncer()
-        elseif ev == "CHAT_MSG_ADDON" and prefixe == PREFIXE and type(message) == "string" then
+        elseif ev == "CHAT_MSG_ADDON" and not (_G.issecretvalue and (_G.issecretvalue(prefixe) or _G.issecretvalue(message) or _G.issecretvalue(auteur))) and prefixe == PREFIXE and type(message) == "string" then
             local mienne = MaVersion()
             if not mienne then return end
             if PlusRecente(message, mienne) then
@@ -5799,7 +5801,7 @@ function Suite.Piloter(oui, nom)
     local p = Pilote()
     if oui == nil then oui = not (p:IsShown() and (not nom or p.nom == nom)) end
     if not oui then
-        pcall(p.EnableGamePadButton, p, false)
+        if not (InCombatLockdown and InCombatLockdown()) then pcall(p.EnableGamePadButton, p, false) end
         if p.Eteindre then p.Eteindre() end
         if p:IsShown() then
             local f = p.nom and _G[p.nom]
@@ -5857,7 +5859,7 @@ function Suite.Piloter(oui, nom)
     if f.piloteGarderAlpha then
         if Suite.SuspendrePanneau then Suite.SuspendrePanneau() end
         p:Show()
-        pcall(p.EnableGamePadButton, p, true)
+        if not (InCombatLockdown and InCombatLockdown()) then pcall(p.EnableGamePadButton, p, true) end
         p.Marquer()
         p.Barre()
         return
@@ -5874,11 +5876,68 @@ function Suite.Piloter(oui, nom)
     end
     if Suite.SuspendrePanneau then Suite.SuspendrePanneau() end
     p:Show()
-    pcall(p.EnableGamePadButton, p, true)
+    if not (InCombatLockdown and InCombatLockdown()) then pcall(p.EnableGamePadButton, p, true) end
     p.Marquer()
     p.Barre()
 end
 
+
+-- ---------------------------------------------------------------------------
+-- Plus aucun plantage silencieux. Le jeu cache les erreurs Lua par defaut :
+-- la suite affiche dans la discussion chaque erreur nouvelle (une seule fois
+-- par cause et par session), en nommant qui l'a provoquee : un add-on de la
+-- suite, un autre add-on ou l'interface du jeu. Meme chose pour les actions
+-- que le jeu bloque ou interdit a un add-on. L'erreur suit ensuite son cours
+-- normal (gestionnaire d'origine du jeu ou d'un autre add-on).
+-- ---------------------------------------------------------------------------
+do
+    local NOTRES = { QuestCore = "ffd100", CraftCore = "ff9a2e", ClassCore = "c79c6e", AuraCore = "a335ee",
+        GloryCore = "ff4040", LegacyCore = "e6cc80", MapCore = "40c040", PvPCore = "c41f3b",
+        FriendsCore = "4fa3ff", StuffCore = "ff9a2e", SagaCore = "ffd100" }
+    local vues, nombre = {}, 0
+    local function Source(texte)
+        local addon = tostring(texte or ""):match("AddOns[/\\]([%w_]+)[/\\]")
+        if not addon then return "|cffbbbbbbinterface du jeu|r" end
+        if addon:match("^Blizzard_") then return "|cffbbbbbbinterface du jeu|r (" .. addon .. ")" end
+        if NOTRES[addon] then return "|cff" .. NOTRES[addon] .. addon .. "|r" end
+        return "|cffbbbbbb" .. addon .. "|r (autre add-on)"
+    end
+    local function Montrer(cause, detail, pile, addon)
+        -- Meme cause a d'autres valeurs (adresses, nombres) : un seul message.
+        local cle = (tostring(cause) .. "|" .. tostring(detail)):gsub("0x%x+", ""):gsub("%d+", "")
+        if vues[cle] or nombre >= 15 then return end
+        vues[cle] = true
+        nombre = nombre + 1
+        local fr = Suite.Langue and Suite.Langue() == "frFR"
+        local qui = addon and Source("AddOns/" .. addon .. "/") or Source(tostring(detail) .. "\n" .. tostring(pile or ""))
+        local texte = "|cffffd100SagaCore|r |cffff5555" .. (fr and "Erreur" or "Error") .. "|r (" .. qui .. ") : "
+            .. ((cause and cause ~= "") and (tostring(cause) .. " ") or "") .. tostring(detail or "")
+        local cadre = _G.DEFAULT_CHAT_FRAME
+        if cadre and cadre.AddMessage then pcall(cadre.AddMessage, cadre, texte) end
+    end
+    -- Pour les add-ons : une panne rattrapee (pcall) est montree aussi.
+    function Suite.Signaler(addon, cause, erreur)
+        pcall(Montrer, tostring(cause or "?") .. " :", (tostring(erreur or ""):gsub("|", "||")), nil, addon)
+    end
+    if not _G.CoreSuiteErreursBranchees and geterrorhandler and seterrorhandler then
+        _G.CoreSuiteErreursBranchees = true
+        local avant = geterrorhandler()
+        seterrorhandler(function(message, ...)
+            local pile = debugstack and debugstack(2, 6, 0) or ""
+            pcall(Montrer, "", (tostring(message):gsub("|", "||")), pile)
+            if avant then return avant(message, ...) end
+        end)
+        local f = CreateFrame("Frame")
+        f:RegisterEvent("ADDON_ACTION_BLOCKED")
+        f:RegisterEvent("ADDON_ACTION_FORBIDDEN")
+        f:SetScript("OnEvent", function(_, ev, addon, fonction)
+            local fr = Suite.Langue and Suite.Langue() == "frFR"
+            local quoi = ev == "ADDON_ACTION_FORBIDDEN" and (fr and "action interdite :" or "forbidden action :")
+                or (fr and "action bloquée :" or "blocked action :")
+            pcall(Montrer, quoi, tostring(fonction or "?"), "AddOns/" .. tostring(addon or "?") .. "/")
+        end)
+    end
+end
 
 -- La manette revient au jeu des qu'il ouvre une de ses fenetres (fiche du
 -- personnage, metiers, sac...) ou une question (« Remplacer ? Oui / Non ») :
@@ -8124,11 +8183,11 @@ local function ManetteDeListe(l, capteur)
     end
     l:SetScript("OnShow", function()
         capteur:Show()
-        if l.EnableGamePadButton then pcall(l.EnableGamePadButton, l, true) end
+        if l.EnableGamePadButton and not (InCombatLockdown and InCombatLockdown()) then pcall(l.EnableGamePadButton, l, true) end
     end)
     l:SetScript("OnHide", function()
         capteur:Hide()
-        if l.EnableGamePadButton then pcall(l.EnableGamePadButton, l, false) end
+        if l.EnableGamePadButton and not (InCombatLockdown and InCombatLockdown()) then pcall(l.EnableGamePadButton, l, false) end
     end)
 end
 
@@ -10114,7 +10173,7 @@ end }
 -- ---------------------------------------------------------------------------
 
 Suite.FENETRES_FONDU = { "CraftCoreWindow", "QuestCoreFenetre", "MapCoreFenetre", "LegacyCoreFenetre",
-    "TradeCoreFenetre", "AuraCoreFenetre", "GloryCoreFenetre", "CoreSuiteReglages", "CoreSuiteMacros", "SagaCoreMessages" }
+    "TradeCoreFenetre", "AuraCoreFenetre", "GloryCoreFenetre", "CoreSuiteReglages", "CoreSuiteMacros", "SagaCoreMessagesFenetre" }
 local ALPHA_MARCHE = 0.1
 
 -- En vol : trajet de maitre de vol ou monture volante.

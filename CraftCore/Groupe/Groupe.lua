@@ -624,6 +624,7 @@ ecoute:SetScript("OnEvent", function(_, evenement, a, b, c2, d)
         groupe.Demander()
         groupe.EnvoyerVitrineBientot()
     elseif evenement == "CHAT_MSG_ADDON" then
+        if _G.issecretvalue and (_G.issecretvalue(a) or _G.issecretvalue(b) or _G.issecretvalue(d)) then return end
         if a ~= PREFIXE then return end
         local ok, souci = pcall(Recevoir, b, d)
         if not ok and NS.base.NoterIncident then NS.base.NoterIncident("groupe, reception", souci) end

@@ -210,7 +210,7 @@ function H.Objectifs()
                     local okI, info = pcall(W[lire], id)
                     if okI and type(info) == "table" then
                         local texte = info.text or info.leftBarTooltip
-                        if type(texte) == "string" and texte ~= "" and not (_G.issecretvalue and _G.issecretvalue(texte)) then
+                        if type(texte) == "string" and not (_G.issecretvalue and _G.issecretvalue(texte)) and texte ~= "" then
                             texte = texte:gsub("|n", " "):gsub("\n", " ")
                             table.insert(textes, texte)
                             break
@@ -230,8 +230,8 @@ function H.Objectifs()
             for _, r in ipairs({ cadre:GetRegions() }) do
                 if r.GetObjectType and r:GetObjectType() == "FontString" and r:IsShown() then
                     local ok, texte = pcall(r.GetText, r)
-                    if ok and type(texte) == "string" and texte ~= "" and not vus[texte]
-                        and not (_G.issecretvalue and _G.issecretvalue(texte)) then
+                    if ok and type(texte) == "string" and not (_G.issecretvalue and _G.issecretvalue(texte))
+                        and texte ~= "" and not vus[texte] then
                         vus[texte] = true
                         table.insert(textes, (texte:gsub("|n", " "):gsub("\n", " ")))
                     end

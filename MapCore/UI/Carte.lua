@@ -20,6 +20,7 @@ local COULEURS_TRAJET = { { 1, 0.82, 0 }, { 0.45, 0.8, 1 }, { 0.5, 0.95, 0.4 }, 
 
 local vue, menu, calque
 local carteChoisie             -- uiMapID affiche, nil = la zone du personnage
+local continentChoisi         -- continent affiche (declare ici : il servait avant sa declaration)
 local zoom, decX, decY = 1, 0, 0
 local derniereCarte
 
@@ -52,6 +53,8 @@ local function PositionJoueur(idCarte)
     local pos = NS.Appeler(Lecture("C_Map.GetPlayerMapPosition"), idCarte, "player")
     local x, y
     if type(pos) == "table" and pos.GetXY then x, y = pos:GetXY() end
+    -- Position cachee par le jeu (champ de bataille, instance) : inconnue.
+    if _G.issecretvalue and (_G.issecretvalue(x) or _G.issecretvalue(y)) then return nil end
     if not x or not y or (x == 0 and y == 0) then return nil end
     return x, y
 end
@@ -1606,7 +1609,6 @@ local function ContinentDe(carte)
     return nil
 end
 
-local continentChoisi
 
 -- Pour la manette : zoom au centre, et les lignes du menu.
 function page.Zoomer(facteur) if vue then Zoomer(facteur) end end

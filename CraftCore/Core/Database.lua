@@ -155,6 +155,7 @@ end
 local INCIDENTS_MAX = 10
 
 function base.NoterIncident(ou, souci)
+    local S = _G.CoreSuite if S and S.Signaler then pcall(S.Signaler, "CraftCore", ou, souci) end
     local d = CraftCoreDB
     if type(d) ~= "table" then return end
     d.incidents = d.incidents or {}

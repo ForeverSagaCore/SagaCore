@@ -42,6 +42,7 @@ local function MaPosition()
     local pos = C_Map.GetPlayerMapPosition(carte, "player")
     if not pos then return nil end
     local x, y = pos:GetXY()
+    if _G.issecretvalue and (_G.issecretvalue(x) or _G.issecretvalue(y)) then return nil end
     if not x then return nil end
     return carte, x * 100, y * 100
 end

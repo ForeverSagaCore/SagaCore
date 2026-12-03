@@ -762,8 +762,8 @@ MontrerQuestion = function(q)
             question:SetScript("OnGamePadButtonDown", function(_, bouton)
                 if bouton == "PAD1" then Repondre(true) elseif bouton == "PAD2" then Repondre(false) end
             end)
-            question:SetScript("OnShow", function(self) pcall(self.EnableGamePadButton, self, true) end)
-            question:SetScript("OnHide", function(self) pcall(self.EnableGamePadButton, self, false) end)
+            question:SetScript("OnShow", function(self) if not (InCombatLockdown and InCombatLockdown()) then pcall(self.EnableGamePadButton, self, true) end end)
+            question:SetScript("OnHide", function(self) if not (InCombatLockdown and InCombatLockdown()) then pcall(self.EnableGamePadButton, self, false) end end)
         end
         question:Hide()
     end
@@ -3764,7 +3764,7 @@ local suivisAccroches = {}
 -- Cache pour de bon, il dit clairement qu'il est cache. En combat, il ne peut
 -- pas etre cache (il contient des boutons d'objets proteges) : il devient
 -- seulement transparent, et il est cache a la sortie du combat.
-local enAttente = {}
+local enAttente, masquesParNous = {}, {}
 
 local function MasquerSiDemande(f)
     if not Reglages().masquerNatif then return end
@@ -3774,13 +3774,18 @@ local function MasquerSiDemande(f)
         return
     end
     enAttente[f] = nil
+    masquesParNous[f] = true
     pcall(f.Hide, f)
     pcall(f.SetAlpha, f, 1)
 end
 
+-- On ne rend au jeu que ce que nous avons cache nous-memes : sinon on ne
+-- touche jamais au suivi du jeu (Show / Hide depuis un add-on le souille).
 local function RendreAuJeu(f)
+    if not masquesParNous[f] and not enAttente[f] then return end
     if InCombatLockdown and InCombatLockdown() then return end
     enAttente[f] = nil
+    masquesParNous[f] = nil
     pcall(f.SetAlpha, f, 1)
     pcall(f.Show, f)
 end
@@ -3790,7 +3795,7 @@ function suivi.AppliquerNatif()
     for _, nom in ipairs(SUIVIS_DU_JEU) do
         local f = _G[nom]
         if type(f) == "table" and f.Hide then
-            if not suivisAccroches[f] then
+            if not suivisAccroches[f] and Reglages().masquerNatif then
                 suivisAccroches[f] = true
                 pcall(f.HookScript, f, "OnShow", MasquerSiDemande)
             end
