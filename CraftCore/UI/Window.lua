@@ -6417,6 +6417,9 @@ local function PoserIndicesManette(win)
         -- personnage ; la barre le dit pour la page des emplacements.
         if ecran.page == "equipement" then
             actions = { { "PADBACK", L.PAD_EQUIP_IN or "Choisir un emplacement et ses objets" } }
+            if NS.equipement and NS.equipement.Scenario() == 2 then
+                table.insert(actions, { { "PADLTRIGGER", "PADRTRIGGER" }, L.PAD_ORIGINS })
+            end
         end
         table.insert(actions, { { "PADLSTICK", "PADRSTICK" }, L.PAD_SUITE })
         table.insert(actions, { "PAD4", L.PAD_HELP })

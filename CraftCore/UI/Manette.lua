@@ -176,7 +176,7 @@ local function Parcourir(cadre, liste, profondeur)
     if not cadre or not cadre.GetChildren or profondeur > 9 then return end
     for _, enfant in ipairs({ cadre:GetChildren() }) do
         if enfant:IsVisible() then
-            if Atteignable(enfant) then table.insert(liste, enfant) end
+            if Atteignable(enfant) and not enfant.horsNavigation then table.insert(liste, enfant) end
             Parcourir(enfant, liste, profondeur + 1)
         end
     end
@@ -554,7 +554,13 @@ Traiter = function(win, bouton)
     end
     if bouton == "PADLSHOULDER" then Repartir() ecran.PageVoisine(-1) return false end
     if bouton == "PADRSHOULDER" then Repartir() ecran.PageVoisine(1) return false end
-    -- StuffCore n'a pas d'onglet a droite : LT / RT n'y font rien hors de la page.
+    -- Mon equipement (onglets d'origine) : LT / RT changent d'onglet, dans la
+    -- page ou non. Ailleurs dans StuffCore, LT / RT ne font rien.
+    if (bouton == "PADLTRIGGER" or bouton == "PADRTRIGGER") and ecran.page == "equipement"
+        and NS.equipement and NS.equipement.Scenario() == 2 then
+        ecran.MetierVoisin(bouton == "PADLTRIGGER" and -1 or 1)
+        return false
+    end
     local stuff = ecran.EstStuff and ecran.EstStuff(ecran.page)
     if bouton == "PADLTRIGGER" then if not stuff then Repartir() ecran.MetierVoisin(-1) end return false end
     if bouton == "PADRTRIGGER" then if not stuff then Repartir() ecran.MetierVoisin(1) end return false end

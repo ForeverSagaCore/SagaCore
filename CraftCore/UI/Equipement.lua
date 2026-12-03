@@ -584,6 +584,9 @@ function equipement.Rendre(contenu, bandeau)
             if not ok or not cree then cree = CreateFrame("Button", nil, vue, "UIPanelButtonTemplate") end
             o = cree
             o:SetHeight(28)
+            -- Les onglets d'origine se changent par LT / RT : la croix ne
+            -- s'y arrete jamais (pas de doublon, pas de detour).
+            o.horsNavigation = true
             vue.onglets[rang] = o
         end
         o:SetText(L["GEAR_CAT_" .. cat])
