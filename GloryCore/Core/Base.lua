@@ -670,7 +670,7 @@ function base.CleBoss(zone, idRencontre, nom)
     for _, b in ipairs(connus or {}) do
         if c ~= "" and NS.Cle(b.nom) == c then return "pnj:" .. b.id end
     end
-    -- Les boss de la base se suivent par le journal de combat : une
+    -- Les boss de la base se suivent par leur mort constatee (GloryCore.lua) : une
     -- rencontre qui ne porte pas leur nom ne s'ajoute pas en double.
     if connus then return nil end
     if tonumber(idRencontre) then return "renc:" .. tonumber(idRencontre) end

@@ -23,25 +23,21 @@ local function Bientot(cle, delai, fn)
     if apres then apres(delai, Faire) else Faire() end
 end
 
--- Le journal de combat, toujours lu, le plus vite possible :
---   boss des raids : la mort d'un PNJ boss de la base, dans son instance ;
---   rares : la mort d'un rare que le joueur, son familier ou son groupe a
---   touche (ou dont il a donne le coup fatal).
-local journalOuvert = false
--- Sur WoW Forever, le journal de combat est interdit aux add-ons : s'y
--- abonner declenche « action bloquee » et souille l'interface du jeu
--- (taint.log). On ne s'y abonne donc plus du tout.
-local function SuivreLeJournal() end
-
-local AFFILIATION = 0x7 -- moi, mon groupe, mon raid (COMBATLOG_OBJECT_AFFILIATION_*)
+-- Rares et boss tues, sans le journal de combat (interdit aux add-ons sur
+-- ce client). Deux sources autorisees :
+--   - un monstre vu mort (cible, survol, focus, plaques de nom) dont le
+--     butin est pour moi ou mon groupe (le jeu ne le grise pas : pas
+--     « tap denied ») : on l'a tue ;
+--   - un corps fouille : la source du butin (GetLootSourceInfo) l'atteste.
+-- En instance, le jeu peut cacher l'identite des monstres : on ne compte
+-- alors rien (aucune invention).
 local idDe, nIds = {}, 0
-local touches = {}
 local function IdDe(guid)
     local id = idDe[guid]
     if id == nil then
         id = tonumber(guid:match("^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)")) or false
         nIds = nIds + 1
-        if nIds > 3000 then idDe, nIds, touches = {}, 0, {} end
+        if nIds > 3000 then idDe, nIds = {}, 0 end
         idDe[guid] = id
     end
     return id
@@ -57,29 +53,14 @@ local function RareTue(id)
     if NS.VerifierHautsFaits then NS.VerifierHautsFaits() end
 end
 
-local band = _G.bit and _G.bit.band
-local function MortDansLeJournal()
-    local lire = _G.CombatLogGetCurrentEventInfo
-    if not lire then return end
-    local _, sousEvenement, _, _, _, drapeauxSource, _, guid = lire()
-    sousEvenement = NS.Sur(sousEvenement)
+local comptes = {}
+local function MortConstatee(guid)
     guid = NS.Sur(guid)
-    if type(guid) ~= "string" then return end
-    if sousEvenement ~= "UNIT_DIED" and sousEvenement ~= "PARTY_KILL" then
-        -- Un coup porte par moi ou mon groupe sur un rare : il compte a sa mort.
-        drapeauxSource = NS.Sur(drapeauxSource)
-        if band and type(drapeauxSource) == "number" and band(drapeauxSource, AFFILIATION) ~= 0 then
-            local id = IdDe(guid)
-            if id and NS.base.EstRare(id) then touches[guid] = true end
-        end
-        return
-    end
+    if type(guid) ~= "string" or comptes[guid] then return end
     local id = IdDe(guid)
     if not id then return end
-    if NS.base.EstRare(id) and (touches[guid] or sousEvenement == "PARTY_KILL") then
-        touches[guid] = nil
-        RareTue(id)
-    end
+    comptes[guid] = true
+    if NS.base.EstRare(id) then RareTue(id) end
     local zone = releve.instance
     if not zone then return end
     for _, b in ipairs(NS.base.BossDeZone(zone) or {}) do
@@ -95,6 +76,54 @@ local function MortDansLeJournal()
         end
     end
 end
+
+-- Un monstre visible : mort, et dont le butin n'est pas refuse au joueur.
+local function VoirUnite(unite)
+    if type(unite) ~= "string" then return end
+    if not NS.Sur(NS.Appeler(UnitExists, unite)) then return end
+    if NS.Sur(NS.Appeler(UnitIsPlayer, unite)) ~= false then return end
+    if NS.Sur(NS.Appeler(UnitIsDead, unite)) ~= true then return end
+    if NS.Sur(NS.Appeler(UnitIsTapDenied, unite)) ~= false then return end
+    MortConstatee(NS.Appeler(UnitGUID, unite))
+end
+
+local function CorpsFouille()
+    local n = tonumber(NS.Sur(NS.Appeler(GetNumLootItems))) or 0
+    local lire = _G.GetLootSourceInfo
+    if not lire then return end
+    for emplacement = 1, n do
+        local r = { pcall(lire, emplacement) }
+        if r[1] then
+            for k = 2, #r, 2 do MortConstatee(r[k]) end
+        end
+    end
+end
+
+local SUIVI_UNITES = { target = true, mouseover = true, focus = true }
+local veilleMorts = CreateFrame("Frame")
+-- Branchee a la connexion, une fois la base prete.
+local function BrancherMorts()
+    for _, ev in ipairs({ "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "PLAYER_FOCUS_CHANGED",
+        "NAME_PLATE_UNIT_ADDED", "UNIT_HEALTH", "UNIT_FLAGS", "LOOT_OPENED", "PLAYER_REGEN_ENABLED" }) do
+        local ok, souci = pcall(veilleMorts.RegisterEvent, veilleMorts, ev)
+        if not ok then NS.base.NoterIncident("rares, evenement " .. ev, souci) end
+    end
+end
+veilleMorts:SetScript("OnEvent", function(_, ev, unite)
+    if ev == "LOOT_OPENED" then Proteger("rares, butin", CorpsFouille) return end
+    if ev == "PLAYER_TARGET_CHANGED" then unite = "target"
+    elseif ev == "UPDATE_MOUSEOVER_UNIT" then unite = "mouseover"
+    elseif ev == "PLAYER_FOCUS_CHANGED" then unite = "focus"
+    elseif ev == "PLAYER_REGEN_ENABLED" then
+        -- Fin du combat : les plaques encore affichees (corps a terre).
+        for k = 1, 40 do Proteger("rares, plaques", VoirUnite, "nameplate" .. k) end
+        Proteger("rares, cible", VoirUnite, "target")
+        return
+    end
+    if NS.Sur(unite) == nil then return end
+    if not (SUIVI_UNITES[unite] or (type(unite) == "string" and unite:find("^nameplate"))) then return end
+    Proteger("rares, unite", VoirUnite, unite)
+end)
 
 -- Un haut fait obtenu : le bandeau du milieu de l'ecran (celui de
 -- QuestCore), qui clignote, reste fixe puis part en fondu ; le son du
@@ -158,12 +187,11 @@ local EVENEMENTS = {
 }
 
 cadre:SetScript("OnEvent", function(_, ev, a1, a2, a3, a4, a5)
-    if ev == "COMBAT_LOG_EVENT_UNFILTERED" then pcall(MortDansLeJournal) return end
     if ev == "PLAYER_LOGIN" then
         NS.base.Init()
         for _, e in ipairs(EVENEMENTS) do pcall(cadre.RegisterEvent, cadre, e) end
         Proteger("fenetre", NS.fenetre.Construire)
-        SuivreLeJournal()
+        Proteger("rares", BrancherMorts)
         Proteger("rythme", releve.Rythme)
         -- Les releves un peu apres la connexion (le jeu doit etre pret), les
         -- grandes listes ensuite, par petits morceaux.
@@ -183,7 +211,7 @@ cadre:SetScript("OnEvent", function(_, ev, a1, a2, a3, a4, a5)
         Bientot("journalDonjons", 5, releve.JournalDesDonjons)
     end
     if ev == "PLAYER_ENTERING_WORLD" or ev:find("^ZONE_CHANGED") then
-        Bientot("zone", 1, function() releve.ZoneActuelle() SuivreLeJournal() end)
+        Bientot("zone", 1, releve.ZoneActuelle)
     elseif ev == "QUEST_TURNED_IN" then
         Proteger("quete rendue", releve.QueteRendue, a1)
     elseif ev == "BAG_UPDATE_DELAYED" then

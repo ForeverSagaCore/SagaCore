@@ -13,7 +13,7 @@ local _, NS = ...
 -- (sauf l'urgent) : le message attend la fin du combat. Un meme message ne
 -- revient pas avant son delai.
 
-local VERSION = 7
+local VERSION = 8
 
 local M = _G.SagaCoreMessages
 if M and (M.version or 0) >= VERSION then
@@ -33,7 +33,7 @@ M.ADDONS = {
     TradeCore = { couleur = "ffd100", icone = "Interface\\Icons\\INV_Misc_Coin_02" },
 }
 local NOM_ONGLET = "SagaCore"
-local DESTINATIONS = { "onglet", "general", "deux", "rien" }
+local DESTINATIONS = { "general", "rien" }
 
 -- ---------------------------------------------------------------------------
 -- Textes de la fenetre (francais ou anglais : les messages eux-memes sont
@@ -136,7 +136,11 @@ end
 function M.Destination(addon, cle)
     local r = Reglage(addon, cle)
     local def = Def(addon, cle)
-    return r.ou or (def and def.ou) or "onglet"
+    -- Plus d'onglet SagaCore (le creer souillait la discussion du jeu) :
+    -- tout part dans la discussion generale.
+    local ou = r.ou or (def and def.ou) or "general"
+    if ou == "onglet" or ou == "deux" then ou = "general" end
+    return ou
 end
 
 function M.Actif(addon, cle)
@@ -156,6 +160,7 @@ local function ClePerso()
 end
 
 local function CadreOnglet()
+    do return nil end
     for i = 1, tonumber(_G.NUM_CHAT_WINDOWS) or 10 do
         local ok, nom, _, _, _, _, _, visible, _, docke = pcall(GetChatWindowInfo, i)
         local cadre = _G["ChatFrame" .. i]
@@ -168,6 +173,7 @@ M.CadreOnglet = CadreOnglet
 -- Ouvre l'onglet une fois par personnage (les fenetres de discussion sont
 -- propres a chacun). Ferme par le joueur, il ne revient pas tout seul.
 function M.PreparerOnglet(force)
+    do return end
     local d = Base()
     if not d.onglet then return end
     if InCombatLockdown and InCombatLockdown() then return end
@@ -435,7 +441,7 @@ local function Fenetre()
         local r = Reglage(f.addon, f.choisi)
         if v == "coupe" then r.coupe = true else r.coupe = nil r.ou = v end
     end
-    local options = function() return { { "onglet", TX("onglet") }, { "general", TX("general") }, { "deux", TX("deux") }, { "coupe", TX("inactif") } } end
+    local options = function() return { { "general", TX("general") }, { "coupe", TX("inactif") } } end
     if S and S.ListeDeroulante then
         f.actif = S.ListeDeroulante(f, options, Lire, Poser, function() M.RendreReglages() end)
     else
@@ -495,7 +501,7 @@ local function Fenetre()
     if f.EnableGamePadButton and pcall(f.EnableGamePadButton, f, true) then
         f.focus = 1
         local function Elements()
-            local liste = { f.onglet }
+            local liste = {}
             for _, b in ipairs(f.addons) do if b:IsShown() then table.insert(liste, b) end end
             for _, l in ipairs(f.lignes) do if l:IsShown() then table.insert(liste, l) end end
             for _, b in ipairs({ f.actif.bouton, f.essayer, f.saisie, f.origine, f.fermerBas }) do if b then table.insert(liste, b) end end
@@ -546,7 +552,9 @@ function M.RendreReglages()
     if f.TitleText then f.TitleText:SetText(TX("titre")) end
     f.intro:SetText(TX("intro"))
     f.onglet.texte:SetText(TX("ongletOuvert"))
-    f.onglet:SetChecked(Base().onglet == true)
+    f.onglet:SetChecked(false)
+    -- L'onglet SagaCore n'existe plus : la case ne sert que de repere.
+    f.onglet:Hide()
 
     local a = AddonsDeclares()
     if not f.addon or not M.ordre[f.addon] then f.addon = a[1] end
