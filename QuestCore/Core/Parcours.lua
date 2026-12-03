@@ -213,6 +213,14 @@ function parcours.PrerequisRemplis(p, id)
 end
 
 -- Une quete pas encore prise que ce personnage peut prendre maintenant.
+function parcours.Fermee(p, id)
+    for _, autre in ipairs(Lire("QuestDB", id, "exclusiveTo") or {}) do
+        if Faite(p, autre) or EnCours(p, autre) then return true end
+    end
+    local maxi = tonumber(Lire("QuestDB", id, "requiredMaxLevel")) or 0
+    return maxi > 0 and p ~= nil and p.niveau ~= nil and p.niveau > maxi
+end
+
 function parcours.Prenable(p, id)
     if Faite(p, id) or EnCours(p, id) then return false end
     -- Retiree du jeu (liste noire de Questie) : jamais proposee.
@@ -220,6 +228,9 @@ function parcours.Prenable(p, id)
     if not RaceAdmise(p, id) then return false end
     local niveau = tonumber(Lire("QuestDB", id, "requiredLevel")) or 0
     if p and p.niveau and niveau > p.niveau then return false end
+    -- Fermee pour toujours : son alternative est prise ou faite, ou le
+    -- niveau maximum est depasse.
+    if parcours.Fermee(p, id) then return false end
     return parcours.PrerequisRemplis(p, id)
 end
 
@@ -391,7 +402,8 @@ function parcours.CreerZone(cle, p, zone, nomZone, ids)
     if type(ids) ~= "table" or #ids == 0 then return nil end
     local tries = {}
     for _, id in ipairs(ids) do
-        if not (NS.histoire and NS.histoire.Retiree and NS.histoire.Retiree(id)) or (p.quetes and p.quetes[id]) then
+        if (not (NS.histoire and NS.histoire.Retiree and NS.histoire.Retiree(id)) or (p.quetes and p.quetes[id]))
+            and not parcours.Fermee(p, id) then
             -- Une quete de metier (peche, cuisine...) passe en dernier : elle ne
             -- bloque jamais le reste de la zone.
             local rs = NS.ref.Lire("QuestDB", id, "requiredSkill")
@@ -415,12 +427,26 @@ function parcours.CreerZone(cle, p, zone, nomZone, ids)
         if not vues[t.id] and not Faite(p, t.id) then vues[t.id] = true table.insert(etapes, t.id) end
     end
     if #etapes == 0 then return nil end
+    -- L'itineraire de cette zone deja la est repris (meme itineraire, meme
+    -- guidage s'il est guide, memes etapes retirees) ; ses etapes sont
+    -- remises a jour. Un seul itineraire par zone.
     local liste = parcours.Liste(cle)
+    local garde
     for i = #liste, 1, -1 do
-        if liste[i].genre == "zone" and liste[i].zone == zone then table.remove(liste, i) end
+        if liste[i].genre == "zone" and liste[i].zone == zone then
+            if not garde then garde = liste[i] else table.remove(liste, i) end
+        end
     end
-    local pc = { id = NouvelId(liste), uid = NouvelUid(), genre = "zone", carte = true, etapes = etapes,
-        nom = string.format(NS.L.ROUTE_ZONE_NAME, tostring(nomZone or zone)), zone = zone }
+    local nom = string.format(NS.L.ROUTE_ZONE_NAME, tostring(nomZone or zone))
+    if garde then
+        local ignorees = type(garde.ignorees) == "table" and garde.ignorees or {}
+        for i = #garde.etapes, 1, -1 do garde.etapes[i] = nil end
+        for _, id in ipairs(etapes) do if not ignorees[id] then table.insert(garde.etapes, id) end end
+        garde.nom = nom
+        garde.uid = garde.uid or NouvelUid()
+        return garde
+    end
+    local pc = { id = NouvelId(liste), uid = NouvelUid(), genre = "zone", carte = true, etapes = etapes, nom = nom, zone = zone }
     table.insert(liste, pc)
     return pc
 end

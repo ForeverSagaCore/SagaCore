@@ -461,6 +461,37 @@ local function Poser(index, y, texte, options)
     elseif l.don then
         l.don:Hide()
     end
+    -- Guider cette partie : chaque partie separee (itineraire, zone, donjon,
+    -- rubrique) a son propre bouton, qui ne guide que ce qu'elle contient.
+    if options.guider and NS.guidage then
+        if not l.guide then
+            l.guide = CreateFrame("Button", nil, l, "UIPanelButtonTemplate")
+            l.guide:SetHeight(18)
+            l.guide:SetNormalFontObject("GameFontNormalSmall")
+            l.guide:SetHighlightFontObject("GameFontHighlightSmall")
+            l.guide:SetScript("OnClick", function(self) if self.auClic then self.auClic() end end)
+            l.guide:SetScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetText(self:GetText() or "", 1, 0.82, 0)
+                if self.aide then GameTooltip:AddLine(self.aide, 1, 1, 1, true) end
+                GameTooltip:Show()
+            end)
+            l.guide:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        end
+        local g = options.guider
+        local ici = NS.guidage.EstActif and NS.guidage.EstActif(g.type, g.params)
+        l.guide:SetText(ici and L.GUIDE_STOP or L.GUIDE_START)
+        l.guide:SetWidth(math.max(56, math.ceil((l.guide:GetFontString() and l.guide:GetFontString():GetStringWidth() or 40) + 20)))
+        l.guide.aide = (g.aide and (g.aide .. "\n\n") or "") .. L.GUIDE_HELP
+        l.guide.auClic = function()
+            if ici then NS.guidage.Basculer(false) else NS.guidage.Lancer(g.type, g.params) end
+            suivi.Rendre()
+        end
+        l.guide:Show()
+    elseif l.guide then
+        l.guide:Hide()
+    end
+    local largeurGuide = (options.guider and l.guide and l.guide:IsShown()) and (l.guide:GetWidth() + 4) or 0
     l.droite:SetText(options.droite or "")
     if options.droite then
         local cd = options.couleurDroite or { 0.8, 0.8, 0.8 }
@@ -471,16 +502,18 @@ local function Poser(index, y, texte, options)
         -- avant. Les positions verticales sont fixees apres la police.
         -- La place exacte de ce qui est a droite (etat, longue-vue) : le
         -- texte ne passe jamais dessous.
-        local place = 40
+        local place = 40 + largeurGuide
         if options.droite and l.droite.GetStringWidth then
             local ok, w = pcall(l.droite.GetStringWidth, l.droite)
             if ok and tonumber(w) then
-                place = math.max(place, math.ceil(w) + 8 + ((options.voir and not options.pion) and 24 or 0))
+                place = math.max(place, math.ceil(w) + 8 + largeurGuide + ((options.voir and not options.pion) and 24 or 0))
             end
         end
         l.texte:SetPoint("TOPRIGHT", l, "TOPRIGHT", -place, 0)
     elseif options.don then
         l.texte:SetPoint("TOPRIGHT", l.don, "TOPLEFT", -4, -1)
+    elseif largeurGuide > 0 then
+        l.texte:SetPoint("TOPRIGHT", l, "TOPRIGHT", -largeurGuide, 0)
     elseif options.pion or options.margeDroite then
         l.texte:SetPoint("TOPRIGHT", l, "TOPRIGHT", -(options.margeDroite or 22), 0)
     else
@@ -511,7 +544,11 @@ local function Poser(index, y, texte, options)
         l.marque:SetPoint("CENTER", l, "TOPLEFT", options.marqueTexture and 7 or 10, milieu)
     end
     l.droite:ClearAllPoints()
-    l.droite:SetPoint("RIGHT", l, "TOPRIGHT", options.etoile and -18 or ((options.voir and not options.pion) and -24 or 0), milieu)
+    l.droite:SetPoint("RIGHT", l, "TOPRIGHT", -largeurGuide + (options.etoile and -18 or ((options.voir and not options.pion) and -24 or 0)), milieu)
+    if l.guide and l.guide:IsShown() then
+        l.guide:ClearAllPoints()
+        l.guide:SetPoint("RIGHT", l, "TOPRIGHT", 0, milieu)
+    end
     if options.etoile then
         l.etoile:ClearAllPoints()
         l.etoile:SetPoint("RIGHT", l, "TOPRIGHT", 0, milieu - 1)
@@ -595,7 +632,10 @@ local function Avancement(q)
         end
     end
     if total == 0 then return nil end
-    return math.floor(100 * fait / total + 0.5)
+    -- 100 % seulement quand le jeu dit la quete terminee (a rendre).
+    local pct = math.floor(100 * fait / total)
+    if q.complete ~= true then pct = math.min(99, pct) end
+    return pct
 end
 suivi.Avancement = Avancement
 
@@ -1915,6 +1955,16 @@ local function RendreClasseMetiers(moi, index, y, quoi)
             droite = total > 0 and (PourcentPermanent(sec.faites, total) .. " %") or nil,
             couleurDroite = total > 0 and sec.faites >= total and { 0.31, 0.82, 0.41 } or { 1, 1, 1 },
             separateur = index > 1, apres = 4,
+            guider = (function()
+                -- Guider cette partie : ses quetes faisables maintenant.
+                local ids = {}
+                for _, c in ipairs(maintenant) do
+                    for _, e in ipairs(c.etapes or {}) do
+                        if e.id and e.etat ~= "faite" and e.etat ~= "bloquee" then table.insert(ids, e.id) end
+                    end
+                end
+                return #ids > 0 and { type = "quetes", params = { ids = ids, suite = true } } or nil
+            end)(),
             auClic = function() ouverts[cleSec] = not etait suivi.Rendre() end })
         if ouvert then
             if sec.vide then
@@ -1989,6 +2039,7 @@ RendreVueParcours = function(moi, index, y)
             marqueTexture = ouvert and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up",
             droite = pct .. " %", couleurDroite = pct >= 100 and { 0.31, 0.82, 0.41 } or { 1, 1, 1 },
             separateur = index > 1, apres = 4,
+            guider = (cle == NS.ClePersonnage() and not (total > 0 and faites >= total)) and { type = "parcours", params = { uid = pc.uid } } or nil,
             survol = pc.genre == "zone" and function(tt) NS.ref.InfobulleDeZone(tt, moi, pc) end or nil,
             auClic = function(_, bouton)
                 if bouton == "RightButton" then NS.fenetre.OuvrirParcours() return end
@@ -2033,10 +2084,18 @@ RendreVueParcours = function(moi, index, y)
                 end
                 -- Les quatre groupes : meme titre, meme retrait ; les quetes y
                 -- gardent leur presentation habituelle.
-                local function Groupe(titre, n, couleur)
+                local function Groupe(titre, n, couleur, liste)
+                    -- Une rubrique d'un donjon (avant, dedans, au retour) : son
+                    -- propre Guider, sur ses seules quetes.
+                    local ids
+                    if liste and cle == NS.ClePersonnage() then
+                        ids = {}
+                        for _, t in ipairs(liste) do table.insert(ids, t.id) end
+                    end
                     index = index + 1
                     y = Poser(index, y, titre .. " (" .. n .. ")", { uneLigne = true, couleur = couleur,
-                        police = "GameFontNormalSmall", petit = true }) + 2
+                        police = "GameFontNormalSmall", petit = true,
+                        guider = ids and #ids > 0 and { type = "quetes", params = { ids = ids, suite = true } } or nil }) + 2
                 end
                 -- Quetes d'un donjon : rangees selon le moment, pour qu'on sache
                 -- tout de suite quoi faire avant d'entrer, quoi faire dedans,
@@ -2093,15 +2152,15 @@ RendreVueParcours = function(moi, index, y)
                         end
                     end
                     if #avant > 0 then
-                        Groupe(L.KIT_BEFORE, #avant, { 1, 0.82, 0 })
+                        Groupe(L.KIT_BEFORE, #avant, { 1, 0.82, 0 }, avant)
                         for _, t in ipairs(avant) do Etape(t, true) end
                     end
                     if #dedans > 0 then
-                        Groupe(L.KIT_INSIDE, #dedans, { 0.4, 0.75, 1 })
+                        Groupe(L.KIT_INSIDE, #dedans, { 0.4, 0.75, 1 }, dedans)
                         for _, t in ipairs(dedans) do Etape(t) end
                     end
                     if #retour > 0 then
-                        Groupe(L.KIT_AFTER, #retour, { 1, 0.6, 0.2 })
+                        Groupe(L.KIT_AFTER, #retour, { 1, 0.6, 0.2 }, retour)
                         for _, t in ipairs(retour) do Etape(t) end
                     end
                     enCours, aRendre, aFaire = {}, {}, {}
@@ -2516,10 +2575,9 @@ function suivi.Rendre()
             pcVue = nil
         end
         if pcVue then
-            local pUid = { uid = pcVue.uid }
-            local ici = NS.guidage.EstActif("parcours", pUid)
-            table.insert(boutons, { ici and L.GUIDE_STOP or L.GUIDE_START,
-                function() NS.guidage.Basculer("parcours", pUid) end, L.GUIDE_HELP })
+            -- Chaque itineraire a son bouton Guider sur sa ligne : ici, seulement
+            -- changer de guide pendant un guidage.
+            local ici = NS.guidage.EstActif("parcours", { uid = pcVue.uid })
             if ici and S and S.PeutChangerDeGuide and S.PeutChangerDeGuide() then
                 table.insert(boutons, { L.GUIDE_SWITCH, function() S.ChangerDeGuide() end, L.GUIDE_SWITCH_HELP })
             end
@@ -2826,6 +2884,7 @@ function suivi.Rendre()
                     police = "GameFontNormal", couleur = { 1, 0.82, 0 }, zone = true, uneLigne = true,
                     separateur = premiereZone > 1 or index > 1,
                     droite = droite, couleurDroite = couleurDroite,
+                    guider = moi.cle == NS.ClePersonnage() and { type = "quetes", params = { ids = rubrique.ids, suite = true } } or nil,
                     marqueTexture = fermee and "Interface\\Buttons\\UI-PlusButton-Up"
                         or "Interface\\Buttons\\UI-MinusButton-Up",
                     auClic = function()

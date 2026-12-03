@@ -1512,10 +1512,19 @@ local function LigneDeZone(contenu, p, index, y, z, retrait, histoire)
             local cleP = NS.ClePersonnage()
             local pc = cleP and NS.parcours.CreerZone(cleP, p, aire, nomZ, restantes)
             if pc then
-                NS.Dire(string.format(L.STORY_ZONE_ROUTE_DONE, pc.nom))
+                NS.Dire(string.format(L.STORY_ZONE_ROUTE_DONE, pc.nom, #pc.etapes))
                 etat.page = "parcours"
                 etat.ouvertes["pc" .. pc.id] = true
                 ParcoursChange()
+            end
+        end }, { L.GUIDE_START, function()
+            -- Guider toute la zone : son itineraire (cree ou mis a jour), guide
+            -- dans l'ordre le plus court.
+            local cleP = NS.ClePersonnage()
+            local pc = cleP and NS.parcours.CreerZone(cleP, p, aire, nomZ, restantes)
+            if pc and NS.guidage and NS.guidage.Lancer then
+                ParcoursChange()
+                NS.guidage.Lancer("parcours", { uid = pc.uid })
             end
         end } } }) + 2
     end

@@ -1636,7 +1636,8 @@ TYPES.quetes = Commun({
         local ids = Copie(p.ids)
         local reste, fait = Reste(ids, moi, etat)
         if #reste == 0 then return nil, "atteint" end
-        return EtapesDeQuetes(reste, moi, etat, { fait = fait, total = #ids })
+        -- Une partie du suivi (zone, rubrique) : l'ordre le plus court.
+        return EtapesDeQuetes(reste, moi, etat, { fait = fait, total = #ids }, p.suite == true)
     end,
 })
 
