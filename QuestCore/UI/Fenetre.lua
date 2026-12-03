@@ -1498,8 +1498,13 @@ local function LigneDeZone(contenu, p, index, y, z, retrait, histoire)
     local quetes, grises = QuetesDeLaPage(z, histoire)
     -- Toute la zone en un itineraire (il rejoint les itineraires, sans
     -- arreter le guidage en cours).
+    -- Toute la zone, c'est toutes ses quetes qui restent : grises, a prendre,
+    -- bloquees par une precedente ou trop hautes pour l'instant (l'itineraire
+    -- met chacune derriere ce qu'il faut faire avant).
     local restantes = {}
-    for _, q in ipairs(quetes) do table.insert(restantes, q.id) end
+    for _, q in ipairs(z.quetes or {}) do
+        if q.etat ~= "retiree" then table.insert(restantes, q.id) end
+    end
     if #restantes > 0 and p.cle == NS.ClePersonnage() then
         local aire, nomZ = z.aire, z.nom
         index = index + 1

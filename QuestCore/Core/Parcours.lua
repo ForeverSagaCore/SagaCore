@@ -381,9 +381,10 @@ function parcours.CreerKit(cle, ids, nom, zone)
     return pc
 end
 
--- Itineraire de toute une zone (Mon histoire) : ses quetes qui restent,
--- chacune precedee de ce qu'il faut faire avant (suites dans l'ordre), les
--- plus basses d'abord. Jamais une quete qu'on ne peut plus prendre. Un seul
+-- Itineraire de toute une zone (Mon histoire) : TOUTES ses quetes qui
+-- restent (grises comprises, sans limite), chacune precedee de ce qu'il faut
+-- faire avant (suites dans l'ordre), les plus basses d'abord ; le guidage
+-- les fait ensuite dans l'ordre le plus court. Jamais une quete qu'on ne peut plus prendre. Un seul
 -- itineraire par zone : le precedent est remplace. Le creer ne lance aucun
 -- guidage : il rejoint les itineraires, le guidage en cours continue.
 function parcours.CreerZone(cle, p, zone, nomZone, ids)
@@ -391,10 +392,15 @@ function parcours.CreerZone(cle, p, zone, nomZone, ids)
     local tries = {}
     for _, id in ipairs(ids) do
         if not (NS.histoire and NS.histoire.Retiree and NS.histoire.Retiree(id)) or (p.quetes and p.quetes[id]) then
-            table.insert(tries, { id = id, niveau = tonumber(NS.ref.Lire("QuestDB", id, "questLevel")) or 0 })
+            -- Une quete de metier (peche, cuisine...) passe en dernier : elle ne
+            -- bloque jamais le reste de la zone.
+            local rs = NS.ref.Lire("QuestDB", id, "requiredSkill")
+            table.insert(tries, { id = id, niveau = tonumber(NS.ref.Lire("QuestDB", id, "questLevel")) or 0,
+                metier = type(rs) == "table" and rs[1] ~= nil })
         end
     end
     table.sort(tries, function(a, b)
+        if (a.metier or false) ~= (b.metier or false) then return not a.metier end
         if a.niveau ~= b.niveau then return a.niveau < b.niveau end
         return a.id < b.id
     end)
@@ -407,7 +413,6 @@ function parcours.CreerZone(cle, p, zone, nomZone, ids)
             if id == t.id then break end
         end
         if not vues[t.id] and not Faite(p, t.id) then vues[t.id] = true table.insert(etapes, t.id) end
-        if #etapes >= 2 * MAX_ETAPES then break end
     end
     if #etapes == 0 then return nil end
     local liste = parcours.Liste(cle)
