@@ -1763,30 +1763,66 @@ end
 -- dit le numero de l'etape, l'action (prendre, faire, rendre) et ou.
 local COULEURS_ACTION = { prendre = { 1, 0.82, 0 }, cours = { 0.4, 0.75, 1 }, rendre = { 1, 0.6, 0.2 } }
 local function RendrePlan(moi, pc, index, y)
-    -- Vider une zone : le plan pas a pas (hub, terrains, retour), une etape
-    -- par ligne, l'icone du jeu selon ce qu'on y fait ; l'etape en cours en
-    -- couleur, les suivantes en gris.
+    -- Vider une zone : l'arret en cours (ou aller, et ce qu'on y fait), ses
+    -- quetes presentees comme celles de classe (rond du jeu selon leur etat
+    -- reel, [niveau] nom, etat a droite, ce qui reste a faire dessous) ; puis
+    -- les arrets suivants, une ligne chacun, en gris.
     local plan = pc.genre == "zone" and NS.guidage and NS.guidage.PlanActuel and NS.guidage.PlanActuel()
     if type(plan) == "table" and plan[1] then
-        local function Titres(ids)
-            local t = {}
-            for _, id in ipairs(ids or {}) do table.insert(t, NS.ref.NomDeQuete(id, moi) or ("#" .. id)) end
-            return table.concat(t, ", ")
+        -- Les etapes successives chez le meme PNJ / au meme endroit : un arret.
+        local arrets = {}
+        for _, a in ipairs(plan) do
+            local der = arrets[#arrets]
+            if not der or der.nom ~= a.nom then der = { nom = a.nom, ids = {}, vus = {} } table.insert(arrets, der) end
+            for _, l in ipairs({ a.prendre, a.faire, a.rendre }) do
+                for _, id in ipairs(l or {}) do
+                    if not der.vus[id] then der.vus[id] = true table.insert(der.ids, id) end
+                end
+            end
         end
-        for k, a in ipairs(plan) do
-            local morceaux = {}
-            if #a.prendre > 0 then table.insert(morceaux, L.ROUTE_PLAN_TAKE .. " " .. Titres(a.prendre)) end
-            if #a.faire > 0 then table.insert(morceaux, L.ROUTE_PLAN_DO .. " " .. Titres(a.faire)) end
-            if #a.rendre > 0 then table.insert(morceaux, L.ROUTE_PLAN_TURNIN .. " " .. Titres(a.rendre)) end
-            local marque = (#a.prendre > 0 and "prendre") or (#a.faire > 0 and false) or true
-            local couleur = k == 1 and ((#a.prendre > 0 and { 1, 0.82, 0 }) or (#a.faire > 0 and { 1, 1, 1 }) or { 0.31, 0.82, 0.41 })
-                or { 0.6, 0.6, 0.6 }
+        local MARQUE = { prendre = "prendre", cours = false, rendre = true }
+        local ETAT = { prendre = L.STORY_TO_TAKE, cours = L.TRACK_SECTION_ACTIVE, rendre = L.TRACK_SECTION_DONE }
+        local COUL = { prendre = { 1, 0.82, 0 }, cours = { 1, 0.82, 0 }, rendre = { 0.31, 0.82, 0.41 } }
+        local premier = arrets[1]
+        index = index + 1
+        y = Poser(index, y, L.ROUTE_PLAN_NOW .. "  " .. (premier.nom or ""), { uneLigne = true, couleur = { 1, 0.82, 0 },
+            police = "GameFontNormal" }) + 4
+        for _, id in ipairs(premier.ids) do
+            local e = NS.parcours.EtatEtape(moi, id)
+            local niveau = tonumber(NS.ref.Lire("QuestDB", id, "questLevel")) or 0
+            local r, g, b = NS.ref.CouleurDeNiveau(niveau, moi.niveau)
+            local idQ = id
             index = index + 1
-            y = Poser(index, y, k .. ". " .. (a.nom and a.nom ~= "" and (a.nom .. " : ") or "") .. table.concat(morceaux, " ; "), {
-                uneLigne = true, couleur = couleur, marque = marque,
-                police = k == 1 and "GameFontNormal" or "GameFontNormalSmall", petit = k > 1 }) + (k == 1 and 4 or 2)
+            y = Poser(index, y, string.format("|cff%02x%02x%02x[%d]|r ", math.floor(r * 255), math.floor(g * 255), math.floor(b * 255), niveau)
+                .. (NS.ref.NomDeQuete(id, moi) or ("#" .. id)), { uneLigne = true, retrait = 8, marque = MARQUE[e],
+                couleur = COUL[e] or { 0.8, 0.8, 0.8 }, droite = ETAT[e], couleurDroite = COUL[e],
+                survol = function(tt) NS.ref.InfobulleDeLaBase(tt, idQ, moi) end,
+                auClic = function() if NS.fenetre and NS.fenetre.OuvrirQuete then NS.fenetre.OuvrirQuete(moi.cle, idQ) end end })
+            local q = moi.quetes and moi.quetes[id]
+            if e == "cours" and q then
+                for _, o in ipairs(q.objectifs or {}) do
+                    if not o.fait and o.texte and o.texte ~= "" then
+                        index = index + 1
+                        y = Poser(index, y, tostring(o.texte), { retrait = 30, uneLigne = true, couleur = { 0.8, 0.8, 0.8 },
+                            police = "GameFontNormalSmall", petit = true })
+                    end
+                end
+            end
+            y = y + 2
         end
-        return index, y + 6
+        y = y + 4
+        for k = 2, math.min(#arrets, 4) do
+            local a = arrets[k]
+            index = index + 1
+            y = Poser(index, y, L.ROUTE_PLAN_NEXT .. "  " .. (a.nom or "") .. "  (" .. #a.ids .. ")", { uneLigne = true,
+                couleur = { 0.6, 0.6, 0.6 }, police = "GameFontNormalSmall", petit = true }) + 2
+        end
+        if #arrets > 4 then
+            index = index + 1
+            y = Poser(index, y, string.format(L.ROUTE_PLAN_MORE, #arrets - 4), { uneLigne = true,
+                couleur = { 0.5, 0.5, 0.5 }, police = "GameFontNormalSmall", petit = true }) + 2
+        end
+        return index, y + 8
     end
     local S = NS.suite or _G.CoreSuite
     local e = S and S.EtatGuidage and S.EtatGuidage()

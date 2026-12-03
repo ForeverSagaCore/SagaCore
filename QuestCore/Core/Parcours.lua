@@ -588,11 +588,22 @@ do
         local p = cle and NS.base and NS.base.PersoParCle and NS.base.PersoParCle(cle)
         if not (pnj and p) then return end
         p.nonProposees = type(p.nonProposees) == "table" and p.nonProposees or {}
-        -- Toutes les quetes de la base que ce PNJ donne, pas faites, pas prises.
-        local QB = NS.ref.Base and NS.ref.Base("NpcDB")
-        local donne = QB and NS.ref.Lire("NpcDB", pnj, "questStarts")
+        -- Les quetes que ce PNJ donne d'apres la base : celles de la base du
+        -- PNJ, et celles des itineraires dont il est le donneur.
+        local donne, vu = {}, {}
+        local function Ajouter(id) if id and not vu[id] then vu[id] = true table.insert(donne, id) end end
+        local depuisPnj = NS.ref.Lire("NpcDB", pnj, "questStarts")
+        for _, id in ipairs(type(depuisPnj) == "table" and depuisPnj or {}) do Ajouter(id) end
+        for _, pc in ipairs(parcours.Liste(cle) or {}) do
+            for _, id in ipairs(pc.etapes or {}) do
+                local debut = NS.ref.Lire("QuestDB", id, "startedBy")
+                for _, x in ipairs(type(debut) == "table" and type(debut[1]) == "table" and debut[1] or {}) do
+                    if x == pnj then Ajouter(id) end
+                end
+            end
+        end
         local change = false
-        for _, id in ipairs(type(donne) == "table" and donne or {}) do
+        for _, id in ipairs(donne) do
             -- Une quete grise peut etre simplement masquee par le jeu (quetes
             -- de bas niveau non affichees) : on ne conclut que si le PNJ en
             -- montre deja d'autres grises.
@@ -608,7 +619,7 @@ do
         if change and NS.suivi and NS.suivi.Rendre then pcall(NS.suivi.Rendre) end
     end
     local f = CreateFrame("Frame")
-    for _, ev in ipairs({ "GOSSIP_SHOW", "QUEST_DETAIL" }) do pcall(f.RegisterEvent, f, ev) end
+    for _, ev in ipairs({ "GOSSIP_SHOW", "QUEST_GREETING", "QUEST_DETAIL" }) do pcall(f.RegisterEvent, f, ev) end
     f:SetScript("OnEvent", function(_, ev)
         pcall(function()
             local proposees = {}
@@ -621,6 +632,20 @@ do
                 for _, q in ipairs(liste) do
                     if q.questID then proposees[q.questID] = true end
                     if q.isTrivial then grises = true end
+                end
+                Noter(proposees, grises)
+            elseif ev == "QUEST_GREETING" then
+                -- PNJ a quetes sans dialogue : la liste de ses quetes, si le jeu
+                -- donne leur identifiant.
+                local n = _G.GetNumAvailableQuests and _G.GetNumAvailableQuests() or 0
+                local info = _G.GetAvailableQuestInfo
+                if not info then return end
+                local grises = false
+                for i = 1, n do
+                    local ok, trivial, _, _, _, id = pcall(info, i)
+                    if not ok or not id then return end
+                    proposees[id] = true
+                    if trivial then grises = true end
                 end
                 Noter(proposees, grises)
             elseif ev == "QUEST_DETAIL" then
