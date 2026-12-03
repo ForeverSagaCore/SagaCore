@@ -226,7 +226,7 @@ if not _G.SagaCoreUnifieur then
     end)
 end
 
-local VERSION = 160
+local VERSION = 161
 
 local Suite = _G.CoreSuite
 if Suite and (Suite.version or 0) >= VERSION then
@@ -1832,6 +1832,9 @@ local function OngletJeu(fenetre, cle, rang)
     if not b then
         b = CreateFrame("Button", nil, fenetre)
         b:SetSize(32, 32)
+        -- Sous tout ce que le jeu ouvre a cote de sa fenetre (gestionnaire
+        -- d'equipement, choix d'icone...) : l'onglet ne recouvre jamais rien.
+        b:SetFrameStrata("LOW")
         -- L'onglet lateral du grimoire du jeu, tel quel (bord droit).
         b.fond = b:CreateTexture(nil, "BACKGROUND")
         b.fond:SetTexture("Interface\\SpellBook\\SpellBook-SkillLineTab")
