@@ -156,13 +156,15 @@ function CM.MetierDeQuete(id)
     local metier = type(rs) == "table" and tonumber(rs[1]) or nil
     return metier or METIER_DU_CLASSEMENT[tonumber(Lire("QuestDB", id, "zoneOrSort")) or 0]
 end
-local mesNoms = {}
+local mesNoms, mesPrincipaux = {}, 0
 local function Relire()
     local maintenant = GetTime and GetTime() or 0
     if not mesLignes or maintenant - mesLignesQuand > 10 then
         mesLignes, mesLignesQuand, mesNoms = {}, maintenant, {}
+        mesPrincipaux = 0
         for _, m in ipairs(CM.Metiers()) do
             mesLignes[m.ligne] = true
+            if not SECONDAIRES[m.ligne] then mesPrincipaux = mesPrincipaux + 1 end
             if type(m.nom) == "string" and m.nom ~= "" and not m.nom:find("^#") then table.insert(mesNoms, m.nom:lower()) end
         end
     end
@@ -173,10 +175,11 @@ end
 local CAMPING = -666
 -- Les noms de metiers (francais et anglais) : une quete de camping qui en
 -- nomme un que vous n'avez pas n'est pas pour vous.
+-- Les metiers principaux (deux au plus par personnage) ; les secondaires
+-- (peche, cuisine, secourisme) s'apprennent toujours en plus.
 local NOMS_METIERS = { "alchimie", "alchemy", "forge", "blacksmithing", "enchantement", "enchanting",
     "ingénierie", "engineering", "herboristerie", "herbalism", "travail du cuir", "leatherworking",
-    "dépeçage", "skinning", "couture", "tailoring", "minage", "mining", "pêche", "fishing",
-    "cuisine", "cooking", "secourisme", "first aid" }
+    "dépeçage", "skinning", "couture", "tailoring", "minage", "mining" }
 local function EstCamping(id)
     if tonumber(Lire("QuestDB", id, "zoneOrSort")) == CAMPING then return true end
     for _, t in ipairs({ NS.ref.NomDeQuete and NS.ref.NomDeQuete(id), Lire("QuestDB", id, "name") }) do
@@ -201,13 +204,23 @@ function CM.PasPourMoi(id)
                 if t:find(nom, 1, true) then metierNomme = true end
             end
         end
-        -- Un metier nomme qui n'est pas le votre : pas pour vous. Aucun
-        -- metier nomme : on ne juge pas.
-        if metierNomme then return true end
+        -- Un metier principal nomme qui n'est pas le votre, alors que vous en
+        -- avez deja deux : pas pour vous. Moins de deux metiers (debut de
+        -- l'aventure, ou metiers illisibles) : ces quetes servent justement a
+        -- en choisir un, elles restent toutes. Les secondaires restent toujours.
+        if metierNomme and mesPrincipaux >= 2 then return true end
+        return false
     end
+    -- Une quete qui demande un rang dans un metier (requiredSkill) : seulement
+    -- si vous l'avez. Une quete simplement rangee dans un metier : comme le
+    -- camping, elle reste tant que vous pouvez encore apprendre ce metier.
+    local rs = Lire("QuestDB", id, "requiredSkill")
+    local exige = type(rs) == "table" and tonumber(rs[1]) or nil
+    if exige then return not mesLignes[exige] end
     local metier = CM.MetierDeQuete(id)
-    if not metier then return false end
-    return not mesLignes[metier]
+    if not metier or mesLignes[metier] then return false end
+    if SECONDAIRES[metier] then return false end
+    return mesPrincipaux >= 2
 end
 
 -- ---------------------------------------------------------------------------
