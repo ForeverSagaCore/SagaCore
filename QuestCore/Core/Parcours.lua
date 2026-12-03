@@ -403,7 +403,8 @@ function parcours.CreerZone(cle, p, zone, nomZone, ids)
     local tries = {}
     for _, id in ipairs(ids) do
         if (not (NS.histoire and NS.histoire.Retiree and NS.histoire.Retiree(id)) or (p.quetes and p.quetes[id]))
-            and not parcours.Fermee(p, id) then
+            and not parcours.Fermee(p, id)
+            and not (NS.classeMetiers and NS.classeMetiers.PasPourMoi and NS.classeMetiers.PasPourMoi(id) and not (p.quetes and p.quetes[id])) then
             -- Une quete de metier (peche, cuisine...) passe en dernier : elle ne
             -- bloque jamais le reste de la zone.
             local rs = NS.ref.Lire("QuestDB", id, "requiredSkill")

@@ -2008,7 +2008,47 @@ local function RendreClasseMetiers(moi, index, y, quoi)
     return index, y
 end
 
+-- Le guide : quand un guidage est en cours, ce qu'il faut faire, dans
+-- l'ordre, une action par ligne (prendre, faire, rendre), numerotee comme
+-- sur la carte. Le meme ordre que la fleche : le trajet le plus court.
+local function RendrePlan(index, y)
+    local G = NS.guidage
+    local obj = G and G.Objectif and G.Objectif()
+    local etapes = obj and G.Etapes and G.Etapes()
+    if not obj or type(etapes) ~= "table" or #etapes == 0 then return index, y end
+    local nom = ""
+    if obj.type == "parcours" and NS.parcours and NS.parcours.TrouverUid then
+        local pc = NS.parcours.TrouverUid(NS.ClePersonnage(), obj.params and obj.params.uid)
+        nom = pc and pc.nom or ""
+    end
+    index = index + 1
+    y = Poser(index, y, L.TRACK_PLAN_TITLE .. ((type(nom) == "string" and nom ~= "") and (" : " .. nom) or ""), {
+        police = "GameFontNormal", zone = true, uneLigne = true, couleur = { 1, 0.82, 0 }, apres = 4,
+        droite = string.format(L.TRACK_PLAN_COUNT, #etapes), couleurDroite = { 0.8, 0.8, 0.8 } })
+    local VERBE = { prendre = L.TRACK_PLAN_TAKE, objectif = L.TRACK_PLAN_DO, rendre = L.TRACK_PLAN_TURNIN, entree = L.TRACK_PLAN_ENTER }
+    local MARQUE = { prendre = "prendre", objectif = false, rendre = true }
+    local COULEUR = { prendre = { 1, 0.82, 0 }, objectif = { 1, 1, 1 }, rendre = { 0.31, 0.82, 0.41 }, entree = { 0.4, 0.75, 1 } }
+    for n, e in ipairs(etapes) do
+        local genre = e.genre or (e.objectif and "objectif") or (e.etatQuete == "rendre" and "rendre") or "prendre"
+        local titre = e.titre or (e.id and NS.ref.Lire("QuestDB", e.id, "name")) or ""
+        index = index + 1
+        y = Poser(index, y, n .. ". " .. (VERBE[genre] or "") .. " " .. titre, { uneLigne = true,
+            couleur = COULEUR[genre] or { 1, 1, 1 }, marque = MARQUE[genre],
+            police = n == 1 and "GameFontNormal" or nil,
+            survol = e.id and function(tt) NS.ref.InfobulleDeLaBase(tt, e.id, NS.base.PersoParCle(NS.ClePersonnage())) end or nil,
+            auClic = e.id and function() if NS.fenetre and NS.fenetre.OuvrirQuete then NS.fenetre.OuvrirQuete(NS.ClePersonnage(), e.id) end end or nil })
+        if e.qui and e.qui ~= "" then
+            index = index + 1
+            y = Poser(index, y, e.qui, { retrait = 22, uneLigne = true, couleur = { 0.75, 0.75, 0.75 },
+                police = "GameFontNormalSmall", petit = true })
+        end
+    end
+    return index, y + 10
+end
+suivi.RendrePlan = RendrePlan
+
 RendreVueParcours = function(moi, index, y)
+    index, y = RendrePlan(index, y)
     local s = Reglages()
     local categorie = s.routeCategorie or "divers"
     if categorie == "recolte" then return RendreTournee(index, y) end
@@ -2057,12 +2097,20 @@ RendreVueParcours = function(moi, index, y)
                 s.parcoursChoisi = idP
                 suivi.Rendre()
             end })
+        local guideIci = NS.guidage and NS.guidage.EstActif and NS.guidage.EstActif("parcours", { uid = pc.uid })
+            and NS.guidage.Etapes and type(NS.guidage.Etapes()) == "table" and #NS.guidage.Etapes() > 0
         if ouvert then
             if total > 0 and faites >= total then
                 -- Tout est fait : plus rien a montrer, le bouton Supprimer
                 -- est en bas du suivi.
                 index = index + 1
                 y = Poser(index, y, L.ROUTE_ALL_DONE, { retrait = 22, couleur = { 0.31, 0.82, 0.41 } }) + 6
+            elseif guideIci then
+                -- Guide : ce qu'il faut faire est dans le guide, en haut, dans
+                -- l'ordre ; pas une deuxieme liste rangee autrement.
+                index = index + 1
+                y = Poser(index, y, L.TRACK_PLAN_ABOVE, { retrait = 22, couleur = { 0.7, 0.7, 0.7 },
+                    police = "GameFontNormalSmall", petit = true, uneLigne = true }) + 6
             else
                 -- La petite carte d'une etape : la garder dans l'itineraire
                 -- (guidage et carte) ou l'en retirer ; retiree, elle reste en
@@ -2778,6 +2826,7 @@ function suivi.Rendre()
 
         BasDeListe(#ids > 0)
         local index, y = 0, 0
+        index, y = RendrePlan(index, y)
         -- Suites en attente : la quete d'avant rendue, la suivante pas encore
         -- prise ; la suite reste visible, en tete.
         if not filtre and moi then

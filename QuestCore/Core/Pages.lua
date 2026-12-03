@@ -245,6 +245,9 @@ local function EtatDe(p, id, dispo, avecRetirees)
     local q = p.quetes and p.quetes[id]
     if q then return (q.complete == true) and "rendre" or "cours" end
     -- Prenable maintenant (disponibles.Liste) : a prendre, quel que soit son niveau.
+    -- Une quete d'un metier que vous n'avez pas : elle ne vous concerne pas.
+    local CMq = NS.classeMetiers
+    if CMq and CMq.PasPourMoi and CMq.PasPourMoi(id) then return nil end
     if dispo[id] then return "prendre" end
     local retiree = NS.histoire.Retiree(id) or (NS.ref.Retiree and NS.ref.Retiree(id))
     if retiree then return avecRetirees and "retiree" or nil end

@@ -147,6 +147,26 @@ end
 
 -- ---------------------------------------------------------------------------
 -- L'index des quetes de metiers (toute la base, une fois, par lots)
+-- Une quete de metier que le personnage n'a pas : jamais proposee (ni dans
+-- Mon histoire, ni dans un itineraire). Le metier vient de la base
+-- (requiredSkill) ou du classement de la quete.
+local mesLignes, mesLignesQuand = nil, 0
+function CM.MetierDeQuete(id)
+    local rs = Lire("QuestDB", id, "requiredSkill")
+    local metier = type(rs) == "table" and tonumber(rs[1]) or nil
+    return metier or METIER_DU_CLASSEMENT[tonumber(Lire("QuestDB", id, "zoneOrSort")) or 0]
+end
+function CM.PasPourMoi(id)
+    local metier = CM.MetierDeQuete(id)
+    if not metier then return false end
+    local maintenant = GetTime and GetTime() or 0
+    if not mesLignes or maintenant - mesLignesQuand > 10 then
+        mesLignes, mesLignesQuand = {}, maintenant
+        for _, m in ipairs(CM.Metiers()) do mesLignes[m.ligne] = true end
+    end
+    return not mesLignes[metier]
+end
+
 -- ---------------------------------------------------------------------------
 
 local index, indexPret, indexEnCours = nil, false, false
