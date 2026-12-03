@@ -12,6 +12,10 @@ local _, NS = ...
 NS.talents = {}
 local Ta = NS.talents
 local T = NS.T
+local function Signe()
+    local S = NS.suite or _G.CoreSuite
+    return (S and S.Signe and S.Signe("ClassCore")) or "ClassCore"
+end
 
 local BOUTON = 40
 local ICONE = 36
@@ -603,6 +607,7 @@ local function BoutonTalent(g, i)
         if not ok or GameTooltip:NumLines() == 0 then GameTooltip:AddLine(self.t and self.t.nom or "") end
         GameTooltip:AddLine(string.format(T("Rang %d sur %d", "Rank %d of %d"), self.rang or 0, self.t and self.t.max or 1), 1, 1, 1)
         if self.aide then GameTooltip:AddLine(self.aide, 0.6, 0.6, 0.6) end
+        if self.conseille then GameTooltip:AddLine(Signe() .. " : " .. T("le prochain point conseillé par votre modèle", "the next point suggested by your build"), 1, 1, 1, true) end
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -708,6 +713,17 @@ local function Dessiner(page, s, rangs, o)
                 local c = etat == "max" and JAUNE or (etat == "ouvert" and VERT or GRIS)
                 b.chiffre:SetTextColor(c[1], c[2], c[3])
             end
+            -- Le talent conseille : le halo dore du jeu.
+            if not b.halo then
+                b.halo = b:CreateTexture(nil, "OVERLAY", nil, 6)
+                b.halo:SetPoint("CENTER")
+                b.halo:SetSize(BOUTON * 1.5, BOUTON * 1.5)
+                b.halo:SetTexture("Interface\\Buttons\\CheckButtonHilight")
+                b.halo:SetBlendMode("ADD")
+                b.halo:SetVertexColor(1, 0.82, 0)
+            end
+            b.halo:SetShown(o.conseille ~= nil and o.conseille == ta.id)
+            b.conseille = o.conseille ~= nil and o.conseille == ta.id
             b:Show()
             parId[ta.id] = b
         end
@@ -787,7 +803,16 @@ Ta.ChargerModele = ChargerModele
 -- Les modeles conseilles : une rubrique, deux listes sur sa ligne de titre
 -- (l'activite, puis la specialisation) et le modele choisi dessous. Choisir
 -- charge le modele dans la simulation.
-Ta.choix = Ta.choix or {}
+-- Le modele suivi, garde par classe (il survit au rechargement).
+Ta.choix = setmetatable({}, { __index = function(_, k)
+    local db = Base()
+    db.choixModeles = type(db.choixModeles) == "table" and db.choixModeles or {}
+    return db.choixModeles[k]
+end, __newindex = function(_, k, v)
+    local db = Base()
+    db.choixModeles = type(db.choixModeles) == "table" and db.choixModeles or {}
+    db.choixModeles[k] = v
+end })
 
 local function ModelesDispo(page, s, classe)
     page.cacheModeles = page.cacheModeles or {}
@@ -800,20 +825,32 @@ local function ModeleChoisi(page, s, classe, rangs)
     local liste = ModelesDispo(page, s, classe)
     if #liste == 0 then return nil, liste end
     local c = Ta.choix[classe or ""] or {}
-    Ta.choix[classe or ""] = c
     -- Par defaut : montee de niveau, dans la specialisation du personnage.
     local _, parArbre = Ta.Depenses(s, rangs)
     local principal, maxi = 1, -1
     for k = 1, #s.arbres do if (parArbre[k] or 0) > maxi then principal, maxi = k, parArbre[k] or 0 end end
+    -- Un modele court deja termine (niveau depasse) ne se propose plus.
+    local niveau = tonumber(UnitLevel and UnitLevel("player")) or 0
+    local function Valide(m) return not (m.modele.jusqua and niveau > m.modele.jusqua) end
     local function Trouver(act, arbre, cle)
         for _, m in ipairs(liste) do
-            if m.modele.activite == act and (arbre == nil or m.arbre == arbre) and (cle == nil or m.cle == cle) then return m end
+            if m.modele.activite == act and (arbre == nil or m.arbre == arbre) and (cle == nil or m.cle == cle) and (cle or Valide(m)) then return m end
         end
     end
     local act = c.activite or "solo"
     if not Trouver(act) then act = liste[1].modele.activite end
     local m = (c.cle and Trouver(act, nil, c.cle)) or Trouver(act, principal) or Trouver(act)
-    c.activite, c.cle = act, m and m.cle
+    -- Rien dans cette activite : la specialisation du personnage, toute activite.
+    if not m then
+        for _, x in ipairs(liste) do if not m and x.arbre == principal and Valide(x) then m = x end end
+        for _, x in ipairs(liste) do if not m and Valide(x) then m = x end end
+        m = m or liste[1]
+        if m then act = m.modele.activite end
+    end
+    if c.activite ~= act or c.cle ~= (m and m.cle) then
+        c.activite, c.cle = act, m and m.cle
+        Ta.choix[classe or ""] = c
+    end
     return m, liste
 end
 
@@ -823,16 +860,18 @@ local function BlocModele(page, s, classe, rangs, simulation)
     local droite
     if not simulation then
         local t = Ta.Prochain(m, rangs)
-        droite = t and string.format(T("Prochain point : %s", "Next point : %s"), t.nom) or T("Suivi en entier", "Fully followed")
+        droite = t and string.format(T("Prochain point : %s", "Next point : %s"), t.nom)
+            or T("Modèle terminé : choisissez-en un plus long", "Build finished : pick a longer one")
     end
-    return { titre = T("Modèles conseillés", "Suggested builds"), espaceApresTitre = 30, lignes = { { icone = m.icone,
+    return { titre = T("Modèle suivi", "Followed build"), espaceApresTitre = 30, lignes = { { icone = m.icone,
         texte = m.nom .. "  (" .. m.repartition .. ")", droite = droite, largeurDroite = 260,
         infobulle = function(tt)
             tt:AddLine(m.nom .. "  (" .. m.repartition .. ")")
-            tt:AddLine(T("Un ordre de points conseillé, du premier au dernier. « Charger » le place dans la simulation, jusqu'au niveau choisi.",
-                "A suggested point order, first to last. « Load » places it in the simulation, up to the chosen level."), 1, 1, 1, true)
+            tt:AddLine(T("Un ordre de points conseillé, du premier au dernier. Quand vous avez un point à placer, le talent conseillé brille dans la fenêtre de talents du jeu et sur l'arbre ci-dessus.",
+                "A suggested point order, first to last. When you have a point to place, the suggested talent glows in the game's talent window and on the tree above."), 1, 1, 1, true)
+            tt:AddLine(T("« Essayer » le place dans la simulation, sans rien apprendre.", "« Try » places it in the simulation, nothing is learned."), 0.7, 0.7, 0.7, true)
         end,
-        bouton = { texte = T("Charger", "Load"), action = function()
+        bouton = { texte = T("Essayer", "Try"), action = function()
             ChargerModele(m, classe)
             page.mode = "simulation"
         end } } } }, m
@@ -874,7 +913,7 @@ end
 
 function Ta.Page()
     local F = NS.fenetre
-    return { cle = "talents", icone = "Interface\\Icons\\Ability_Marksmanship",
+    return { cle = "talents", icone = "Interface\\Icons\\INV_Misc_Book_07",
         libelle = function() return T("Talents", "Talents") end,
         construire = function(page, O)
             Ta.pageActive = page
@@ -916,7 +955,7 @@ function Ta.Page()
                 end
                 return l
             end, function() local p = NS.fenetre.Profil() or {} return (Ta.choix[p.classe or ""] or {}).activite end,
-            function(v) local p = NS.fenetre.Profil() or {} Ta.choix[p.classe or ""] = Ta.choix[p.classe or ""] or {} Ta.choix[p.classe or ""].activite = v Ta.choix[p.classe or ""].cle = nil Charger() end)
+            function(v) local p = NS.fenetre.Profil() or {} local c = Ta.choix[p.classe or ""] or {} c.activite = v c.cle = nil Ta.choix[p.classe or ""] = c Ta.MettreEnAvant() end)
             page.choixSpe = O.Segments(page.rSpe, function()
                 local p, s = Contexte()
                 local c = Ta.choix[p.classe or ""] or {}
@@ -926,7 +965,7 @@ function Ta.Page()
                 end
                 return l
             end, function() local p = NS.fenetre.Profil() or {} return (Ta.choix[p.classe or ""] or {}).cle end,
-            function(v) local p = NS.fenetre.Profil() or {} Ta.choix[p.classe or ""] = Ta.choix[p.classe or ""] or {} Ta.choix[p.classe or ""].cle = v Charger() end)
+            function(v) local p = NS.fenetre.Profil() or {} local c = Ta.choix[p.classe or ""] or {} c.cle = v Ta.choix[p.classe or ""] = c Ta.MettreEnAvant() end)
             page.intro = O.Detail(36)
             -- La liste est a droite, sur la ligne de l'explication.
             page.intro:SetWidth(O.LARGEUR - 290)
@@ -1035,6 +1074,10 @@ function Ta.Page()
                         or T("Connecte ce personnage une fois pour relever ses talents.", "Log in this character once to read its talents."))
                 end
                 o = {}
+                -- Le talent conseille brille sur l'arbre quand un point attend.
+                local mC = s and ModeleChoisi(page, s, p.classe, rangs)
+                local tC = mC and (s.restants or 0) > 0 and Ta.Prochain(mC, rangs)
+                o.conseille = tC and tC.id or nil
             end
             local h = Dessiner(page, s, rangs, o)
             local bloc, choisi
@@ -1043,7 +1086,14 @@ function Ta.Page()
             local avecChoisi = simulation and choisi ~= nil and (choisi.modele.activite == "mes" or choisi.modele.activite == "recus")
             page.rChoisi:SetShown(avecChoisi)
             local h2 = RendreSous(page, h + 10, bloc and { bloc } or nil)
-            page.rActivite:SetShown(bloc ~= nil)
+            local nAct = 0
+            do
+                local vus = {}
+                for _, m in ipairs(s and ModelesDispo(page, s, p.classe) or {}) do
+                    if not vus[m.modele.activite] then vus[m.modele.activite] = true nAct = nAct + 1 end
+                end
+            end
+            page.rActivite:SetShown(bloc ~= nil and nAct > 1)
             page.rSpe:SetShown(bloc ~= nil)
             if bloc then
                 page.rActivite:ClearAllPoints()
@@ -1098,5 +1148,87 @@ do
         if attente <= 0 then return end
         attente = attente - (e or 0)
         if attente <= 0 then pcall(Ta.Releve) if NS.fenetre and NS.fenetre.Actualiser then NS.fenetre.Actualiser() end end
+    end)
+end
+
+-- ---------------------------------------------------------------------------
+-- Dans la fenetre de talents du jeu : quand un point attend, le talent
+-- conseille par votre modele brille (un halo a nous, pose par-dessus ; rien
+-- n'est appris ni modifie a votre place).
+-- ---------------------------------------------------------------------------
+local halo
+local function FenetreTalentsDuJeu()
+    local f = _G.PlayerSpellsFrame
+    local tf = f and f.TalentsFrame
+    if tf and tf.GetTalentButtonByNodeID then return tf, f end
+    local c = _G.ClassTalentFrame
+    tf = c and c.TalentsTab
+    if tf and tf.GetTalentButtonByNodeID then return tf, c end
+    return nil
+end
+local function Halo()
+    if halo then return halo end
+    halo = CreateFrame("Frame", nil, UIParent)
+    halo:EnableMouse(false)
+    halo.t = halo:CreateTexture(nil, "OVERLAY")
+    halo.t:SetAllPoints()
+    halo.t:SetTexture("Interface\\Buttons\\CheckButtonHilight")
+    halo.t:SetBlendMode("ADD")
+    halo.t:SetVertexColor(1, 0.82, 0)
+    halo.texte = halo:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    halo.texte:SetPoint("BOTTOM", halo, "TOP", 0, 0)
+    halo.texte:SetShadowColor(0, 0, 0, 1)
+    local a = halo:CreateAnimationGroup()
+    local al = a:CreateAnimation("Alpha")
+    al:SetFromAlpha(1) al:SetToAlpha(0.35) al:SetDuration(0.8)
+    a:SetLooping("BOUNCE")
+    a:Play()
+    halo:Hide()
+    return halo
+end
+function Ta.MettreEnAvant()
+    if NS.fenetre and NS.fenetre.Actualiser then pcall(NS.fenetre.Actualiser) end
+    local ok = pcall(function()
+        local h = Halo()
+        h:Hide()
+        local tf, cadre = FenetreTalentsDuJeu()
+        if not (tf and cadre and cadre:IsShown()) then return end
+        local s = Ta.Lire and Ta.Lire()
+        if not s or (s.restants or 0) <= 0 then return end
+        local _, classe = UnitClass("player")
+        local m = ModeleChoisi({}, s, classe, Ta.Rangs(s))
+        local t = m and Ta.Prochain(m, Ta.Rangs(s))
+        if not t then return end
+        local b = tf:GetTalentButtonByNodeID(t.id)
+        if not (b and b:IsVisible()) then return end
+        h:SetParent(b)
+        h:SetFrameLevel((b:GetFrameLevel() or 1) + 10)
+        h:ClearAllPoints()
+        h:SetPoint("CENTER", b, "CENTER", 0, 0)
+        local w = (b:GetWidth() or 40) * 1.6
+        h:SetSize(w, w)
+        h.texte:SetText(Signe() .. "|cffffffff : " .. T("conseillé", "suggested") .. "|r")
+        h:Show()
+    end)
+    return ok
+end
+do
+    local f = CreateFrame("Frame")
+    for _, ev in ipairs({ "ADDON_LOADED", "PLAYER_LEVEL_UP", "CHARACTER_POINTS_CHANGED", "PLAYER_TALENT_UPDATE",
+        "TRAIT_CONFIG_UPDATED", "TRAIT_TREE_CURRENCY_INFO_UPDATED", "TRAIT_NODE_CHANGED" }) do
+        pcall(f.RegisterEvent, f, ev)
+    end
+    local accroche = false
+    local function Accrocher()
+        if accroche then return end
+        local _, cadre = FenetreTalentsDuJeu()
+        if not cadre then return end
+        accroche = true
+        cadre:HookScript("OnShow", function() C_Timer.After(0.2, Ta.MettreEnAvant) end)
+        cadre:HookScript("OnHide", function() if halo then halo:Hide() end end)
+    end
+    f:SetScript("OnEvent", function(_, e)
+        Accrocher()
+        if C_Timer and C_Timer.After then C_Timer.After(0.3, Ta.MettreEnAvant) end
     end)
 end

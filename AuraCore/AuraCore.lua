@@ -47,10 +47,10 @@ end
 -- ecart de niveau et rang, la vie perdue en moyenne et les morts. Rien n'est
 -- lu en combat (le jeu le cache) : la vie se lit avant et apres.
 --
--- Le cycle : l'ordre conseille de vos sorts (degats ou tank, une cible ou
--- plusieurs), en icones sous l'anneau. Un sort lance est coche ; le suivant
--- est mis en avant ; le cycle repart quand tout est fait. Pas de calcul de
--- mana : le jeu la cache en combat, elle reste a votre main.
+-- Le cycle : vos sorts de combat par ordre de priorite, selon votre classe
+-- et votre specialisation, lus de gauche a droite. Le prochain est le
+-- premier pret et utile, cercle d'or ; un sort lance passe en recharge et se
+-- rallume de lui-meme.
 -- ---------------------------------------------------------------------------
 do
     local T = NS.T
@@ -246,64 +246,123 @@ do
     -- -----------------------------------------------------------------------
     -- Le cycle
     -- -----------------------------------------------------------------------
-    -- Les sorts au rang 1 (le rang 1 reste connu quand on monte de rang),
-    -- dans l'ordre conseille ; un sort pas encore appris est saute.
-    -- Chaque etape : le sort au rang 1, et B pour un entretien (buff, aura,
-    -- armure) : il n'est demande que s'il manque.
-    local function B(id) return { id = id, entretien = true } end
-    -- Ce qu'on garde sur soi ET qui fait partie du combat (le sceau du
-    -- paladin) : dans le cycle. Les autres B() (benedictions, auras, armures,
-    -- cris, aspects) restent dans l'anneau, jamais dans le cycle.
-    local function S(id) return { id = id, entretien = true, cycle = true } end
-    -- Un choix selon ce que vous connaissez : le premier sort appris de la
-    -- liste (le meilleur d'abord, le plus courant en dernier).
+    -- Les sorts au rang 1 (le rang 1 reste connu quand on monte de rang) ;
+    -- un sort pas encore appris est saute. UN : le premier connu de la liste.
+    -- Les priorites de combat de WoW Forever, par classe et specialisation
+    -- (guides method.gg et icy-veins pour Forever, identifiants au rang 1).
+    -- Seulement le combat : buffs longs, auras, benedictions, armures et gros
+    -- cooldowns restent dans l'anneau. Regles (r) :
+    --   "soi"     a garder sur vous (sceau) ; choix = un seul a la fois ;
+    --   "cible"   a garder sur la cible (DoT, debuff), duree en secondes ;
+    --   "temps"   a reposer quand sa duree est passee (totem) ;
+    --   "execute" seulement quand la cible passe sous 20 % ;
+    --   "type"    seulement contre mort-vivant ou demon ;
+    --   combo = N : seulement avec N points de combo.
+    -- Sans regle : des qu'il est pret (le jeu dit aussi quand un sort n'est
+    -- pas utilisable : riposte, vengeance, ressources).
+    -- Sur ce serveur, le Jugement ne consomme pas le sceau.
+    local function SC(...) return { choix = { ... }, r = "soi" } end
+    local function DOT(id, duree) return { id = id, r = "cible", duree = duree } end
+    local function TOTEM(id, duree) return { id = id, r = "temps", duree = duree } end
+    local function EXEC(id) return { id = id, r = "execute" } end
+    local function TYPE(id) return { id = id, r = "type" } end
+    local function FIN(id, n) return { id = id, combo = n } end
     local function UN(...) return { choix = { ... } } end
-    local CYCLES = {
+    local CHASSE = {
+        mono = { DOT(1130, 120), 1310687, 19434, 3044, 2643, DOT(1978, 15), 2973 },
+        multi = { 2643, 13813, 1510, 3044, 1495 },
+    }
+    local PRIO = {
         WARRIOR = {
-            degats = { B(6673), 100, 772, 7384, 12294, 78, 5308, 78 },
-            degatsMulti = { B(6673), 12292, 6343, 1160, 1680, 845, 845 },
-            tank = { B(6673), 7386, 2565, 6572, 23922, 7386, 78 },
-            tankMulti = { B(6673), 6343, 1160, 6572, 845, 7386, 845 } },
+            { cle = "armes", onglet = 1, role = "degats",
+                mono = { DOT(772, 15), 7384, 12294, EXEC(5308), 1240193, 78 },
+                multi = { DOT(772, 15), 12328, 7384, 12294, 1680, 845, 1240193 } },
+            { cle = "fureur", onglet = 2, role = "degats",
+                mono = { EXEC(5308), 7384, 23881, 1680, 78 },
+                multi = { 1680, 23881, EXEC(5308), 845 } },
+            { cle = "protection", onglet = 3, role = "tank",
+                mono = { 2565, 6572, 23922, DOT(7386, 30), DOT(6343, 10), DOT(1160, 30), 78 },
+                multi = { 2565, DOT(6343, 10), 6572, 23922, DOT(7386, 30), DOT(1160, 30), 845 } },
+        },
         PALADIN = {
-            -- Sur ce serveur, le jugement ne consomme pas le sceau : le sceau se
-            -- pose une fois et reste (a entretenir), le jugement se relance a
-            -- chaque recharge.
-            -- Le sceau change selon ce que vous faites (le premier que vous
-            -- connaissez) :
-            --   seul, une cible : Autorite (talent, arme lente), sinon Piete ;
-            --   plusieurs cibles : Autorite (touche aussi les voisins), sinon Piete ;
-            --   tank, une cible : Vengeance ou Corruption (degats qui s'empilent,
-            --   la menace tient), sinon Piete ;
-            --   tank, plusieurs cibles : Piete (menace egale sur tous).
-            -- Les sorts que vous ne connaissez pas encore (talents, niveau)
-            -- n'apparaissent pas : le cycle grandit avec vous.
-            degats = { UN(S(20375), S(21084)), 20271, 35395, 26573, 879, 20473, 24275 },
-            degatsMulti = { UN(S(20375), S(21084)), 26573, 20271, 2812, 35395 },
-            tank = { UN(S(31801), S(53736), S(21084)), 20271, 20925, 26573, 31935, 35395 },
-            tankMulti = { S(21084), 26573, 20925, 31935, 20271, 2812 } },
+            { cle = "vindicte", onglet = 3, role = "degats",
+                mono = { SC(20375, 20154, 21084), 20271, EXEC(24275), UN(679, 678), TYPE(879), 26573 },
+                multi = { 26573, SC(20375, 20154, 21084), 20271, EXEC(24275), UN(679, 678), TYPE(879), TYPE(2812) } },
+            { cle = "protection", onglet = 2, role = "tank",
+                mono = { 20925, SC(1311649, 20154, 21084), 1311606, 20271, UN(679, 678), 26573 },
+                multi = { 26573, 20925, SC(1311649, 20154, 21084), 20271, 1311606, UN(679, 678), TYPE(2812) } },
+            { cle = "sacre", onglet = 1, role = "degats",
+                mono = { SC(20154, 21084), 20271, 20473, 1311606, EXEC(24275), UN(679, 678), TYPE(879), 26573 },
+                multi = { 26573, SC(20154, 21084), 20271, TYPE(2812), UN(679, 678) } },
+        },
         HUNTER = {
-            degats = { B(13165), 1130, 1978, 19434, 3044, 2643, 2973, 1495 },
-            degatsMulti = { B(13165), 1130, 13813, 2643, 1510, 2643 } },
+            { cle = "betes", onglet = 1, role = "degats", mono = CHASSE.mono, multi = CHASSE.multi },
+            { cle = "tir", onglet = 2, role = "degats", mono = CHASSE.mono, multi = CHASSE.multi },
+            { cle = "survie", onglet = 3, role = "degats", mono = CHASSE.mono, multi = CHASSE.multi },
+        },
         ROGUE = {
-            degats = { 1752, 1752, 5171, 1752, 1752, 1752, 2098 },
-            degatsMulti = { 13877, 1752, 1752, 5171, 1752, 1752, 2098 } },
+            { cle = "assassinat", onglet = 1, role = "degats",
+                mono = { { id = 5171, r = "soi", combo = 1 }, 1329283, FIN(2098, 5), 399956, 1752 },
+                multi = { { id = 5171, r = "soi", combo = 1 }, 1329283, FIN(2098, 5), 399956, 1752 } },
+            { cle = "combat", onglet = 2, role = "degats",
+                mono = { { id = 5171, r = "soi", combo = 1 }, 1329283, FIN(2098, 5), 1752 },
+                multi = { { id = 5171, r = "soi", combo = 1 }, 1329283, FIN(2098, 5), 1752 } },
+            { cle = "finesse", onglet = 3, role = "degats",
+                mono = { { id = 5171, r = "soi", combo = 1 }, 1329283, FIN(2098, 5), 1752 },
+                multi = { { id = 5171, r = "soi", combo = 1 }, 1329283, FIN(2098, 5), 1752 } },
+        },
         PRIEST = {
-            degats = { B(1243), B(588), 17, 589, 8092, 15407, 585, 8092 },
-            degatsMulti = { B(1243), B(588), 17, 15237, 589, 8122, 15237 } },
+            { cle = "ombre", onglet = 3, role = "degats",
+                mono = { DOT(589, 18), DOT(2944, 24), 8092, 1309633, DOT(15286, 60), 15407, 585 },
+                multi = { DOT(589, 18), DOT(2944, 24), 8092, 1309633, 15407, 585 } },
+            { cle = "discipline", onglet = 1, role = "degats",
+                mono = { DOT(589, 18), DOT(2944, 24), 8092, 1309633, 585 },
+                multi = { DOT(589, 18), 8092, 585 } },
+            { cle = "sacre", onglet = 2, role = "degats",
+                mono = { DOT(589, 18), 8092, 1309633, 585 },
+                multi = { DOT(589, 18), 8092, 585 } },
+        },
         SHAMAN = {
-            degats = { B(324), 3599, 8050, 17364, 8042, 403, 403 },
-            degatsMulti = { B(324), 8190, 1535, 421, 8050, 421 } },
+            { cle = "elementaire", onglet = 1, role = "degats",
+                mono = { TOTEM(3599, 30), DOT(8050, 12), 421, 403 },
+                multi = { TOTEM(8190, 20), 408341, 421, 403 } },
+            { cle = "amelioration", onglet = 2, role = "degats",
+                mono = { DOT(8050, 12), TOTEM(3599, 30), 17364, 403, 8042, 408341 },
+                multi = { 408341, DOT(8050, 12), TOTEM(8190, 20), 17364, 403, 8042 } },
+        },
         MAGE = {
-            degats = { B(168), B(1459), 116, 116, 2136, 116, 5143 },
-            degatsMulti = { B(168), B(1459), 122, 1449, 1449, 120, 10, 2120 } },
+            { cle = "arcane", onglet = 1, role = "degats",
+                mono = { 11366, 2136, 5143, 1326079, 400574, 133 },
+                multi = { 2120, 1449 } },
+            { cle = "feu", onglet = 2, role = "degats",
+                mono = { DOT(2948, 30), 11366, 2136, 5143, 133 },
+                multi = { 11113, 2120, 1449 } },
+            { cle = "givre", onglet = 3, role = "degats",
+                mono = { 1312002, 5143, 116, 2136, 133 },
+                multi = { 2120, 10, 120, 1449 } },
+        },
         WARLOCK = {
-            degats = { B(687), 980, 172, 348, 686, 686, 689 },
-            degatsMulti = { B(687), 980, 172, 1949, 5740 } },
+            { cle = "affliction", onglet = 1, role = "degats",
+                mono = { DOT(980, 24), DOT(172, 18), DOT(18265, 30), DOT(348, 15), 1316697, 686 },
+                multi = { DOT(172, 18), DOT(980, 24), 5740 } },
+            { cle = "demonologie", onglet = 2, role = "degats",
+                mono = { DOT(172, 18), DOT(348, 15), 6353, 686 },
+                multi = { DOT(172, 18), DOT(980, 24), 5740, 1949 } },
+            { cle = "destruction", onglet = 3, role = "degats",
+                mono = { DOT(980, 24), DOT(348, 15), DOT(172, 18), 1293817, 17877, 412758, 686 },
+                multi = { DOT(1225228, 24), DOT(172, 18), DOT(980, 24), 5740, 1949 } },
+        },
         DRUID = {
-            degats = { B(1126), B(467), 770, 8921, 5176, 5176, 2912 },
-            degatsMulti = { B(1126), B(467), 770, 8921, 16914 },
-            tank = { 99, 16857, 6807, 6807, 779, 6807 },
-            tankMulti = { 99, 779, 779, 6807, 779, 16857 } },
+            { cle = "equilibre", onglet = 1, role = "degats", formes = { 0, 31 },
+                mono = { DOT(8921, 12), DOT(5570, 12), 2912, 5176 },
+                multi = { DOT(5570, 12), DOT(8921, 12), 16914, 5176 } },
+            { cle = "chat", onglet = 2, role = "degats", formes = { 1 },
+                mono = { DOT(770, 40), FIN(1328618, 4), 1322605, { id = 1079, r = "cible", duree = 12, combo = 4 }, DOT(1822, 9), 5221, 1082 },
+                multi = { 1322605, { id = 1079, r = "cible", duree = 12, combo = 4 }, DOT(1822, 9), 5221, 1082 } },
+            { cle = "ours", onglet = 2, role = "tank", formes = { 5, 8 },
+                mono = { DOT(1328617, 15), DOT(770, 40), 407995, DOT(99, 30), 6807 },
+                multi = { DOT(770, 40), DOT(99, 30), 407995, 779, 6807 } },
+        },
     }
     -- Pourquoi chaque sort, a cet endroit du cycle (ce que montre la ligne
     -- « Prochain » et l'infobulle).
@@ -520,20 +579,14 @@ do
         return true
     end
     -- Le cycle conseille de ce mode, recopie dans le votre pour le retoucher.
+    local ListeConseillee -- plus bas
     function C.CopierConseille(mode)
         local t = {}
-        for _, e in ipairs((CYCLES[Classe() or ""] or {})[mode] or {}) do
-            if type(e) == "table" and e.choix then
-                local retenu
-                for _, x in ipairs(e.choix) do
-                    local idx = type(x) == "table" and x.id or x
-                    if Connu(idx) then retenu = x break end
-                end
-                e = retenu or e.choix[#e.choix]
-            end
-            local id = type(e) == "table" and e.id or e
-            local hors = type(e) == "table" and e.entretien and not e.cycle
-            if Connu(id) and not hors then table.insert(t, { id = id, entretien = type(e) == "table" and e.entretien or nil }) end
+        for _, e in ipairs(ListeConseillee(mode)) do
+            e = type(e) == "table" and e or { id = e }
+            local id = e.id
+            if e.choix then for _, x in ipairs(e.choix) do if Connu(x) then id = x break end end end
+            if id and Connu(id) then table.insert(t, { id = id, entretien = e.r == "soi" or nil }) end
         end
         C.Persos()[mode] = t
     end
@@ -542,20 +595,41 @@ do
     function C.Enregistrer(mode) C.enregistre = mode C.Persos()[mode] = {} end
     function C.Terminer() C.enregistre = nil end
 
+    -- Une cible ou plusieurs : en combat, le changement ne compte qu'apres
+    -- 3 secondes stables (la barre ne saute pas d'un mode a l'autre).
+    local multiFige = { valeur = false, candidat = nil, depuis = 0 }
+    local function Multi()
+        local r = C.Reglages()
+        if r.cibles == "multi" then return true end
+        if r.cibles ~= "auto" then return false end
+        local v = NombreDEnnemis() >= 3
+        if not InCombatLockdown() then multiFige.valeur, multiFige.candidat = v, nil return v end
+        if v == multiFige.valeur then multiFige.candidat = nil return v end
+        if multiFige.candidat ~= v then multiFige.candidat, multiFige.depuis = v, GetTime() end
+        if GetTime() - multiFige.depuis >= 3 then multiFige.valeur, multiFige.candidat = v, nil end
+        return multiFige.valeur
+    end
+    local Specialisation -- plus bas
+    ListeConseillee = function(mode)
+        local role = (mode == "tank" or mode == "tankMulti") and "tank" or "degats"
+        local spec = Specialisation(role)
+        if not spec then return {} end
+        if mode == "degatsMulti" or mode == "tankMulti" then return spec.multi or spec.mono or {} end
+        return spec.mono or {}
+    end
     local function Mode()
         local r = C.Reglages()
         local role = r.role == "auto" and roleHors or r.role
-        local multi = r.cibles == "multi" or (r.cibles == "auto" and NombreDEnnemis() >= 3)
-        local cycles = CYCLES[Classe() or ""] or {}
-        local mode
-        if role == "tank" and cycles.tank then mode = multi and "tankMulti" or "tank"
-        else mode = multi and "degatsMulti" or "degats" end
+        local multi = Multi()
+        local spec = Specialisation(role)
+        local tank = spec and spec.role == "tank"
+        local mode = tank and (multi and "tankMulti" or "tank") or (multi and "degatsMulti" or "degats")
         -- Votre cycle, s'il existe pour ce mode et que vous l'avez choisi.
         if r.persoActif then
             local perso = C.Perso(mode)
-            if #perso > 0 then return mode, { [mode] = perso } end
+            if #perso > 0 then return mode, { [mode] = perso, perso = true } end
         end
-        return mode, cycles
+        return mode, { [mode] = ListeConseillee(mode) }
     end
     local NOMS_MODES = {
         degats = function() return T("Dégâts, une cible", "Damage, one target") end,
@@ -589,12 +663,14 @@ do
         local function Debut()
             local S = NS.suite or _G.CoreSuite
             if S and S.Libre and not S.Libre("AuraCoreCycle") then return end
+            b.glisse = true
             b:StartMoving()
         end
         b.poignee:SetScript("OnDragStart", Debut)
         b:SetScript("OnDragStart", Debut)
         local function Fin()
             b:StopMovingOrSizing()
+            b.glisse, b.sig = nil, nil
             local x, y = b:GetCenter()
             local ux, uy = UIParent:GetCenter()
             local e = b:GetEffectiveScale() / UIParent:GetEffectiveScale()
@@ -669,11 +745,14 @@ do
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
             GameTooltip:SetText(self.nom, 1, 1, 1)
             if self.pourquoi then GameTooltip:AddLine(self.pourquoi, 1, 0.82, 0, true) end
-            GameTooltip:AddLine(Signe() .. " : " .. (self.dejaLa and T("déjà actif sur vous : à remettre seulement s'il disparaît", "already active on you : recast only if it drops")
-                or self.fait and T("déjà lancé dans ce cycle", "already cast in this cycle")
-                or (self.prochain and T("le prochain à lancer", "the next one to cast") or T("à lancer ensuite", "to cast later"))), 0.85, 0.85, 0.85, true)
-            GameTooltip:AddLine(T("Le cycle repart quand tous ses sorts ont été lancés. La mana reste à votre main : le jeu la cache en combat.",
-                "The cycle starts again once all its spells are cast. Mana is up to you : the game hides it in combat."), 0.6, 0.6, 0.6, true)
+            local e = self.etat
+            GameTooltip:AddLine(Signe() .. " : " .. (self.prochain and T("le prochain à lancer", "the next one to cast")
+                or e == "fait" and T("déjà en place (sur vous ou sur la cible) : à remettre quand il tombe", "already in place (on you or the target) : recast when it drops")
+                or e == "recharge" and T("en recharge : il se rallume quand il est prêt", "on cooldown : it lights up again when ready")
+                or e == "attente" and T("pas utile maintenant (cible, vie de la cible, ressources)", "not useful right now (target, target health, resources)")
+                or T("prêt, après ceux de gauche", "ready, after those on the left")), 0.85, 0.85, 0.85, true)
+            GameTooltip:AddLine(T("Lisez de gauche à droite : le premier sort en couleur, cerclé d'or, est le prochain. Une estimation : AuraCore ne lance rien à votre place.",
+                "Read from left to right : the first coloured spell, ringed in gold, is the next. An estimate : AuraCore never casts anything for you."), 0.6, 0.6, 0.6, true)
             GameTooltip:AddLine(T("Glisser pour déplacer le cycle.", "Drag to move the cycle."), 0.6, 0.6, 0.6, true)
             GameTooltip:Show()
         end)
@@ -685,6 +764,7 @@ do
     -- Les entretiens deja actifs sur vous : lus quand le jeu le permet ;
     -- un entretien lance compte comme actif jusqu'a la fin du combat.
     local actifs = {}
+    local auraIds = {} -- [nom] = identifiant de l'aura vue sur vous
     local function Actif(nom)
         if not nom then return false end
         -- Comme l'anneau : les buffs du personnage, un par un. Un nom cache
@@ -696,17 +776,24 @@ do
             trouve = false
             for i = 1, 40 do
                 local ok, a = pcall(CU.GetAuraDataByIndex, "player", i, "HELPFUL")
-                if not ok or not a then break end
+                -- Un echec de lecture ne dit rien : surtout ne pas conclure « absent ».
+                if not ok then lisible = false break end
+                if not a then break end
                 if Secret(a.name) then lisible = false
                 -- Le meme buff sous une autre forme compte aussi (Benediction de
                 -- puissance superieure pour Benediction de puissance).
-                elseif a.name == nom or (type(a.name) == "string" and a.name:find(nom, 1, true)) then trouve = true break end
+                elseif a.name == nom or (type(a.name) == "string" and a.name:find(nom, 1, true)) then
+                    trouve = true
+                    if a.auraInstanceID and not Secret(a.auraInstanceID) then auraIds[nom] = a.auraInstanceID end
+                    break
+                end
             end
             if not trouve and not lisible then trouve = nil end
         elseif _G.UnitBuff then
             trouve = false
             for i = 1, 40 do
-                local n = Lire(_G.UnitBuff, "player", i)
+                local okB, n = pcall(_G.UnitBuff, "player", i)
+                if not okB or Secret(n) then trouve = nil break end
                 if not n then break end
                 if n == nom or (type(n) == "string" and n:find(nom, 1, true)) then trouve = true break end
             end
@@ -772,63 +859,222 @@ do
     end
     local SortsContreLeType -- plus bas : les sorts de degats du grimoire qui visent un type
 
+    -- -----------------------------------------------------------------------
+    -- Le moteur du cycle
+    -- -----------------------------------------------------------------------
+    -- Une liste de priorites par classe et specialisation (PRIO), lue de
+    -- gauche a droite : le prochain sort est le premier qui est a la fois
+    -- pertinent (sa regle) et pret (sa recharge). Chaque sort garde sa place
+    -- pendant tout le combat ; seul son etat change.
+    -- Ce que l'add-on sait, et comment :
+    --   recharge : lue au jeu quand il la montre ; sinon le dernier lancer et
+    --              la vraie recharge apprise (talents compris) ;
+    --   sur vous  : le sceau lu hors combat, suivi par ses identifiants
+    --              d'aura (le jeu dit toujours quelle aura disparait) ;
+    --   sur la cible : le dernier lancer et la duree du sort ;
+    --   execution, ressources : ce que le jeu laisse lire (sort utilisable,
+    --              vie de la cible, points de combo), sinon en attente.
+    local cdReel = {}       -- [nom] = vraie recharge apprise (secondes)
+    local attendAura        -- { nom, t } : le sort qui vient de partir
+    local surCible = {}     -- [nom] = { t, guid }
+    local function MoiPret(nom)
+        return actifs[nom] == true
+    end
+    -- Specialisation : l'onglet de talents le plus rempli, parmi ceux du role.
+    Specialisation = function(role)
+        local def = PRIO[Classe() or ""]
+        if not def then return nil end
+        local points = {}
+        -- Forever : les arbres du jeu par C_Traits (points depenses par arbre).
+        pcall(function()
+            local CT, CC = _G.C_Traits, _G.C_ClassTalents
+            local config = CC and CC.GetActiveConfigID and CC.GetActiveConfigID()
+            local info = config and CT and CT.GetConfigInfo and CT.GetConfigInfo(config)
+            local arbre = type(info) == "table" and type(info.treeIDs) == "table" and info.treeIDs[1]
+            local groupes = arbre and CT.GetGroupDisplayInfoByTreeID and CT.GetGroupDisplayInfoByTreeID(arbre)
+            if type(groupes) ~= "table" or not CT.GetGroupCurrencyInfo then return end
+            local ids, rang = {}, {}
+            for i, g in ipairs(groupes) do if g.groupID then ids[#ids + 1] = g.groupID rang[g.groupID] = #ids end end
+            local m = CT.GetGroupCurrencyInfo(config, ids)
+            for _, gi in ipairs(type(m) == "table" and m or {}) do
+                local c = type(gi.currencyInfos) == "table" and gi.currencyInfos[1]
+                local k = rang[gi.traitNodeGroupID]
+                if k and c and type(c.spent) == "number" and not Secret(c.spent) then points[k] = c.spent end
+            end
+        end)
+        if not next(points) and _G.GetTalentTabInfo then
+            for i = 1, 3 do
+                local r = { pcall(_G.GetTalentTabInfo, i) }
+                if r[1] then
+                    local p = type(r[2]) == "number" and r[6] or r[4]
+                    if type(p) == "number" and not Secret(p) then points[i] = p end
+                end
+            end
+        end
+        -- La forme du druide decide d'abord (chat, ours, selenien).
+        local forme = _G.GetShapeshiftFormID and Lire(_G.GetShapeshiftFormID) or 0
+        for _, s in ipairs(def) do
+            if s.formes and s.role == role then
+                for _, f in ipairs(s.formes) do if f == (forme or 0) then return s end end
+            end
+        end
+        local choisie, meilleur
+        for _, s in ipairs(def) do
+            if s.role == role then
+                local p = points[s.onglet] or 0
+                if not choisie or p > meilleur then choisie, meilleur = s, p end
+            end
+        end
+        if not choisie and role ~= "degats" then return Specialisation("degats") end
+        return choisie
+    end
+    C.Specialisation = function() local r = C.Reglages() return Specialisation(r.role == "auto" and roleHors or r.role) end
+    local function Entree(e)
+        if type(e) ~= "table" then return { id = e } end
+        return e
+    end
+    -- Le sceau (ou tout ce qui s'exclut) : celui deja sur vous, sinon le
+    -- premier connu de la liste.
+    local function Choisir(e)
+        if not e.choix then return e.id end
+        for _, id in ipairs(e.choix) do
+            local nom = InfoSort(id)
+            if nom and Connu(id) and Actif(nom) then return id end
+        end
+        for _, id in ipairs(e.choix) do if Connu(id) then return id end end
+        return e.choix[#e.choix]
+    end
+    local exclusifs = {} -- [nom] = groupe (les sceaux : un seul a la fois)
+
     function C.Relire()
         local mode, cycles = Mode()
-        if mode ~= etat.mode then etat.mode, etat.fait = mode, {} end
+        if mode ~= etat.mode then etat.mode = mode end
         local liste, vus = {}, {}
-        local perso = cycles ~= (CYCLES[Classe() or ""] or {})
-        for _, e in ipairs(cycles[mode] or {}) do
-            -- Un choix : le premier sort connu de la liste.
-            if type(e) == "table" and e.choix then
-                local retenu
-                for _, x in ipairs(e.choix) do
-                    local idx = type(x) == "table" and x.id or x
-                    if Connu(idx) then retenu = x break end
-                end
-                e = retenu or e.choix[#e.choix]
-            end
-            local id = type(e) == "table" and e.id or e
-            local entretien = type(e) == "table" and e.entretien or false
-            -- Le cycle, c'est le combat : buffs, auras et benedictions vont a
-            -- l'anneau (sauf le sceau, qui fait partie du combat).
-            -- Votre propre cycle garde tout ce que vous y avez mis.
-            local horsCycle = entretien and not (type(e) == "table" and e.cycle) and not perso
+        local perso = cycles ~= nil and cycles.perso
+        for _, brut in ipairs((cycles and cycles[mode]) or {}) do
+            local e = Entree(brut)
+            local id = Choisir(e)
+            local regle = e.r
+            -- Votre cycle : « + » = a garder sur vous.
+            if perso and e.entretien then regle = "soi" end
             local nom, icone = InfoSort(id)
-            if nom and not horsCycle and Connu(id) and PourCetteCible(id) and not vus[nom] then
-                -- Une liste de priorites : chaque sort une seule fois.
-                local k = nom .. "#1"
-                vus[nom] = 1
-                -- Sa recharge de base, lue hors combat (le jeu la cache en combat).
-                if _G.GetSpellBaseCooldown and not InCombatLockdown() then
-                    local ms = Lire(_G.GetSpellBaseCooldown, id)
-                    if type(ms) == "number" and not Secret(ms) then cdBase[nom] = ms / 1000 end
+            if nom and Connu(id) and not vus[nom] then
+                vus[nom] = true
+                if e.choix and regle == "soi" then
+                    local groupe = {}
+                    for _, x in ipairs(e.choix) do local n = InfoSort(x) if n then groupe[n] = true end end
+                    for n in pairs(groupe) do exclusifs[n] = groupe end
                 end
-                table.insert(liste, { id = id, nom = nom, icone = icone, cle = k, entretien = entretien, pourquoi = Pourquoi(id),
-                    actif = entretien and Actif(nom) or nil })
+                if _G.GetSpellBaseCooldown and not InCombatLockdown() and not cdBase[nom] then
+                    local ms = Lire(_G.GetSpellBaseCooldown, id)
+                    if type(ms) == "number" then cdBase[nom] = ms / 1000 end
+                end
+                local generique = (regle == "soi" and T("À garder sur vous", "Keep it on you"))
+                    or (regle == "cible" and T("À garder sur la cible : à remettre quand il tombe", "Keep it on the target : recast when it drops"))
+                    or (regle == "temps" and T("À reposer quand il disparaît", "Recast when it ends"))
+                    or (regle == "execute" and T("Quand la cible passe sous 20 % de vie", "When the target drops below 20 % health"))
+                    or (e.combo and string.format(T("Avec %d points de combo", "With %d combo points"), e.combo))
+                    or T("Dès qu'il est prêt", "As soon as it is ready")
+                table.insert(liste, { id = id, nom = nom, icone = icone, cle = nom, regle = regle,
+                    duree = e.duree, combo = e.combo, pourquoi = Pourquoi(id) or generique })
             end
         end
-        -- Contre un mort-vivant ou un demon : les sorts de degats de votre
-        -- grimoire faits pour lui entrent dans le cycle, juste apres ce qu'on
-        -- garde sur soi (Exorcisme, Colere divine...).
-        local g = GroupeCible()
-        if g and SortsContreLeType then
+        -- Les sorts de votre grimoire faits pour un type de creature (Exorcisme,
+        -- Colere divine) : apres ce que vous gardez sur vous, et seulement
+        -- pertinents contre ce type.
+        if SortsContreLeType then
             local apres = 0
-            for i, x in ipairs(liste) do if x.entretien then apres = i end end
-            local deja = {}
-            for _, x in ipairs(liste) do deja[x.nom] = true end
+            for i, x in ipairs(liste) do if x.regle == "soi" then apres = i end end
             for _, sp in ipairs(SortsContreLeType()) do
-                if sp.vises[g] then
-                    local nom, icone = InfoSort(sp.id)
-                    if nom and not deja[nom] then
-                        deja[nom] = true
-                        apres = apres + 1
-                        table.insert(liste, apres, { id = sp.id, nom = nom, icone = icone, cle = nom .. "#1",
-                            pourquoi = Pourquoi(sp.id) or T("Fait pour ce type de créature : plus de dégâts contre elle", "Made for this creature type : more damage against it") })
-                    end
+                local nom, icone = InfoSort(sp.id)
+                if nom and not vus[nom] and GroupeCible() and sp.vises[GroupeCible()] then
+                    vus[nom] = true
+                    apres = apres + 1
+                    table.insert(liste, apres, { id = sp.id, nom = nom, icone = icone, cle = nom, regle = "type",
+                        pourquoi = Pourquoi(sp.id) or T("Fait pour ce type de créature : plus de dégâts contre elle", "Made for this creature type : more damage against it") })
                 end
             end
+        end
+        for _, x in ipairs(liste) do
+            if x.regle == "type" then x.vise = true end
+            if x.regle == "soi" then Actif(x.nom) end
         end
         etat.liste = liste
+    end
+
+    -- Ce que le jeu laisse lire de la cible.
+    local function GuidCible() return UnitExists("target") and Lire(UnitGUID, "target") or nil end
+    local function VieCible()
+        if not UnitExists("target") then return nil end
+        local v, m = Lire(UnitHealth, "target"), Lire(UnitHealthMax, "target")
+        if type(v) == "number" and type(m) == "number" and m > 0 then return v / m end
+        return nil
+    end
+    local function Combo()
+        local n = _G.GetComboPoints and Lire(_G.GetComboPoints, "player", "target")
+        if type(n) ~= "number" and _G.UnitPower then n = Lire(_G.UnitPower, "player", 4) end
+        return type(n) == "number" and n or nil
+    end
+    -- Utilisable : vrai, faux (et pourquoi), ou nil (le jeu ne dit rien).
+    local function Utilisable(x)
+        local f = _G.C_Spell and _G.C_Spell.IsSpellUsable or _G.IsUsableSpell
+        if not f then return nil end
+        local ok, u, sansRessource = pcall(f, x.nom)
+        if not ok or Secret(u) or Secret(sansRessource) or u == nil then return nil end
+        return u and true or false, sansRessource and true or false
+    end
+    -- La recharge qui reste (secondes), le temps global ignore.
+    local function Recharge(x, maintenant)
+        if _G.C_Spell and _G.C_Spell.GetSpellCooldown then
+            local ok, i = pcall(_G.C_Spell.GetSpellCooldown, x.nom)
+            if ok and type(i) == "table" then
+                local d, s = i.duration, i.startTime
+                if type(d) == "number" and type(s) == "number" and not Secret(d) and not Secret(s) then
+                    if s == 0 or d <= 1.5 then return 0 end
+                    cdReel[x.nom] = d
+                    return math.max(0, s + d - maintenant), s, d
+                end
+            end
+        end
+        local l = etat.lance[x.nom]
+        local c = cdReel[x.nom] or cdBase[x.nom]
+        if l and c and c > 1.5 and maintenant < l + c then return l + c - maintenant, l, c end
+        return 0
+    end
+    -- L'etat d'un sort : "pret", "recharge", "fait" (deja sur vous ou sur la
+    -- cible), "attente" (sa regle n'est pas remplie, ou le jeu ne le permet
+    -- pas encore) ; plus le temps qui reste quand on le connait.
+    local function EtatDe(x, maintenant)
+        local regle = x.regle
+        if regle == "soi" then
+            if MoiPret(x.nom) then return "fait" end
+        elseif regle == "cible" or regle == "temps" then
+            local s = surCible[x.nom]
+            local duree = x.duree or 12
+            if s and (regle == "temps" or s.guid == GuidCible()) and maintenant < s.t + duree - 1.5 then
+                return "fait", s.t + duree - maintenant, s.t, duree
+            end
+        elseif regle == "type" then
+            -- Contre un mort-vivant ou un demon seulement (ce que la
+            -- description du sort precise, si le jeu la donne).
+            local g = GroupeCible()
+            local vises = TypesDuSort(x.id)
+            if not g or (vises and not vises[g]) then return "attente" end
+        elseif regle == "execute" then
+            local u = Utilisable(x)
+            local v = VieCible()
+            if u == false or (u == nil and not (v and v < 0.2)) then return "attente" end
+        end
+        if x.combo then
+            local n = Combo()
+            if not n or n < x.combo then return "attente" end
+        end
+        local reste, debut, duree = Recharge(x, maintenant)
+        if reste > 0.25 then return "recharge", reste, debut, duree end
+        -- Le jeu dit qu'il ne peut pas partir (ressource, riposte, vengeance) :
+        -- en attente, il se rallumera de lui-meme.
+        if Utilisable(x) == false then return "attente" end
+        return "pret"
     end
     -- Les recharges defensives de chaque classe (rang 1), sur une rangee
     -- au-dessus du cycle : la ou vous regardez, avec leur recharge.
@@ -1149,9 +1395,7 @@ do
     function C.DessinerRecharges()
         local b = barre
         if not (b and b:IsShown()) then return end
-        for _, f in ipairs(b.icones or {}) do
-            if f:IsShown() and f.nom then pcall(PoserRecharge, f, f.nom, f.estimeFin and (f.estimeFin - GetTime()) or nil) end
-        end
+
         for _, f in ipairs(b.defs or {}) do if f:IsShown() and f.nom then pcall(PoserRecharge, f, f.nom) end end
     end
     function C.Dessiner()
@@ -1160,112 +1404,80 @@ do
         local enCombat = InCombatLockdown()
         local cible = UnitExists("target") and Lire(UnitCanAttack, "player", "target")
         if not r.cycle or #etat.liste == 0 or not (enCombat or cible) then b:Hide() return end
-        -- Une liste de priorites, pas une boucle : le prochain sort est le
-        -- premier pret dans l'ordre (ce qu'on garde sur soi s'il manque, sinon
-        -- le premier sort dont la recharge est finie). Un sort lance passe en
-        -- recharge ; des qu'il est de nouveau pret, il redevient le prochain.
         local maintenant = GetTime()
-        local function Reste(x)
-            if x.entretien then return (x.actif or actifs[x.nom]) and math.huge or 0 end
-            local debut, duree
-            if _G.C_Spell and _G.C_Spell.GetSpellCooldown then
-                local okI, i = pcall(_G.C_Spell.GetSpellCooldown, x.nom)
-                if okI and type(i) == "table" then debut, duree = i.startTime, i.duration end
-            end
-            if type(debut) == "number" and type(duree) == "number" and not Secret(debut) and not Secret(duree) then
-                if debut == 0 or duree <= 1.5 then return 0 end
-                return math.max(0, debut + duree - maintenant)
-            end
-            -- Valeurs cachees (en combat) : d'apres le dernier lancer et la recharge de base.
-            local l, c = etat.lance[x.nom], cdBase[x.nom]
-            if l and c and c > 1.5 then return math.max(0, l + c - maintenant) end
-            -- Recharge inconnue : grise au moins le temps global apres le lancer.
-            if l and maintenant - l < 1.5 then return 1.5 - (maintenant - l) end
-            return 0
-        end
-        local prochain, plusTot
+        local prochain
         for _, x in ipairs(etat.liste) do
-            x.reste = Reste(x)
-            if not prochain and x.reste <= 0.2 then prochain = x.cle end
-            if x.reste < math.huge and (not plusTot or x.reste < plusTot.reste) then plusTot = x end
+            local okE, e, reste, debut, duree = pcall(EtatDe, x, maintenant)
+            if not okE then e, reste = "pret", nil end
+            x.etat, x.reste, x.debut, x.dureeCd = e, reste, debut, duree
+            if not prochain and e == "pret" then prochain = x end
         end
-        if not prochain and plusTot then prochain = plusTot.cle end
         local n = #etat.liste
-        b:SetSize(n * (TAILLE + 8), TAILLE + 18)
-        -- Taille du cycle reglee dans la fenetre : toute la barre a l'echelle
-        -- (la place a l'ecran ne bouge pas).
+        -- La place et la taille ne bougent que si la liste change.
         local ech = (tonumber(r.tailleCycle) or TAILLE) / TAILLE
-        b:SetScale(ech)
-        b:ClearAllPoints()
-        if r.cycleX and r.cycleY then b:SetPoint("CENTER", UIParent, "CENTER", r.cycleX / ech, r.cycleY / ech)
-        else b:SetPoint("CENTER", UIParent, "CENTER", 0, r.hauteurCycle / ech) end
-        b.titre:SetText(Signe() .. "|cffffd100 : " .. (NOMS_MODES[etat.mode] and NOMS_MODES[etat.mode]() or "") .. "|r  |cffff8800(" .. T("bêta", "beta") .. ")|r")
-        for i, s in ipairs(etat.liste) do
-            local f = Icone(i)
-            f:ClearAllPoints()
-            f:SetPoint("LEFT", b, "LEFT", (i - 1) * (TAILLE + 8) + 4, -8)
-            f.t:SetTexture(s.icone)
-            local dejaLa = s.entretien and (s.actif or actifs[s.nom]) and true or false
-            -- En attente : deja sur vous, ou en recharge.
-            local attente = dejaLa or ((s.reste or 0) > 0.2)
-            f.nom, f.fait, f.prochain, f.pourquoi = s.nom, attente, s.cle == prochain, s.pourquoi
-            f.dejaLa = dejaLa
-            if f.prochain and C.Reglages().explication then
-                b.conseil:SetText("|cffffd100" .. T("Prochain : ", "Next : ") .. "|r" .. s.nom .. (s.pourquoi and ("|cffb3b3b3 : " .. s.pourquoi .. "|r") or ""))
+        local sig = table.concat((function() local t = {} for _, x in ipairs(etat.liste) do t[#t + 1] = x.nom end return t end)(), "|")
+            .. "#" .. ech .. "#" .. tostring(r.cycleX) .. "#" .. tostring(r.cycleY) .. "#" .. tostring(r.hauteurCycle)
+        if b.sig ~= sig and not b.glisse then
+            b.sig = sig
+            b:SetScale(ech)
+            b:ClearAllPoints()
+            if r.cycleX and r.cycleY then b:SetPoint("CENTER", UIParent, "CENTER", r.cycleX / ech, r.cycleY / ech)
+            else b:SetPoint("CENTER", UIParent, "CENTER", 0, r.hauteurCycle / ech) end
+            b:SetSize(n * (TAILLE + 8) + 8, TAILLE + 18)
+            b.titre:ClearAllPoints()
+            b.titre:SetPoint("BOTTOMLEFT", b, "TOPLEFT", 4, 2)
+            for i = 1, n do
+                local f = Icone(i)
+                f:SetScale(1)
+                f:ClearAllPoints()
+                f:SetPoint("LEFT", b, "LEFT", (i - 1) * (TAILLE + 8) + 4, -8)
             end
-            f.t:SetDesaturated(f.fait)
-            f:SetAlpha(f.fait and 0.45 or 1)
-            -- La coche : seulement ce qui est deja sur vous.
-            f.coche:SetShown(dejaLa)
-            -- Le prochain : plus grand, anneau dore vif ; les autres, anneau terne.
-            -- Le prochain ressort : plus grand, anneau dore ; ce qui attend
-            -- est plus petit et gris, avec son temps restant.
-            local ech = f.prochain and 1.3 or (attente and 0.85 or 1)
-            f:SetScale(ech)
-            f:ClearAllPoints()
-            f:SetPoint("CENTER", b, "LEFT", ((i - 1) * (TAILLE + 8) + 4 + TAILLE / 2) / ech, -8 / ech)
-            f.bordure:SetVertexColor(f.prochain and 1 or 0.6, f.prochain and 0.82 or 0.6, f.prochain and 0.2 or 0.6)
+        end
+        b.titre:SetText(Signe() .. "|cffffd100 : " .. (NOMS_MODES[etat.mode] and NOMS_MODES[etat.mode]() or "") .. "|r  |cffff8800(" .. T("bêta", "beta") .. ")|r")
+        for i, x in ipairs(etat.liste) do
+            local f = Icone(i)
+            PreparerRecharge(f)
+            f.t:SetTexture(x.icone)
+            f.nom, f.pourquoi, f.etat, f.prochain = x.nom, x.pourquoi, x.etat, x == prochain
+            local couleur = x.etat == "pret"
+            f.t:SetDesaturated(not couleur)
+            f:SetAlpha(couleur and 1 or (x.etat == "attente" and 0.35 or 0.55))
+            f.coche:SetShown(x.etat == "fait" and x.regle == "soi")
+            -- Le prochain : l'anneau dore du jeu ; les autres, anneau gris.
+            if f.prochain then f.bordure:SetVertexColor(1, 0.82, 0) else f.bordure:SetVertexColor(0.55, 0.55, 0.55) end
             f.rang:SetText(i)
+            -- Le temps qui reste (recharge, ou sur la cible) : cercle et chiffre.
+            local cd = f.cd
+            if cd then
+                if x.reste and x.reste > 0.25 and x.debut and x.dureeCd then
+                    if cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(true) end
+                    if f.cdExp ~= x.debut + x.dureeCd then
+                        f.cdExp = x.debut + x.dureeCd
+                        pcall(cd.SetCooldown, cd, x.debut, x.dureeCd)
+                    end
+                    f.duree:ClearAllPoints()
+                    f.duree:SetPoint("CENTER", f.t, "CENTER", 0, 0)
+                    f.duree:SetText(Court(x.reste))
+                else
+                    if f.cdExp then cd:Clear() f.cdExp = nil end
+                    f.duree:SetText("")
+                end
+            end
             f:Show()
-            local est = (not dejaLa) and s.reste or nil
-            f.estimeFin = (est and est > 0.2 and est < math.huge) and (GetTime() + est) or nil
-            pcall(PoserRecharge, f, s.nom, est)
         end
         for i = n + 1, #b.icones do b.icones[i]:Hide() end
-        b.conseil:SetShown(r.explication ~= false)
-        -- Apres le dernier : une fleche qui dit que le cycle recommence.
-        if not b.boucle then
-            b.boucle = CreateFrame("Button", nil, b)
-            b.boucle:SetScript("OnClick", function() etat.fait = {} pcall(C.Relire) pcall(C.Dessiner) end)
-            b.boucle:SetSize(18, 18)
-            b.boucle.t = b.boucle:CreateTexture(nil, "ARTWORK")
-            b.boucle.t:SetAllPoints()
-            b.boucle.t:SetTexture("Interface\\Buttons\\UI-RefreshButton")
-            b.boucle.texte = b.boucle:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-            b.boucle.texte:SetPoint("TOP", b.boucle, "BOTTOM", 0, -3)
-            b.boucle:EnableMouse(true)
-            b.boucle:SetScript("OnEnter", function(self)
-                GameTooltip:SetOwner(self, "ANCHOR_TOP")
-                GameTooltip:SetText(Signe() .. " : " .. T("le cycle recommence au premier", "the cycle starts again at the first"), 1, 1, 1)
-                GameTooltip:AddLine(T("Dès que tous les sorts sont lancés, tout redevient à faire, dans le même ordre. Ce qui est déjà actif sur vous (buff, aura, armure) n'est plus demandé.",
-                    "As soon as every spell is cast, everything is to do again, in the same order. What is already active on you (buff, aura, armour) is no longer asked."), 0.7, 0.7, 0.7, true)
-                GameTooltip:AddLine(T("Clic : recommencer le cycle maintenant.", "Click : restart the cycle now."), 1, 1, 1, true)
-                GameTooltip:Show()
-            end)
-            b.boucle:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        if prochain and r.explication ~= false then
+            b.conseil:SetText("|cffffd100" .. T("Prochain : ", "Next : ") .. "|r" .. prochain.nom .. (prochain.pourquoi and ("|cffb3b3b3 : " .. prochain.pourquoi .. "|r") or ""))
+        else
+            b.conseil:SetText("")
         end
-        -- Plus de « puis 1 » : les sorts reviennent d'eux-memes quand ils sont prets.
-        b.boucle:Hide()
-        -- La rangee des recharges defensives, au-dessus du titre.
-        b.titre:ClearAllPoints()
-        b.titre:SetPoint("BOTTOMLEFT", b, "TOPLEFT", 4, 2)
-        b:SetSize(n * (TAILLE + 8) + 34, TAILLE + 18)
+        b.conseil:SetShown(r.explication ~= false)
+        if b.boucle then b.boucle:Hide() end
         b:Show()
         pcall(C.DessinerDefensifs)
     end
-    -- Un sort lance : sa premiere place pas encore faite est cochee.
-    -- L'appui sur un bouton d'action dit quel sort part, meme quand le jeu
-    -- cache l'identifiant du sort lance en combat.
+    -- L'appui sur un bouton d'action dit quel sort part, quand le jeu cache
+    -- l'identifiant du sort lance. Garde jusqu'au premier lancer ou echec.
     local appui = { id = nil, t = 0 }
     local function Appui(id)
         if type(id) == "number" and not Secret(id) then appui.id, appui.t = id, GetTime() end
@@ -1282,9 +1494,11 @@ do
         end)
         if _G.CastSpellByID then pcall(hooksecurefunc, "CastSpellByID", function(id) Appui(id) end) end
     end
+    C.AppuiEchoue = function() appui.id = nil end
+    C.Appui = Appui
     local function Lance(idSort)
         if idSort == nil or Secret(idSort) then
-            if appui.id and GetTime() - appui.t < 2 then idSort = appui.id else return end
+            if appui.id and GetTime() - appui.t < 1.5 then idSort = appui.id else return end
         end
         appui.id = nil
         local nom = InfoSort(idSort)
@@ -1303,46 +1517,92 @@ do
             end
             if NS.fenetre and NS.fenetre.Redessiner then pcall(NS.fenetre.Redessiner) end
         end
-        -- Le sort part en recharge ; ce qu'on garde sur soi est note actif.
-        etat.lance[nom] = GetTime()
+        local maintenant = GetTime()
+        etat.lance[nom] = maintenant
         for _, x in ipairs(etat.liste) do
-            if x.nom == nom and x.entretien then actifs[nom] = true end
+            if x.nom == nom and x.regle == "soi" then
+                -- Un seul sceau a la fois : les autres tombent.
+                for autre in pairs(exclusifs[nom] or {}) do if autre ~= nom then actifs[autre] = nil auraIds[autre] = nil end end
+                actifs[nom] = true
+                attendAura = { nom = nom, t = maintenant }
+            elseif x.nom == nom and (x.regle == "cible" or x.regle == "temps") then
+                surCible[nom] = { t = maintenant, guid = GuidCible() }
+            end
         end
+        -- Un sceau hors de la liste (pose a la main) fait tomber ceux de la liste.
+        if exclusifs[nom] then
+            for autre in pairs(exclusifs[nom]) do if autre ~= nom then actifs[autre] = nil auraIds[autre] = nil end end
+            actifs[nom] = true
+        end
+        C.Relire()
         C.Dessiner()
+    end
+    C.Lance = function(id) Lance(id) end
+    -- Les auras sur vous : le jeu dit toujours lesquelles disparaissent (par
+    -- leur identifiant), meme en combat.
+    C.AurasChangees = function(info)
+        if type(info) ~= "table" then return end
+        if type(info.removedAuraInstanceIDs) == "table" then
+            for _, idA in ipairs(info.removedAuraInstanceIDs) do
+                if not Secret(idA) then
+                    for nom, a in pairs(auraIds) do if a == idA then auraIds[nom] = nil actifs[nom] = nil end end
+                end
+            end
+        end
+        if attendAura and type(info.addedAuras) == "table" and GetTime() - attendAura.t < 1 then
+            for _, a in ipairs(info.addedAuras) do
+                local idA = type(a) == "table" and a.auraInstanceID
+                if idA and not Secret(idA) and a.isHelpful ~= false then
+                    auraIds[attendAura.nom] = idA
+                    attendAura = nil
+                    break
+                end
+            end
+        end
     end
 
     local ev = CreateFrame("Frame")
     for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_TARGET_CHANGED", "UNIT_LEVEL", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
-        "PLAYER_DEAD", "UNIT_SPELLCAST_SUCCEEDED", "SPELLS_CHANGED", "UPDATE_SHAPESHIFT_FORM", "UNIT_HEALTH", "UNIT_AURA", "SPELL_UPDATE_COOLDOWN" }) do
+        "PLAYER_DEAD", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED", "SPELLS_CHANGED",
+        "UPDATE_SHAPESHIFT_FORM", "UNIT_HEALTH", "UNIT_AURA", "SPELL_UPDATE_COOLDOWN", "CHARACTER_POINTS_CHANGED", "PLAYER_TALENT_UPDATE" }) do
         pcall(ev.RegisterEvent, ev, e)
     end
-    local dernierMulti = 0
-    ev:SetScript("OnEvent", function(_, e, unite, _, idSort)
+    -- Un seul redessin par image, quelle que soit la pluie d'evenements.
+    local aRedessiner, aRelire = false, false
+        local function Demander(relire)
+        if relire then aRelire = true end
+        aRedessiner = true
+    end
+    ev:SetScript("OnEvent", function(_, e, unite, a2, a3)
         local ok, souci = pcall(function()
             if e == "UNIT_HEALTH" then
                 if unite == "player" and not InCombatLockdown() then vieHors = Vie() or vieHors end
+                if unite == "target" then Demander(false) end
                 return
             end
             if e == "UNIT_AURA" then
-                -- Un buff tombe ou revient hors combat : le cycle se relit.
-                -- Hors combat on relit tout ; en combat, seulement ce que le jeu
-                -- laisse lire (un buff tombe : il redevient a faire).
                 if unite == "player" then
-                    if not InCombatLockdown() then C.OublierActifs() end
-                    C.Relire() C.Dessiner()
+                    -- Hors combat, tout se relit ; en combat, ce que le jeu dit
+                    -- des auras qui partent.
+                    if not InCombatLockdown() then C.OublierActifs() Demander(true)
+                    else pcall(C.AurasChangees, a2) Demander(false) end
                 end
                 return
             end
             if e == "UNIT_SPELLCAST_SUCCEEDED" then
-                if unite == "player" then Lance(idSort) pcall(C.DessinerDefensifs) end
+                if unite == "player" then Lance(a3) pcall(C.DessinerDefensifs) end
                 return
             end
-            if e == "SPELL_UPDATE_COOLDOWN" then pcall(C.DessinerDefensifs) pcall(C.DessinerRecharges) return end
-            if e == "PLAYER_REGEN_DISABLED" then Debut() etat.fait = {} end
-            -- Fin du combat : le cycle repart de zero pour le prochain.
-            if e == "PLAYER_REGEN_ENABLED" then Fin(false) vieHors = Vie() RelireRole() C.OublierActifs() etat.fait = {} etat.lance = {} end
-            if e == "PLAYER_DEAD" then Fin(true) end
-            if e == "PLAYER_LOGIN" or e == "SPELLS_CHANGED" or e == "UPDATE_SHAPESHIFT_FORM" then
+            if e == "UNIT_SPELLCAST_FAILED" or e == "UNIT_SPELLCAST_INTERRUPTED" then
+                if unite == "player" then C.AppuiEchoue() end
+                return
+            end
+            if e == "SPELL_UPDATE_COOLDOWN" then pcall(C.DessinerDefensifs) pcall(C.DessinerRecharges) Demander(false) return end
+            if e == "PLAYER_REGEN_DISABLED" then Debut() end
+            -- Fin du combat : tout repart de zero pour le prochain.
+            if e == "PLAYER_REGEN_ENABLED" then Fin(false) vieHors = Vie() RelireRole() C.OublierActifs() etat.lance = {} end
+            if e == "PLAYER_DEAD" then Fin(true) etat.lance = {} C.OublierActifs() end
+            if e == "PLAYER_LOGIN" or e == "SPELLS_CHANGED" or e == "UPDATE_SHAPESHIFT_FORM" or e == "CHARACTER_POINTS_CHANGED" or e == "PLAYER_TALENT_UPDATE" then
                 if not InCombatLockdown() then RelireRole() vieHors = Vie() C.ScannerDefensifs() end
             end
             C.Relire()
@@ -1351,12 +1611,16 @@ do
         end)
         if not ok and NS.base and NS.base.NoterIncident then NS.base.NoterIncident("combat", souci) end
     end)
-    -- En combat : une cible ou plusieurs se relit chaque seconde.
-    local dernierChiffre = 0
+    -- Les recharges qui finissent font revenir leur sort : l'etat se relit
+    -- 4 fois par seconde (la disposition, elle, ne bouge pas).
+    local dernierChiffre, dernierMulti = 0, 0
     ev:SetScript("OnUpdate", function(_, ecoule)
         dernierChiffre = dernierChiffre + ecoule
-        -- Les recharges qui finissent font revenir leur sort : on redessine.
-        if dernierChiffre >= 0.5 then dernierChiffre = 0 pcall(C.Dessiner) end
+        if aRelire then aRelire = false pcall(C.Relire) end
+        if aRedessiner or dernierChiffre >= 0.25 then
+            aRedessiner, dernierChiffre = false, 0
+            pcall(C.Dessiner)
+        end
         dernierMulti = dernierMulti + ecoule
         if dernierMulti < 1 then return end
         dernierMulti = 0

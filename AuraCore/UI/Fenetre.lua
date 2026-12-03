@@ -469,7 +469,7 @@ function F.Construire()
                   page.t1:SetText(T("Le cycle de sorts (bêta)", "The spell cycle (beta)"))
                   page.beta:SetText(T("Bêta : des estimations, jamais une règle. AuraCore ne lance aucun sort à votre place : il montre un ordre conseillé, et vous jouez. Rien d'automatique, rien que ce que Blizzard autorise.",
                       "Beta : estimates, never a rule. AuraCore never casts a spell for you : it shows an advised order, and you play. Nothing automatic, nothing Blizzard does not allow."))
-                  page.intro:SetText(T("Vos sorts par ordre de priorité. Le prochain s'allume : le premier prêt. Un sort lancé passe en recharge, et revient dès qu'il est de nouveau prêt. Vous choisissez sa taille, et vous le glissez à la souris où vous voulez.",
+                  page.intro:SetText(T("Vos sorts de combat par ordre de priorité, selon votre classe et votre spécialisation : lisez de gauche à droite. Le prochain est le premier prêt et utile, cerclé d'or. Un sort lancé passe en gris avec son temps, puis se rallume. Vous choisissez sa taille, et vous le glissez à la souris où vous voulez.",
                       "Your spells by priority. The next one lights up : the first one ready. A cast spell goes on cooldown, and comes back as soon as it is ready again. You choose its size, and drag it with the mouse wherever you want."))
                   page.rCycle.nom:SetText(T("Afficher le cycle", "Show the cycle"))
                   page.cCycle:SetChecked(NS.combat.Reglages().cycle)

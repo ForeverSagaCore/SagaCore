@@ -966,11 +966,17 @@ end
 function F.Construire()
     local S = Su()
     if F.w or not (S and S.FenetreAPages) then return F.w end
-    local pages = { PageClasse(), PageQuetes(), PageSorts() }
+    -- Le menu par themes : votre personnage, sa progression, son equipement,
+    -- ses familiers (chasseur seulement), puis les reglages.
+    local function Section(page, fr, en) page.section = function() return T(fr, en) end return page end
+    local pages = { Section(PageClasse(), "Mon personnage", "My character") }
+    table.insert(pages, Section(PageQuetes(), "Progression", "Progression"))
+    table.insert(pages, PageSorts())
     if NS.talents then table.insert(pages, NS.talents.Page()) end
-    table.insert(pages, PageObjets())
-    if NS.familiers and AvecChasseur() then table.insert(pages, NS.familiers.Page(Page)) end
-    table.insert(pages, PageReglages())
+    table.insert(pages, Section(PageObjets(), "Équipement", "Equipment"))
+    -- Les familiers : seulement pour un chasseur.
+    if NS.familiers and E().Classe() == "HUNTER" then table.insert(pages, Section(NS.familiers.Page(Page), "Familiers", "Pets")) end
+    table.insert(pages, Section(PageReglages(), "ClassCore", "ClassCore"))
     if S.Seul and S.Seul() then table.insert(pages, PageSuite()) end
     F.w = S.FenetreAPages({
         nom = "ClassCoreFenetre", cle = "ClassCore", icone = NS.classes.ICONE[E().Classe() or ""] or "Interface\\Icons\\INV_Misc_Book_09",

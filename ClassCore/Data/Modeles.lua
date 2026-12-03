@@ -17,6 +17,8 @@ local _, NS = ...
 -- joueur). jusqua : niveau ou le modele s'arrete (modeles courts).
 --
 -- Sources : warcrafttavern.com/forever (guides de montee de niveau),
+-- maxroll.gg, method.gg, icy-veins.com, wowhead.com (Forever), arbres
+-- verifies sur timesaver.gg/tools/wow-forever/talent-calculator,
 -- wowforevertalent.com/builds, talentsforever.com/hunter/builds.
 
 NS.MODELES = {
@@ -60,12 +62,35 @@ NS.MODELES = {
     },
     PRIEST = {
         { activite = "solo", rangs = "525035031333011001-00000000000000000-00552201000000000" },
+        -- Discipline (Maxroll, timesaver.gg) 23/0/7, jusqu'au niveau 39
+        { activite = "solo", rangs = "025012031330011100-00000000000000000-00502000000000000", jusqua = 39 },
+        -- Ombre (Maxroll, timesaver.gg) 17/0/34
+        { activite = "solo", rangs = "025003031030000000-00000000000000000-40502201251312051" },
+        -- Discipline soins (Maxroll, timesaver.gg) 36/15/0
+        { activite = "donjons", rangs = "525012031330011531-32505000000000000-00000000000000000" },
+        -- Sacre (Icy Veins, timesaver.gg) 14/32/5
+        { activite = "donjons", rangs = "023005001030000000-33205101032021531-00502000000000000" },
         { activite = "donjons", rangs = "005203000100000000-00000000000000000-00000000000000000", jusqua = 20 },
     },
     WARRIOR = {
-        { activite = "solo", rangs = "00000000000000000-0505001000000000000-000000000000000000", jusqua = 20 },
+        -- Protection (Maxroll, timesaver.gg) 10/10/31
+        { activite = "solo", rangs = "05320000000000000-050500000000000000-250433120001001351" },
+        -- Fureur (Maxroll, timesaver.gg) 19/32/0
+        { activite = "solo", rangs = "05303213002000000-050500355000120231-000000000000000000" },
+        -- Armes (Method, timesaver.gg) 34/15/2
+        { activite = "solo", rangs = "05323213130215201-055000050000000000-200000000000000000" },
     },
     PALADIN = {
+        -- Vindicte (Maxroll, timesaver.gg) 12/8/31
+        { activite = "solo", rangs = "05025000000000000-50300000000000000-15233001201301351" },
+        -- Protection (Maxroll, timesaver.gg) 7/31/13
+        { activite = "solo", rangs = "05020000000000000-55022102013001531-53030000200000000" },
+        -- Protection tank (Wowhead, timesaver.gg) 0/32/19
+        { activite = "donjons", rangs = "00000000000000000-05322102313001531-05233300201000000" },
+        -- Sacre (Wowhead, timesaver.gg) 34/5/12
+        { activite = "donjons", rangs = "50320015222121251-50000000000000000-05230000200000000" },
+        -- Sacre (Maxroll, timesaver.gg) 31/8/12
+        { activite = "donjons", rangs = "50302215102101251-50021000000000000-05032000200000000" },
         { activite = "donjons", rangs = "00000000000000000-05302001000000000-00000000000000000", jusqua = 20 },
     },
 }
