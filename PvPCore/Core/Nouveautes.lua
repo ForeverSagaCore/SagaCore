@@ -2,12 +2,30 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 4000008
+local VERSION = 4000009
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
     { cle = "s4.0", titre = "4.0 : AuraCore 2 et le centre à la manette", periode = "03/12 au 03/12/2026", resume = "AuraCore devient un compagnon de combat : cycle de sorts en bêta, recharges défensives, consommables autour du portrait, pastille de la cible, tout réglable. Dans toute la suite, la manette contrôle le centre de la fenêtre et rien d'autre.", versions = {
+        { v = "4.0.9", date = "03/12/2026", titre = "Plus rien d'interdit, plus de panne silencieuse", blocs = {
+            { "p", "Une version de fiabilité : plus rien d'interdit par le jeu, plus aucune fenêtre du jeu touchée, et plus aucune panne silencieuse." },
+            { "h", "Plus rien d'interdit" },
+            { "li", "**GloryCore ne lit plus le journal de combat**, interdit aux add-ons sur WoW Forever (c'était l'erreur « action bloquée par GloryCore »). Les rares et les boss tués se comptent autrement : un monstre vu mort dont le butin est pour vous ou votre groupe, ou un corps que vous fouillez. En donjon, quand le jeu cache l'identité des monstres, rien n'est compté plutôt qu'inventé." },
+            { "li", "**Le bouton Assembler de CraftCore** n'est plus bloqué en combat." },
+            { "h", "Les fenêtres du jeu restent au jeu" },
+            { "li", "**Plus aucun onglet de la suite** sur les fenêtres du jeu (fiche du personnage, métiers, journal, carte). Le gestionnaire d'équipement redevient celui du jeu." },
+            { "li", "**CraftCore n'ouvre plus la fiche du personnage ni les sacs à votre place**, et ne cache plus l'avertissement du jeu." },
+            { "li", "**QuestCore ne touche plus au suivi de quêtes du jeu** tant que vous ne lui demandez pas de le masquer." },
+            { "li", "**ClassCore** pose le talent conseillé par-dessus l'arbre, sans rien greffer dedans." },
+            { "li", "**Plus d'onglet SagaCore dans la discussion** : nos messages arrivent dans la discussion générale. L'ancien onglet se ferme d'un clic droit, « Fermer la fenêtre »." },
+            { "li", "**La manette** revient au jeu dès qu'il ouvre une fenêtre ou une question (A répond au jeu, plus à la suite), et nos fenêtres ne la prennent jamais en combat." },
+            { "h", "Plus de panne silencieuse" },
+            { "li", "**Toute erreur s'affiche dans la discussion**, une seule fois par cause, avec sa source : un add-on de la suite, un autre add-on ou l'interface du jeu. Même chose pour une action que le jeu bloque ou interdit. Copiez-la dans un signalement : github.com/ForeverSagaCore/SagaCore/issues" },
+            { "li", "**Donjons et champs de bataille** : les positions, sorts et messages que le jeu cache ne provoquent plus d'erreur." },
+            { "li", "**CraftCore** : « Ranger les piles » s'arrête si la banque se ferme ou si un combat commence." },
+            { "li", "**QuestCore** : une étape du guidage illisible ne fait plus croire que la zone est finie." },
+        } },
         { v = "4.0.8", date = "03/12/2026", titre = "Vider une zone comme un guide", blocs = {
             { "p", "QuestCore vide une zone comme un guide de montée : un endroit à la fois, tout ce qui s'y fait." },
             { "h", "QuestCore" },
