@@ -231,6 +231,8 @@ function parcours.Prenable(p, id)
     -- Fermee pour toujours : son alternative est prise ou faite, ou le
     -- niveau maximum est depasse.
     if parcours.Fermee(p, id) then return false end
+    -- Le donneur ne la propose pas (on lui a parle, rien) : pas a ce niveau.
+    if p and type(p.nonProposees) == "table" and p.nonProposees[id] and p.nonProposees[id] == p.niveau then return false end
     return parcours.PrerequisRemplis(p, id)
 end
 
@@ -558,4 +560,76 @@ function parcours.EtapesSurCarte(cle, p)
         end
     end
     return numeros
+end
+
+-- ---------------------------------------------------------------------------
+-- Le jeu fait foi : un donneur a qui l'on parle et qui ne propose pas une
+-- quete que la base lui attribue (deja faite, metier pas assez avance,
+-- condition propre au serveur...) : elle n'est plus visee a ce niveau.
+-- Seulement quand le jeu donne la liste exacte de ce que le PNJ propose.
+-- ---------------------------------------------------------------------------
+do
+    local function PnjParle()
+        local guid = _G.UnitGUID and _G.UnitGUID("npc")
+        if type(guid) ~= "string" or (_G.issecretvalue and _G.issecretvalue(guid)) then return nil end
+        local genre, id = guid:match("^(%a+)%-%d+%-%d+%-%d+%-%d+%-(%d+)")
+        if genre == "Creature" then return tonumber(id) end
+        return nil
+    end
+    local function Grise(id, p)
+        local niveau = tonumber(NS.ref.Lire("QuestDB", id, "questLevel")) or 0
+        if niveau <= 0 or not (NS.ref.CouleurDeNiveau and p.niveau) then return false end
+        local r, v, b = NS.ref.CouleurDeNiveau(niveau, p.niveau)
+        return r == 0.5 and v == 0.5 and b == 0.5
+    end
+    local function Noter(proposees, grisesVisibles)
+        local pnj = PnjParle()
+        local cle = NS.ClePersonnage and NS.ClePersonnage()
+        local p = cle and NS.base and NS.base.PersoParCle and NS.base.PersoParCle(cle)
+        if not (pnj and p) then return end
+        p.nonProposees = type(p.nonProposees) == "table" and p.nonProposees or {}
+        -- Toutes les quetes de la base que ce PNJ donne, pas faites, pas prises.
+        local QB = NS.ref.Base and NS.ref.Base("NpcDB")
+        local donne = QB and NS.ref.Lire("NpcDB", pnj, "questStarts")
+        local change = false
+        for _, id in ipairs(type(donne) == "table" and donne or {}) do
+            -- Une quete grise peut etre simplement masquee par le jeu (quetes
+            -- de bas niveau non affichees) : on ne conclut que si le PNJ en
+            -- montre deja d'autres grises.
+            if not proposees[id] and not Faite(p, id) and not EnCours(p, id) and p.nonProposees[id] ~= p.niveau
+                and (grisesVisibles or not Grise(id, p)) then
+                p.nonProposees[id] = p.niveau
+                change = true
+            elseif proposees[id] and p.nonProposees[id] then
+                p.nonProposees[id] = nil
+                change = true
+            end
+        end
+        if change and NS.suivi and NS.suivi.Rendre then pcall(NS.suivi.Rendre) end
+    end
+    local f = CreateFrame("Frame")
+    for _, ev in ipairs({ "GOSSIP_SHOW", "QUEST_DETAIL" }) do pcall(f.RegisterEvent, f, ev) end
+    f:SetScript("OnEvent", function(_, ev)
+        pcall(function()
+            local proposees = {}
+            if ev == "GOSSIP_SHOW" then
+                local G = _G.C_GossipInfo
+                if not (G and G.GetAvailableQuests) then return end
+                local ok, liste = pcall(G.GetAvailableQuests)
+                if not ok or type(liste) ~= "table" then return end
+                local grises = false
+                for _, q in ipairs(liste) do
+                    if q.questID then proposees[q.questID] = true end
+                    if q.isTrivial then grises = true end
+                end
+                Noter(proposees, grises)
+            elseif ev == "QUEST_DETAIL" then
+                -- Une quete proposee directement : elle, au moins, l'est.
+                local id = _G.GetQuestID and _G.GetQuestID()
+                local cle = NS.ClePersonnage and NS.ClePersonnage()
+                local p = cle and NS.base.PersoParCle(cle)
+                if p and type(p.nonProposees) == "table" and id then p.nonProposees[id] = nil end
+            end
+        end)
+    end)
 end
