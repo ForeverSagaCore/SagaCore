@@ -6397,7 +6397,15 @@ local function PoserIndicesManette(win)
 
     local actions
     if NS.manette.EnZone and NS.manette.EnZone() then
-        actions = { { { "PADDUP", "PADDDOWN", "PADDLEFT", "PADDRIGHT" }, L.PAD_MOVE }, { "PAD1", L.PAD_SELECT } }
+        if ecran.page == "equipement" then
+            -- Mon equipement : la barre dit ou mene chaque direction.
+            actions = { { { "PADDUP", "PADDDOWN" }, L.PAD_UPDOWN or "Monter, descendre" },
+                { "PADDLEFT", L.PAD_TO_SLOTS or "Vos emplacements" },
+                { "PADDRIGHT", L.PAD_TO_ITEMS or "Objets à comparer" },
+                { "PAD1", L.PAD_SELECT } }
+        else
+            actions = { { { "PADDUP", "PADDDOWN", "PADDLEFT", "PADDRIGHT" }, L.PAD_MOVE }, { "PAD1", L.PAD_SELECT } }
+        end
         if ecran.page == "recettes" then table.insert(actions, { "PAD3", L.PAD_ADD }) end
         if ecran.page == "equipement" and NS.equipement and NS.equipement.Scenario() == 2 then
             table.insert(actions, { { "PADLTRIGGER", "PADRTRIGGER" }, L.PAD_ORIGINS })
@@ -6405,6 +6413,11 @@ local function PoserIndicesManette(win)
         table.insert(actions, { { "PADBACK", "PAD2" }, L.PAD_ZONE_OUT })
     else
         actions = { { { "PADDUP", "PADDDOWN" }, L.PAD_SCROLL }, { "PADBACK", L.PAD_ZONE_IN } }
+        -- Mon equipement : sans entrer dans la page, la croix change de
+        -- personnage ; la barre le dit pour la page des emplacements.
+        if ecran.page == "equipement" then
+            actions = { { "PADBACK", L.PAD_EQUIP_IN or "Choisir un emplacement et ses objets" } }
+        end
         table.insert(actions, { { "PADLSTICK", "PADRSTICK" }, L.PAD_SUITE })
         table.insert(actions, { "PAD4", L.PAD_HELP })
         table.insert(actions, { "PAD2", L.PAD_BACK })
