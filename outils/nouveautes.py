@@ -125,6 +125,7 @@ TITRES = {
     "4.0.7": "Guider chaque partie, vider une zone",
     "4.0.8": "Vider une zone comme un guide",
     "4.0.9": "Plus rien d'interdit, plus de panne silencieuse",
+    "4.0.10": "Des guides clairs, des suivis courts",
 }
 
 # Versions sans fichier de notes : ce qu'elles ont apporte.

@@ -2,12 +2,33 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 4000009
+local VERSION = 4000010
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
     { cle = "s4.0", titre = "4.0 : AuraCore 2 et le centre à la manette", periode = "03/12 au 03/12/2026", resume = "AuraCore devient un compagnon de combat : cycle de sorts en bêta, recharges défensives, consommables autour du portrait, pastille de la cible, tout réglable. Dans toute la suite, la manette contrôle le centre de la fenêtre et rien d'autre.", versions = {
+        { v = "4.0.10", date = "03/12/2026", titre = "Des guides clairs, des suivis courts", blocs = {
+            { "p", "Des guides qui disent clairement quoi faire, et des suivis courts : le détail s'ouvre dans l'add-on." },
+            { "h", "Quêtes (QuestCore)" },
+            { "li", "**Une quête lancée par un objet** (une carte au trésor, une lettre…) dit lequel, quels monstres le laissent et qu'il faut l'ouvrir. Le guide écrit « Tuez : … » au lieu de vous envoyer vers un nom qui ressemble à une zone." },
+            { "li", "**Une quête rendue à un objet du monde** (coffre, tonneau, cruche…) dit « À trouver », avec sa zone et sa position exacte." },
+            { "li", "**Une quête qui n'est pas pour vous** (métier que vous n'avez pas, quête retirée du jeu) n'est plus jamais guidée : la liste et le guide disent pareil." },
+            { "li", "**Plus de détails dans QuestCore** : une quête dépliée dans le suivi garde l'essentiel, un clic ouvre tout le reste dans QuestCore." },
+            { "li", "**Le bilan du suivi** ne dépasse plus le bord, et la raison d'une suite hors de portée s'affiche une seule fois." },
+            { "h", "Fabrications (CraftCore)" },
+            { "li", "**Créer** apparaît dès que toutes les matières sont dans les sacs, même s'il reste une recette à apprendre : les étapes déjà connues se font." },
+            { "li", "**Les recettes à apprendre** sont dites obligatoires, avec leur nombre, et passent en premier dans l'infobulle." },
+            { "li", "**Plus de détails** : un objectif déplié ouvre la bonne page de CraftCore (monter ce métier, caisses ou projets), avec où apprendre et les boutons pour y aller." },
+            { "h", "Combat (AuraCore)" },
+            { "li", "**Les sorts de vos talents** entrent dans le cycle, toutes classes." },
+            { "li", "**Chasseur** : tous les pièges avec leur recharge, Flèches multiples seulement contre plusieurs cibles, les tirs à distance et les coups de mêlée quand la cible vous colle." },
+            { "li", "**La nourriture** compte tous vos plats, y compris ceux qui donnent un bonus." },
+            { "h", "Suite" },
+            { "li", "**MacroCore** se ferme au début d'un combat : la manette revient au jeu, rien ne reste bloqué à l'écran." },
+            { "li", "**Les remarques sur les données** ne s'affichent plus comme des erreurs." },
+            { "p", "Un bug ? Signalez-le : github.com/ForeverSagaCore/SagaCore/issues" },
+        } },
         { v = "4.0.9", date = "03/12/2026", titre = "Plus rien d'interdit, plus de panne silencieuse", blocs = {
             { "p", "Une version de fiabilité : plus rien d'interdit par le jeu, plus aucune fenêtre du jeu touchée, et plus aucune panne silencieuse. Et deux nouveautés : les quêtes hors de portée à votre niveau, et MacroCore rangé par domaine." },
             { "h", "Plus rien d'interdit" },
