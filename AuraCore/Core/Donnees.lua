@@ -185,6 +185,8 @@ function D.NourritureDesSacs()
     local sortDe = (_G.C_Item and _G.C_Item.GetItemSpell) or _G.GetItemSpell
     local compteDe = (_G.C_Item and _G.C_Item.GetItemCount) or _G.GetItemCount
     local manger = D.Nom(433)
+    local boire = D.Nom(430)
+    local instant = (_G.C_Item and _G.C_Item.GetItemInfoInstant) or _G.GetItemInfoInstant
     if not (nbCases and idDe and sortDe and compteDe and manger) then return nil end
     local vus, meilleur, nMeilleur, total = {}, nil, 0, 0
     for sac = 0, 4 do
@@ -194,7 +196,16 @@ function D.NourritureDesSacs()
             if okI and id and not vus[id] then
                 vus[id] = true
                 local okS, effet = pcall(sortDe, id)
-                if okS and effet == manger then
+                -- Ce qui se mange : l'effet « Nourriture » du jeu, ou tout
+                -- objet de la categorie Nourriture et boissons du jeu (les plats
+                -- qui nourrissent et donnent un bonus ont souvent un autre
+                -- effet) ; pas les boissons seules.
+                local mange = okS and effet == manger
+                if not mange and instant then
+                    local okT, _, _, _, _, _, classe, sousClasse = pcall(instant, id)
+                    mange = okT and classe == 0 and sousClasse == 5 and not (okS and boire and effet == boire)
+                end
+                if mange then
                     local okC, c = pcall(compteDe, id)
                     c = okC and tonumber(c) or 0
                     total = total + c

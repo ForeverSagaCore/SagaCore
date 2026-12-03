@@ -268,9 +268,19 @@ do
     local function TYPE(id) return { id = id, r = "type" } end
     local function FIN(id, n) return { id = id, combo = n } end
     local function UN(...) return { choix = { ... } } end
+    -- Portee : un tir seulement a distance (la cible ne vous colle pas), un
+    -- coup de melee seulement au corps a corps.
+    local function DIST(e) e = type(e) == "table" and e or { id = e } e.portee = "distance" return e end
+    local function CAC(e) e = type(e) == "table" and e or { id = e } e.portee = "cac" return e end
+    -- Chasseur : la marque, les tirs a distance, puis les pieges (chacun
+    -- avec sa recharge : un seul se pose a la fois, mais tous se voient),
+    -- puis le corps a corps quand la cible vous colle. Flèches multiples :
+    -- seulement contre plusieurs cibles.
+    local PIEGES = { 13795, 13813, 1499, 13809 }
     local CHASSE = {
-        mono = { DOT(1130, 120), 1310687, 19434, 3044, 2643, DOT(1978, 15), 2973 },
-        multi = { 2643, 13813, 1510, 3044, 1495 },
+        mono = { DOT(1130, 120), DIST(1310687), DIST(19434), DIST(3044), DIST(DOT(1978, 15)),
+            13795, 13813, 1499, 13809, CAC(2973), CAC(1495), CAC(2974) },
+        multi = { DIST(2643), 13813, 13795, 1499, 13809, DIST(1510), DIST(3044), CAC(2973), CAC(1495) },
     }
     local PRIO = {
         WARRIOR = {
@@ -407,7 +417,11 @@ do
         [3044] = { "Tir instantané, en courant ou entre deux tirs", "Instant shot, while moving or between shots" },
         [2643] = { "Touche plusieurs cibles", "Hits several targets" },
         [2973] = { "Au corps à corps, si la cible vous colle", "In melee, if the target sticks to you" },
-        [1495] = { "Après une esquive de la cible", "After the target dodges" },
+        [2974] = { "Au corps à corps : la ralentit pour reprendre vos distances", "In melee : slows it so you can get back to range" },
+        [13795] = { "Piège : brûle ce qui marche dessus (un piège à la fois)", "Trap : burns what steps on it (one trap at a time)" },
+        [1499] = { "Piège : gèle la cible pour reprendre vos distances", "Trap : freezes the target so you can get back to range" },
+        [13809] = { "Piège : ralentit tout ce qui passe", "Trap : slows everything that passes" },
+        [1495] = { "Au corps à corps, après une esquive de la cible", "In melee, after the target dodges" },
         [13813] = { "Piège à poser au milieu du groupe d'ennemis", "Trap to drop in the middle of the enemies" },
         [1510] = { "Pluie de flèches sur la zone", "Rain of arrows on the area" },
         [1752] = { "Génère les points de combo", "Builds combo points" },
@@ -858,6 +872,8 @@ do
         return nil
     end
     local SortsContreLeType -- plus bas : les sorts de degats du grimoire qui visent un type
+    local SortsDesTalents -- plus bas : les sorts actifs appris par les talents
+    local AuCac -- plus bas : la cible est-elle au corps a corps ?
 
     -- -----------------------------------------------------------------------
     -- Le moteur du cycle
@@ -975,7 +991,7 @@ do
                     or (regle == "execute" and T("Quand la cible passe sous 20 % de vie", "When the target drops below 20 % health"))
                     or (e.combo and string.format(T("Avec %d points de combo", "With %d combo points"), e.combo))
                     or T("Dès qu'il est prêt", "As soon as it is ready")
-                table.insert(liste, { id = id, nom = nom, icone = icone, cle = nom, regle = regle,
+                table.insert(liste, { id = id, nom = nom, icone = icone, cle = nom, regle = regle, portee = e.portee,
                     duree = e.duree, combo = e.combo, pourquoi = Pourquoi(id) or generique })
             end
         end
@@ -992,6 +1008,24 @@ do
                     apres = apres + 1
                     table.insert(liste, apres, { id = sp.id, nom = nom, icone = icone, cle = nom, regle = "type",
                         pourquoi = Pourquoi(sp.id) or T("Fait pour ce type de créature : plus de dégâts contre elle", "Made for this creature type : more damage against it") })
+                end
+            end
+        end
+        -- Les sorts actifs de vos talents : tous, des qu'ils sont prets,
+        -- juste apres ce que vous gardez sur vous ou sur la cible (sauf vos
+        -- protections, qui ont leur rangee, et les sorts de soin).
+        if SortsDesTalents and not perso then
+            local apres = 0
+            for i, x in ipairs(liste) do
+                if x.regle == "soi" or x.regle == "cible" then apres = i else break end
+            end
+            for _, id in ipairs(SortsDesTalents()) do
+                local nom, icone = InfoSort(id)
+                if nom and not vus[nom] then
+                    vus[nom] = true
+                    apres = apres + 1
+                    table.insert(liste, apres, { id = id, nom = nom, icone = icone, cle = nom,
+                        pourquoi = Pourquoi(id) or T("Talent : dès qu'il est prêt", "Talent : as soon as it is ready") })
                 end
             end
         end
@@ -1068,6 +1102,10 @@ do
         if x.combo then
             local n = Combo()
             if not n or n < x.combo then return "attente" end
+        end
+        if x.portee and AuCac then
+            local colle = AuCac()
+            if colle ~= nil and ((x.portee == "cac") ~= colle) then return "attente" end
         end
         local reste, debut, duree = Recharge(x, maintenant)
         if reste > 0.25 then return "recharge", reste, debut, duree end
@@ -1219,6 +1257,57 @@ do
         for _, id in ipairs(scanDefensifs or {}) do Ajouter(id) end
         return liste
     end
+    -- La cible au corps a corps : un coup de melee connu est a portee (vrai),
+    -- ou pas (faux) ; nil quand le jeu ne dit rien (alors on ne trie pas).
+    local MELEE = { 2973, 1495, 2974 }
+    AuCac = function()
+        if not UnitExists("target") then return nil end
+        local f = (_G.C_Spell and _G.C_Spell.IsSpellInRange) or _G.IsSpellInRange
+        if not f then return nil end
+        for _, id in ipairs(MELEE) do
+            local nom = Connu(id) and InfoSort(id)
+            if nom then
+                local ok, r = pcall(f, nom, "target")
+                if ok and r ~= nil and not Secret(r) then return r == true or r == 1 end
+            end
+        end
+        return nil
+    end
+    -- Les sorts actifs appris par les talents (lus hors combat, gardes) : ni
+    -- passifs, ni soins ou aides, ni vos protections.
+    local talentsLus
+    SortsDesTalents = function()
+        if talentsLus or InCombatLockdown() then return talentsLus or {} end
+        local t, vus = {}, {}
+        local CT, TR = _G.C_ClassTalents, _G.C_Traits
+        local config = CT and CT.GetActiveConfigID and Lire(CT.GetActiveConfigID)
+        local info = config and TR and TR.GetConfigInfo and Lire(TR.GetConfigInfo, config)
+        if type(info) ~= "table" then return t end
+        local protections = {}
+        for _, d in ipairs(Defensifs()) do protections[d.nom] = true end
+        for _, arbre in ipairs(info.treeIDs or {}) do
+            for _, noeud in ipairs(Lire(TR.GetTreeNodes, arbre) or {}) do
+                local n = Lire(TR.GetNodeInfo, config, noeud)
+                local entree = type(n) == "table" and (n.activeRank or 0) > 0 and n.activeEntry and n.activeEntry.entryID
+                local e = entree and Lire(TR.GetEntryInfo, config, entree)
+                local def = type(e) == "table" and e.definitionID and Lire(TR.GetDefinitionInfo, e.definitionID)
+                local id = type(def) == "table" and (def.spellID or def.overriddenSpellID)
+                if id and not vus[id] then
+                    vus[id] = true
+                    local passif = (_G.C_Spell and _G.C_Spell.IsSpellPassive and Lire(_G.C_Spell.IsSpellPassive, id))
+                        or (_G.IsPassiveSpell and Lire(_G.IsPassiveSpell, id))
+                    local aide = _G.C_Spell and _G.C_Spell.IsSpellHelpful and Lire(_G.C_Spell.IsSpellHelpful, id)
+                    local nom = InfoSort(id)
+                    if nom and not passif and not aide and not protections[nom] and Connu(id) then table.insert(t, id) end
+                end
+            end
+        end
+        talentsLus = t
+        return t
+    end
+    local scannerAvant = C.ScannerDefensifs
+    C.ScannerDefensifs = function() talentsLus = nil if scannerAvant then scannerAvant() end end
+
     -- La recharge d'un sort, comme les durees de l'anneau : le chiffre seul
     -- (sans unite), dans la meme petite police, a la place choisie dans les
     -- reglages de l'anneau (dans l'icone, dehors ou aucune), cercle degressif
