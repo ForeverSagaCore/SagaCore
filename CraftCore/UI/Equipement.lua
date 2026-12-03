@@ -775,12 +775,32 @@ function equipement.Rendre(contenu, bandeau)
         categories = { equipement.Categorie() }
     end
     local statsPorte = porte and porte.stats or {}
+    -- Bagues et bijoux se portent par deux : chaque candidat est compare aux
+    -- deux, et la ligne dit lequel remplacer pour gagner le plus.
+    local JUMEAUX = { Finger0Slot = "Finger1Slot", Finger1Slot = "Finger0Slot",
+        Trinket0Slot = "Trinket1Slot", Trinket1Slot = "Trinket0Slot" }
+    local nomJumeau = JUMEAUX[vue.choisi]
+    local porte2 = nomJumeau and InfosObjet(ObjetPorteDe(fiche, nomJumeau, estConnecte)) or nil
+    local function Total(gains)
+        local t = 0
+        for _, g in ipairs(gains or {}) do t = t + (g.poids or g.ecart) end
+        return t
+    end
     local retenus, enAttente = {}, 0
     local dejaVu = {}
     for _, cat in ipairs(categories) do
         for _, c in ipairs(toutes[cat] or {}) do
             if garde(c.id) and not dejaVu[cat .. ":" .. c.id] then
                 local mieux, gains = NS.sources.Ameliore(c.id, statsPorte)
+                local remplace = nomJumeau and (porte and (porte.nom or "?") or false) or nil
+                if nomJumeau and mieux ~= nil then
+                    -- Un emplacement vide du jumeau : y mettre l'objet, sans rien enlever.
+                    local m2, g2 = NS.sources.Ameliore(c.id, porte2 and porte2.stats or {})
+                    if m2 and (not mieux or Total(g2) > Total(gains)) then
+                        mieux, gains = m2, g2
+                        remplace = porte2 and (porte2.nom or "?") or false
+                    end
+                end
                 if mieux == nil then
                     enAttente = enAttente + 1
                     NS.sources.Charger(c.id)
@@ -788,7 +808,7 @@ function equipement.Rendre(contenu, bandeau)
                     dejaVu[cat .. ":" .. c.id] = true
                     local total = 0
                     for _, g in ipairs(gains) do total = total + (g.poids or g.ecart) end
-                    table.insert(retenus, { c = c, cat = cat, gains = gains, total = total,
+                    table.insert(retenus, { c = c, cat = cat, gains = gains, total = total, remplace = remplace,
                         palier = PalierDAmelioration(c.id, statsPorte, gains) })
                 end
             end
@@ -931,6 +951,12 @@ function equipement.Rendre(contenu, bandeau)
         local qr, qg, qb = NS.objets.CouleurDuNom(c.id)
         ligne.nom:SetTextColor(qr, qg, qb, 1)
         local prov = c.provenance or ""
+        -- Bague ou bijou : lequel des deux portes il vaut mieux remplacer.
+        if r.remplace then
+            prov = prov .. "  |cffffd100" .. string.format(L.GEAR_REPLACE or "à la place de %s", r.remplace) .. "|r"
+        elseif r.remplace == false then
+            prov = prov .. "  |cffffd100" .. (L.GEAR_REPLACE_EMPTY or "sur l'emplacement libre") .. "|r"
+        end
         ligne.etat:SetText(prov)
         ligne.etat:SetTextColor(0.62, 0.62, 0.62)
         -- Le nom en entier : les gains se lisent en bas, a la comparaison.
