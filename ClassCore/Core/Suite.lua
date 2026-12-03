@@ -226,7 +226,7 @@ if not _G.SagaCoreUnifieur then
     end)
 end
 
-local VERSION = 162
+local VERSION = 163
 
 local Suite = _G.CoreSuite
 if Suite and (Suite.version or 0) >= VERSION then
@@ -1816,11 +1816,11 @@ end
 -- journal de quetes : QuestCore ; carte du
 -- monde : MapCore (et QuestCore quand le journal y est ouvert).
 -- ---------------------------------------------------------------------------
-Suite.ACCES_JEU = {
-    { fenetres = { "ProfessionsBookFrame", "ProfessionsFrame", "TradeSkillFrame" }, cles = { "CraftCore" } },
-    { fenetres = { "QuestLogFrame" }, cles = { "QuestCore" } },
-    { fenetres = { "WorldMapFrame" }, cles = { "MapCore", "QuestCore" } },
-}
+-- Plus aucun onglet pose sur les fenetres du jeu (fiche du personnage,
+-- metiers, journal, carte) : ils recouvraient ce que le jeu ouvre a cote
+-- (gestionnaire d'equipement, onglets de metier...). La suite s'ouvre par
+-- ses propres boutons.
+Suite.ACCES_JEU = {}
 local function IconeDe(cle)
     for _, info in ipairs(Suite.ORDRE) do if info.cle == cle then return info.icone end end
     return "Interface\\Icons\\INV_Misc_QuestionMark"
