@@ -1775,31 +1775,10 @@ local EtapesDeZone = function(moi, pc, etat, compte, carteZone)
         if not attendre then return nil, "atteint" end
         return nil, "loin", L.ZONE_NOTHING_NOW .. "\n|cffb3b3b3" .. Titre(attendre.id, moi) .. " : " .. tostring(attendre.texte or "") .. "|r"
     end
-    -- D'abord prendre toutes les quetes, puis les faire : plusieurs quetes
-    -- se font souvent sur les memes monstres, aux memes endroits ; les faire
-    -- une par une obligerait a y revenir. Tant qu'il reste une quete a
-    -- prendre ici, le trajet ne vise que les prises (et les rendus, qui se
-    -- font chez les memes donneurs et ouvrent les suites) ; ensuite tous les
-    -- objectifs ensemble, dans l'ordre le plus court.
-    local prises, autres = {}, {}
-    for _, id in ipairs(ids) do
-        if NS.parcours.EtatEtape(moi, id) == "prendre" then table.insert(prises, id) else table.insert(autres, id) end
-    end
-    local sousPhase = "faire"
-    if #prises > 0 then
-        sousPhase = "prendre"
-        local garde = {}
-        for _, id in ipairs(prises) do table.insert(garde, id) end
-        for _, id in ipairs(autres) do
-            if NS.parcours.EtatEtape(moi, id) == "rendre" then table.insert(garde, id) end
-        end
-        ids = garde
-    end
-    phase = phase .. ":" .. sousPhase
     -- Nouvelle phase : la cible d'avant ne compte plus.
     if etat.phaseZone ~= phase then etat.phaseZone, etat.plan, etat.chaine = phase, nil, {} end
     compte.carteZone = carteZone
-    compte.zoneSeule = phase:find("^ici") and carteZone or nil
+    compte.zoneSeule = phase == "ici" and carteZone or nil
     compte.auPassage = auPassage
     return EtapesDeQuetes(ids, moi, etat, compte, true)
 end
