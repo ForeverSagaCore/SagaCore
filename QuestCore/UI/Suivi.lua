@@ -1909,8 +1909,18 @@ local function RendreClasseMetiers(moi, index, y, quoi)
         -- Une suite remarquable : son nom, puis pourquoi elle l'est, une
         -- ligne chacun, avant ses quetes.
         if c.pourquoi then
+            -- Chaque suite remarquable est une partie a elle : separee des
+            -- autres, avec son propre Guider (ses quetes faisables maintenant).
+            local ids = {}
+            if moi and moi.cle == NS.ClePersonnage() and not c.finie then
+                for _, e in ipairs(c.etapes or {}) do
+                    if e.id and e.etat ~= "faite" and e.etat ~= "bloquee" then table.insert(ids, e.id) end
+                end
+            end
             index = index + 1
-            y = Poser(index, y, c.titre or "", { uneLigne = true, couleur = { 1, 1, 1 }, police = "GameFontNormal" }) + 2
+            y = Poser(index, y, c.titre or "", { uneLigne = true, couleur = { 1, 1, 1 }, police = "GameFontNormal",
+                separateur = true,
+                guider = #ids > 0 and { type = "quetes", params = { ids = ids, suite = true } } or nil }) + 2
             index = index + 1
             y = Poser(index, y, c.pourquoi, { uneLigne = true, couleur = { 0.6, 0.6, 0.6 }, police = "GameFontNormalSmall",
                 petit = true }) + 4

@@ -2,12 +2,28 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 4000006
+local VERSION = 4000007
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
     { cle = "s4.0", titre = "4.0 : AuraCore 2 et le centre à la manette", periode = "03/12 au 03/12/2026", resume = "AuraCore devient un compagnon de combat : cycle de sorts en bêta, recharges défensives, consommables autour du portrait, pastille de la cible, tout réglable. Dans toute la suite, la manette contrôle le centre de la fenêtre et rien d'autre.", versions = {
+        { v = "4.0.7", date = "03/12/2026", titre = "Guider chaque partie, vider une zone", blocs = {
+            { "p", "QuestCore guide chaque partie à part et vide une zone entière ; AuraCore calcule un vrai cycle de combat ; ClassCore conseille vos talents." },
+            { "h", "QuestCore" },
+            { "li", "**Un bouton Guider par partie.** Chaque itinéraire, chaque zone, chaque rubrique d'un donjon (avant d'entrer, dedans, au retour), chaque partie de Classe et métiers et chaque suite remarquable a son propre Guider, qui ne guide que ce qu'elle contient, dans l'ordre le plus court." },
+            { "li", "**Vider une zone.** L'itinéraire de toute la zone prend toutes ses quêtes qui restent, grises comprises, chacune après ce qu'il faut faire avant. « Guider », à côté, le guide tout de suite. Une quête de métier passe en dernier ; une quête que le jeu ne donnera plus est écartée." },
+            { "li", "**Le niveau suivant par les monstres.** Sous le trajet vers le niveau suivant, une estimation : combien de monstres de votre niveau il faudrait, et en combien de temps." },
+            { "li", "**100 % seulement quand la quête est à rendre.**" },
+            { "h", "AuraCore" },
+            { "li", "**Le cycle de combat recalculé.** Les priorités de chaque classe et spécialisation de WoW Forever, d'après les guides de référence. Le prochain sort est le premier prêt et utile : un sort à garder sur la cible quand il tombe, l'exécution sous 20 %, l'Exorcisme contre un mort-vivant ou un démon, les coups finaux avec leurs points de combo. Les recharges sont lues au jeu, ou apprises quand il les cache." },
+            { "li", "**Lisible et fixe** : de gauche à droite, le prochain cerclé d'or, ce qui attend en gris avec son temps. Les tailles et la disposition ne bougent plus." },
+            { "li", "**Sous les fenêtres** : les consommables autour du portrait et le cycle passent sous toutes les fenêtres." },
+            { "h", "ClassCore" },
+            { "li", "**Le menu rangé par thèmes** (Mon personnage, Progression, Équipement), et les familiers seulement pour un chasseur." },
+            { "li", "**Des modèles de talents complets** pour le paladin, le guerrier et le prêtre, et le modèle suivi est gardé." },
+            { "li", "**Le talent conseillé brille** dans la fenêtre de talents du jeu dès qu'un point attend." },
+        } },
         { v = "4.0.6", date = "03/12/2026", titre = "Un cycle de combat, lisible", blocs = {
             { "p", "AuraCore : le cycle de sorts ne garde que le combat, et devient lisible." },
             { "h", "AuraCore" },
