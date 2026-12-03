@@ -79,9 +79,17 @@ cadre:SetScript("OnEvent", function(_, ev, a1)
         Definir()
         pcall(Metiers)
         C_Timer.After(20, function()
+            -- Une seule fois par classe et pour toujours, et seulement a la
+            -- creation du personnage (pas a un niveau 30 deja joue).
             local _, classe = UnitClass("player")
-            if classe and not AutresDeLaClasse(classe, 1) then
-                Dire("classe", { classe = NomDeClasse(classe) }, nil, NS.ClePersonnage())
+            local d = type(LegacyCoreDB) == "table" and LegacyCoreDB or nil
+            if d then d.classesSaluees = type(d.classesSaluees) == "table" and d.classesSaluees or {} end
+            local niveau = tonumber(UnitLevel("player")) or 99
+            if classe and d and not d.classesSaluees[classe] then
+                d.classesSaluees[classe] = true
+                if niveau <= 2 and not AutresDeLaClasse(classe, 1) then
+                    Dire("classe", { classe = NomDeClasse(classe) }, nil, NS.ClePersonnage())
+                end
             end
             -- Points d'heritage libres sur ce personnage.
             local d = LegacyCoreDB
