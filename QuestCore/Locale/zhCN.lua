@@ -643,3 +643,5 @@ L.EXPLAIN_NO_SOURCE = "数据库中没有怪物或商人（需制造，或由其
 L.EXPLAIN_REWARD = "%s 的奖励"
 L.EXPLAIN_FROM_DB = "来自任务数据库（QuestieDB）"
 L.INFO_BY = "信息来自 %s"
+
+L.TRACK_MORE_DETAILS = "在 QuestCore 中查看详情"

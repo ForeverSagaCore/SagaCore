@@ -6759,6 +6759,22 @@ _G.CraftCoreAPI.FenetreStuff = function()
     return nil
 end
 
+-- Le detail d'un objectif du suivi : un rang vise ouvre la page « Monter ce
+-- metier » de ce metier (recettes a apprendre, etapes, boutons pour y aller) ;
+-- une caisse, ses caisses ; un projet, Mes projets.
+function ecran.MontrerObjectif(o)
+    if type(o) ~= "table" then return end
+    if not fenetre then fenetre = Construire() end
+    if o.ligne then
+        for cleOnglet, onglet in pairs(fenetre.onglets or {}) do
+            if onglet.ligne == o.ligne then ecran.metier = cleOnglet break end
+        end
+        return ecran.Montrer("monter")
+    end
+    if o.genre == "caisse" then return ecran.Montrer("caisses") end
+    return ecran.Montrer("projets")
+end
+
 function ecran.Montrer(cle)
     if not fenetre then fenetre = Construire() end
     -- Anciennes pages, desormais dans Mes projets.

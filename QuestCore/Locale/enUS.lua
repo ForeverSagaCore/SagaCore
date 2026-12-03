@@ -757,3 +757,5 @@ L.EXPLAIN_NO_SOURCE = "no creature or vendor in the database (crafted, or given 
 L.EXPLAIN_REWARD = "reward of %s"
 L.EXPLAIN_FROM_DB = "From the quest database (QuestieDB)"
 L.INFO_BY = "Info from %s"
+
+L.TRACK_MORE_DETAILS = "More details in QuestCore"

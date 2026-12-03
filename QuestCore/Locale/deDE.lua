@@ -643,3 +643,5 @@ L.EXPLAIN_NO_SOURCE = "weder Kreatur noch Händler in der Datenbank (herstellen 
 L.EXPLAIN_REWARD = "Belohnung von %s"
 L.EXPLAIN_FROM_DB = "Laut Questdatenbank (QuestieDB)"
 L.INFO_BY = "Infos von %s"
+
+L.TRACK_MORE_DETAILS = "Mehr Details in QuestCore"

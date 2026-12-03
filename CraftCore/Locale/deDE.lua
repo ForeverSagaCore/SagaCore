@@ -756,3 +756,4 @@ L.AH_OR_MATERIAL = "oder %s zum Herstellen, + %d %s"
 L.AH_OR_MATERIAL_ONLY = "oder %s zum Herstellen"
 
 L.GOAL_LEARN_ALL = "Zuerst erlernen, alle %d (zum Herstellen nötig)"
+L.TRACK_MORE_DETAILS = "Mehr Details"

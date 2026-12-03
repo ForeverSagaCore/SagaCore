@@ -643,3 +643,5 @@ L.EXPLAIN_NO_SOURCE = "né creature né mercanti nel database (si fabbrica o lo 
 L.EXPLAIN_REWARD = "ricompensa di %s"
 L.EXPLAIN_FROM_DB = "Secondo il database delle missioni (QuestieDB)"
 L.INFO_BY = "Informazioni di %s"
+
+L.TRACK_MORE_DETAILS = "Più dettagli in QuestCore"

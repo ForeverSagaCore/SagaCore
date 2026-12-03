@@ -643,3 +643,5 @@ L.EXPLAIN_NO_SOURCE = "нет ни существ, ни торговцев в б
 L.EXPLAIN_REWARD = "награда за %s"
 L.EXPLAIN_FROM_DB = "По базе заданий (QuestieDB)"
 L.INFO_BY = "Сведения: %s"
+
+L.TRACK_MORE_DETAILS = "Подробнее в QuestCore"

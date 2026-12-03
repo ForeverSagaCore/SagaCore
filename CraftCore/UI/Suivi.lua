@@ -1845,7 +1845,7 @@ local function DessinerObjectifs(y, objectifs, vue)
     local largeur = LARGEUR_SUIVI - 2 * NS.charte.MARGE - 10
     local nt, ni, nbo, ne, nf = 0, 0, 0, 0, 0
     local nGA = 0
-    for _, g in ipairs(cadreSuivi.guidesApprendre or {}) do g:Hide() end
+    for _, g in ipairs(cadreSuivi.details or {}) do g:Hide() end
     local LIGNE = Police("ObjectiveTrackerLineFont", "GameFontHighlightSmall")
     local TITRE = Police("ObjectiveTrackerHeaderFont", "GameFontNormal")
     local function T(police, taille)
@@ -2363,62 +2363,13 @@ local function DessinerObjectifs(y, objectifs, vue)
                         icone:SetPoint("TOPLEFT", zone, "TOPLEFT", 28, -y)
                         icone:SetTexture("Interface\\Icons\\INV_Misc_Book_09")
                         icone:SetDesaturated(a.appris)
-                        -- A droite, en court : le plan deja en main (ou), sinon
-                        -- comment l'obtenir (a acheter, a looter...).
-                        local ouTexte
-                        if not a.appris and not a.plusTard then
-                            local okP, _, possede = pcall(NS.recettes.PlanPossede, a.recette)
-                            if okP and possede then ouTexte = string.format(L.GOAL_LEARN_HAVE, possede)
-                            elseif a.perdu then ouTexte = "|cffff6060" .. L.GOAL_LEARN_LOST .. "|r"
-                            else
-                                local okC, nature = pcall(NS.recettes.CommentApprendre, a.recette)
-                                ouTexte = okC and nature and L[nature] or nil
-                                if okC and (nature == "RECIPES_HOW_TRAINER" or nature == "RECIPES_HOW_VENDOR") and NS.avisRang and NS.avisRang.TexteFormateur then
-                                    ouTexte = NS.avisRang.TexteFormateur(a.recette)
-                                end
-                            end
-                        end
-                        -- La recette en entier sur sa ligne ; ou l'apprendre
-                        -- (formateur, marchand, plan en main) sur la ligne
-                        -- dessous : jamais l'un ne mange l'autre.
+                        -- La recette en entier sur sa ligne. Ou et comment
+                        -- l'apprendre : dans CraftCore (bouton Details).
                         local t = T(LIGNE, TAILLE_LIGNE)
                         t:ClearAllPoints()
                         t:SetPoint("LEFT", icone, "RIGHT", 6, 0)
                         t:SetPoint("RIGHT", zone, "TOPLEFT", largeur - 22, -(y + 8))
                         t:SetWordWrap(false)
-                        -- Me guider chez le formateur ou le marchand, sur la ligne.
-                        if not a.appris and not a.plusTard and NS.ActionApprendre then
-                            local okC, nature = pcall(NS.recettes.CommentApprendre, a.recette)
-                            local action = okC and NS.ActionApprendre(a.recette, nature)
-                            if action then
-                                cadreSuivi.guidesApprendre = cadreSuivi.guidesApprendre or {}
-                                nGA = nGA + 1
-                                local g = cadreSuivi.guidesApprendre[nGA]
-                                if not g then
-                                    g = CreateFrame("Button", nil, zone, "UIPanelButtonTemplate")
-                                    cadreSuivi.guidesApprendre[nGA] = g
-                                end
-                                g:ClearAllPoints()
-                                g:SetSize(70, 16)
-                                g:SetPoint("RIGHT", zone, "TOPLEFT", largeur - 2, -(y + 8))
-                                g:SetText(L.RANK_MAX_GUIDE or "")
-                                local txtG = g:GetFontString()
-                                if txtG then Taille(txtG, 10) end
-                                g:SetScript("OnClick", function() pcall(action) end)
-                                g:Show()
-                                t:SetPoint("RIGHT", g, "LEFT", -6, 0)
-                            end
-                        end
-                        if ouTexte then
-                            local ou = T(LIGNE, TAILLE_LIGNE)
-                            ou:ClearAllPoints()
-                            ou:SetPoint("TOPLEFT", zone, "TOPLEFT", 28 + 22, -(y + 18))
-                            ou:SetPoint("RIGHT", zone, "TOPLEFT", largeur - 2, -(y + 26))
-                            ou:SetJustifyH("LEFT")
-                            ou:SetWordWrap(false)
-                            ou:SetText(ouTexte)
-                            ou:SetTextColor(0.7, 0.7, 0.7)
-                        end
                         -- Pas encore le rang : dit pour plus tard, en gris ; la
                         -- fabrication continue d'ici la.
                         if a.plusTard and not a.appris then
@@ -2438,7 +2389,7 @@ local function DessinerObjectifs(y, objectifs, vue)
                         else
                             t:SetTextColor(1, 0.82, 0)
                         end
-                        y = y + 18 + (ouTexte and 16 or 0)
+                        y = y + 18
                     end
                     if #(o.matieres or {}) == 0 then
                         local t = T(LIGNE, TAILLE_LIGNE)
@@ -2495,6 +2446,27 @@ local function DessinerObjectifs(y, objectifs, vue)
                         end
                         y = y + 18
                     end
+                    -- Le detail (ou apprendre, ou acheter, chaque etape, les
+                    -- boutons pour y aller) est dans CraftCore : on l'y ouvre.
+                    if NS.ecran and NS.ecran.MontrerObjectif then
+                        cadreSuivi.details = cadreSuivi.details or {}
+                        nGA = nGA + 1
+                        local d = cadreSuivi.details[nGA]
+                        if not d then
+                            d = CreateFrame("Button", nil, zone, "UIPanelButtonTemplate")
+                            cadreSuivi.details[nGA] = d
+                        end
+                        d:ClearAllPoints()
+                        d:SetSize(110, 18)
+                        d:SetPoint("TOPLEFT", zone, "TOPLEFT", 28, -(y + 2))
+                        d:SetText(L.TRACK_MORE_DETAILS)
+                        local txtD = d:GetFontString()
+                        if txtD then Taille(txtD, 10) end
+                        local objD = o
+                        d:SetScript("OnClick", function() pcall(NS.ecran.MontrerObjectif, objD) end)
+                        d:Show()
+                        y = y + 24
+                    end
                     y = y + 4
                 end
             end
@@ -2513,7 +2485,7 @@ function suivi.Dessiner()
     for _, b in ipairs(cadreSuivi.barres) do b:Hide() end
     for _, b in ipairs(cadreSuivi.boutons) do b:Hide() end
     for _, b in ipairs(cadreSuivi.entetes or {}) do b:Hide() end
-    for _, g in ipairs(cadreSuivi.guidesApprendre or {}) do g:Hide() end
+    for _, g in ipairs(cadreSuivi.details or {}) do g:Hide() end
     for _, f in ipairs(cadreSuivi.filets or {}) do f:Hide() end
     if cadreSuivi.filetCommandes then cadreSuivi.filetCommandes:Hide() end
     local vue = Vue()

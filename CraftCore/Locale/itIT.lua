@@ -756,3 +756,4 @@ L.AH_OR_MATERIAL = "oppure %s da fabbricare, + %d %s"
 L.AH_OR_MATERIAL_ONLY = "oppure %s da fabbricare"
 
 L.GOAL_LEARN_ALL = "Da imparare prima, tutte le %d (necessario per creare)"
+L.TRACK_MORE_DETAILS = "Più dettagli"

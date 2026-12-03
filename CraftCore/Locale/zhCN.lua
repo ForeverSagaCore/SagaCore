@@ -756,3 +756,4 @@ L.AH_OR_MATERIAL = "或 %s 用于制作，+ %d %s"
 L.AH_OR_MATERIAL_ONLY = "或 %s 用于制作"
 
 L.GOAL_LEARN_ALL = "先学会全部 %d 个（制造前必须）"
+L.TRACK_MORE_DETAILS = "更多详情"
