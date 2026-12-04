@@ -17,9 +17,20 @@ local function Tab(t) return type(t) == "table" and t or nil end
 local function Txt(v, max)
     if type(v) == "number" then v = tostring(v) end
     if type(v) ~= "string" then return nil end
+    -- Les codes du jeu : pluriels (|4singulier:pluriel;), couleurs, liens.
+    v = string.gsub(v, "|4[^:;]*:([^;]*);", "%1")
+    v = string.gsub(v, "|c%x%x%x%x%x%x%x%x", "")
+    v = string.gsub(v, "|r", "")
+    v = string.gsub(v, "|H.-|h(.-)|h", "%1")
     v = string.gsub(v, "|", "/")
     if max and #v > max then v = string.sub(v, 1, max) end
     return v
+end
+-- « Marche de l'Ouest (Westfall) » devient « Marche de l'Ouest ».
+local function Zone(v, max)
+    local t = Txt(v, max)
+    if not t then return nil end
+    return (string.gsub(t, " %([^()]*%)$", ""))
 end
 local function Num(v) v = tonumber(v) return v end
 local function Oui(v) return v == true or (type(v) == "number" and v > 0) or nil end
@@ -34,7 +45,7 @@ local function Quetes(p)
                 if Tab(o) then table.insert(objectifs, { texte = Txt(o.texte, 160) or "", fait = o.fait and true or nil }) end
             end
             res[id] = {
-                titre = Txt(q.titre, 120), zone = Txt(q.zone, 80), niveau = Num(q.niveau),
+                titre = Txt(q.titre, 120), zone = Zone(q.zone, 80), niveau = Num(q.niveau),
                 complete = (q.complete == -1 and -1) or Oui(q.complete), objectifs = objectifs,
             }
         end
@@ -66,13 +77,13 @@ local function Compagnon(p)
     local zones, suites = {}, {}
     for _, z in ipairs(Tab(c.zones) or {}) do
         if Tab(z) then
-            table.insert(zones, { id = Num(z.id), nom = Txt(z.nom, 80), niveauMin = Num(z.niveauMin), niveauMax = Num(z.niveauMax),
+            table.insert(zones, { id = Num(z.id), nom = Zone(z.nom, 80), niveauMin = Num(z.niveauMin), niveauMax = Num(z.niveauMax),
                 quetes = Num(z.quetes), ici = z.ici and true or nil })
         end
     end
     for _, s in ipairs(Tab(c.suites) or {}) do
         if Tab(s) then
-            table.insert(suites, { id = Num(s.id), nom = Txt(s.nom, 120), premiere = Txt(s.premiere, 120), zone = Txt(s.zone, 80),
+            table.insert(suites, { id = Num(s.id), nom = Txt(s.nom, 120), premiere = Txt(s.premiere, 120), zone = Zone(s.zone, 80),
                 etapes = Num(s.etapes), niveau = Num(s.niveau), ici = s.ici and true or nil })
         end
     end
@@ -95,7 +106,7 @@ local function Recoltes(fiche)
     for _, r in ipairs(Tab(c and c.recoltes) or {}) do
         if Tab(r) then
             local zones = {}
-            for _, z in ipairs(Tab(r.zones) or {}) do table.insert(zones, Txt(z, 80)) end
+            for _, z in ipairs(Tab(r.zones) or {}) do table.insert(zones, Zone(z, 80)) end
             table.insert(res, { objet = Num(r.objet), nom = Txt(r.nom, 80), metier = Txt(r.metier, 60), rang = Num(r.rang),
                 couleur = Txt(r.couleur, 10), zones = zones, ici = r.ici and true or nil,
                 niveauMin = Num(r.niveauMin), niveauMax = Num(r.niveauMax) })
@@ -149,7 +160,7 @@ function E.Construire()
                 nom = Txt(nom, 40), royaume = Txt(royaume, 60),
                 classe = Txt(pq.classe or pg.classe, 20), faction = Txt(pq.faction or pg.faction, 20),
                 niveau = Num(pq.niveau or pg.niveau),
-                lieu = pm and { zone = Txt(pm.zone, 80), sousZone = Txt(pm.sousZone, 80), foyer = Txt(pm.foyer, 80) } or nil,
+                lieu = pm and { zone = Zone(pm.zone, 80), sousZone = Zone(pm.sousZone, 80), foyer = Zone(pm.foyer, 80) } or nil,
                 tempsDeJeu = pl and Num(pl.total) or nil, vuLe = pl and Num(pl.quand) or nil,
                 quetes = Quetes(pq), itineraires = Itineraires(cle, pq),
                 zones = zones, suites = suites,
