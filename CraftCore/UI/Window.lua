@@ -216,6 +216,76 @@ NS.CreerOngletLateral = function(...) return CreerOngletLateral(...) end
 -- ---------------------------------------------------------------------------
 
 -- Reservoir de lignes : on reutilise, on ne recree pas a chaque actualisation.
+-- Toutes les listes deroulantes de CraftCore, de la meme taille : celle de
+-- la suite, un peu plus petite, texte de la taille des cases.
+local ECHELLE_LISTE = 0.82
+local function ListeCraft(S, ...)
+    local f = S.ListeDeroulante(...)
+    if f then
+        f:SetScale(ECHELLE_LISTE)
+        local bouton = select(1, f:GetChildren())
+        if bouton and bouton.libelle then bouton.libelle:SetFontObject("GameFontHighlightSmall") end
+    end
+    return f
+end
+
+-- Les icones des origines, prises dans le jeu : une par facon d'apprendre.
+local ICONES_ORIGINE = {
+    formateur = "Interface\\Icons\\INV_Misc_Book_11",
+    vendeur = "Interface\\Icons\\INV_Misc_Coin_02",
+    caisses = "Interface\\Icons\\INV_Crate_02",
+    quete = "Interface\\Icons\\INV_Misc_Note_01",
+    butin = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01",
+    enMain = "Interface\\Icons\\INV_Scroll_03",
+    autre = "Interface\\Icons\\INV_Misc_QuestionMark",
+}
+local ORDRE_ORIGINES = { "formateur", "vendeur", "caisses", "quete", "butin", "enMain" }
+
+-- Une icone ronde dans l'anneau dore du jeu (fond sombre, icone en rond).
+local function IconeRonde(parent, taille)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(taille, taille)
+    f.fond = f:CreateTexture(nil, "BACKGROUND")
+    f.fond:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
+    f.fond:SetPoint("CENTER")
+    f.fond:SetSize(taille * 19 / 24, taille * 19 / 24)
+    f.t = f:CreateTexture(nil, "ARTWORK")
+    f.t:SetPoint("CENTER")
+    f.t:SetSize(taille * 16 / 24, taille * 16 / 24)
+    f.t:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    if f.CreateMaskTexture then
+        local m = f:CreateMaskTexture()
+        if m then
+            m:SetTexture("Interface\\Masks\\CircleMaskScalable", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+            m:SetAllPoints(f.t)
+            f.t:AddMaskTexture(m)
+        end
+    end
+    f.anneau = f:CreateTexture(nil, "OVERLAY")
+    f.anneau:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+    f.anneau:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+    f.anneau:SetSize(taille * 41 / 24, taille * 41 / 24)
+    return f
+end
+
+-- L'origine d'une recette a apprendre, sur une ligne simple : l'icone
+-- ronde a la place de l'icone carree, et le texte court « Formateur :
+-- Kylanna » (ou le prix en faveur pour les caisses). Rend l'origine.
+local function PoserOrigine(l, recette)
+    local ok, o = pcall(NS.recettes.Origine, recette)
+    if not ok or type(o) ~= "table" then return nil end
+    if l then
+        l.rondOrigine = l.rondOrigine or IconeRonde(l, 16)
+        l.rondOrigine.t:SetTexture(ICONES_ORIGINE[o.genre] or ICONES_ORIGINE.autre)
+        l.rondOrigine:ClearAllPoints()
+        l.rondOrigine:SetPoint("CENTER", l.icone, "CENTER", 0, 0)
+        l.rondOrigine:Show()
+        l.icone:SetAlpha(0)
+    end
+    o.texte = (NS.L["ORIGIN_SHORT_" .. o.genre] or "?") .. (o.court and (" : " .. o.court) or "")
+    return o
+end
+
 local function LigneDeTableau(contenu, index)
     contenu.lignes = contenu.lignes or {}
     local ligne = contenu.lignes[index]
@@ -480,6 +550,8 @@ local function PoserLigne(ligne, retrait, depliable, deplie, auClic)
     if ligne.palier then ligne.palier:Hide() end
     if ligne.points then ligne.points:Hide() end
     for _, e in ipairs(ligne.signes or {}) do e.t:Hide() e.f:Hide() if e.r then e.r:Hide() end end
+    if ligne.rondOrigine then ligne.rondOrigine:Hide() end
+    ligne.icone:SetAlpha(1)
     if ligne.colR then
         ligne.colR.action:Hide() ligne.colR.etat:Hide() ligne.colR.usages:Hide() ligne.colR.origine:Hide()
         ligne.colR.origine:SetScript("OnEnter", nil)
@@ -1662,7 +1734,7 @@ local function RendreReglagesStuff(contenu)
             if not contenu.titreEquipReg then
                 contenu.titreEquipReg = contenu:CreateFontString(nil, "OVERLAY", "GameFontNormal")
                 contenu.libellePresentation = contenu:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-                contenu.listePresentation = S2.ListeDeroulante(contenu,
+                contenu.listePresentation = ListeCraft(S2, contenu,
                     { { 1, L.GEAR_PRES_1 }, { 2, L.GEAR_PRES_2 }, { 3, L.GEAR_PRES_3 } },
                     function() return NS.equipement.Scenario() end,
                     function(v) NS.equipement.PoserScenario(tonumber(v) or 1) end,
@@ -1869,18 +1941,18 @@ local function RendreReglages(contenu)
     local S = _G.CoreSuite
     if S and S.ListeDeroulante then
         if not contenu.listeFond then
-            contenu.listeFond = S.ListeDeroulante(contenu, function() return NS.charte.OptionsDeFond() end,
+            contenu.listeFond = ListeCraft(S, contenu, function() return NS.charte.OptionsDeFond() end,
                 function() return NS.charte.FondComplet() end, function(v) NS.charte.PoserFondComplet(v) end,
                 function() ecran.Montrer("reglages") end)
             contenu.listeFond:SetPoint("LEFT", contenu.libelleFond, "RIGHT", 10, 0)
-            contenu.listeFondSuivis = S.ListeDeroulante(contenu, { { "gris", L.SETTING_BG_GREY }, { "parchemin", L.SETTING_BG_PARCHMENT } },
+            contenu.listeFondSuivis = ListeCraft(S, contenu, { { "gris", L.SETTING_BG_GREY }, { "parchemin", L.SETTING_BG_PARCHMENT } },
                 function() return NS.charte.FondDesSuivis and NS.charte.FondDesSuivis() or "gris" end,
                 function(v) if NS.charte.PoserFondDesSuivis then NS.charte.PoserFondDesSuivis(v) end end,
                 function() ecran.Montrer("reglages") end)
             contenu.listeFondSuivis:SetPoint("LEFT", contenu.libelleFondSuivis, "RIGHT", 10, 0)
             -- Le panneau du menu de gauche, commun a la suite.
             contenu.libellePanneau = contenu:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            contenu.listePanneau = S.ListeDeroulante(contenu, function() return S.OptionsPanneau() end,
+            contenu.listePanneau = ListeCraft(S, contenu, function() return S.OptionsPanneau() end,
                 function() return S.PanneauChoisi() end, function(v) S.PoserPanneau(v) end,
                 function() ecran.Montrer("reglages") end)
             -- Parametrage de l'interface : un titre, et la case du reglage par defaut.
@@ -1901,7 +1973,7 @@ local function RendreReglages(contenu)
             end)
             -- Compositions : fond, fond des suivis et panneau, enregistres ensemble.
             contenu.libelleCompo = contenu:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            contenu.listeCompo = S.ListeDeroulante(contenu, function() return S.OptionsComposition() end,
+            contenu.listeCompo = ListeCraft(S, contenu, function() return S.OptionsComposition() end,
                 function() return S.CompositionChoisie() end, function(v) S.AppliquerComposition(v) end,
                 function() ecran.Montrer("reglages") end)
             contenu.libelleSauver = contenu:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -3669,7 +3741,7 @@ PoserChoixDeProjet = function(contenu, idRecette, nomRecette, y, retrait)
     -- La liste des destinations.
     local liste = A["ajout:liste"]
     if not liste and S and S.ListeDeroulante then
-        liste = S.ListeDeroulante(contenu, function()
+        liste = ListeCraft(S, contenu, function()
             local o = {}
             for _, c in ipairs(NS.actions.Destinations(ecran.choixAjout)) do
                 table.insert(o, { c.cle, c.nouveau and (L.PROJECTS_NEW_WITH .. "...") or c.nom })
@@ -3914,11 +3986,12 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
                 rienDeConnu and OR or nil, aligne)
             for k, e in ipairs(aApprendre) do
                 if k > 6 then break end
-                local nature = catalogue.CommentApprendre(e.r)
-                local ou = ((nature == "RECIPES_HOW_TRAINER" or nature == "RECIPES_HOW_VENDOR") and NS.avisRang and NS.avisRang.TexteFormateur)
-                    and NS.avisRang.TexteFormateur(e.r) or (nature and L[nature] or "")
+                local o = PoserOrigine(nil, e.r)
+                local ou = o and o.texte or ""
                 local icone = e.r.objetProduit and NS.Appeler(NS.jeu.iconeObjet, e.r.objetProduit) or nil
-                index, y = LigneSimple(contenu, index, y, icone, tostring(e.r.nom or e.r.id), string.format(L.PROG_LEARN_WHERE, e.requis, ou))
+                local l
+                index, y, l = LigneSimple(contenu, index, y, icone, tostring(e.r.nom or e.r.id), string.format(L.PROG_LEARN_WHERE, e.requis, ou))
+                if l then PoserOrigine(l, e.r) end
             end
         end
     end
@@ -4120,10 +4193,12 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
             local g = NS.base.ReglagesGeneraux()
             g.plansARelever = type(g.plansARelever) == "table" and g.plansARelever or {}
             for _, etape in ipairs(maintenant) do
-                local nature, lignesSrc = catalogue.CommentApprendre(etape.recette)
-                -- A droite : le plan deja en main, sinon comment l'obtenir et
-                -- son prix releve a l'hotel des ventes (releve a chaque passage).
-                local droite = ((((nature) == "RECIPES_HOW_TRAINER" or (nature) == "RECIPES_HOW_VENDOR") and NS.avisRang and NS.avisRang.TexteFormateur) and NS.avisRang.TexteFormateur(etape.recette) or L[nature or ""] or "")
+                local nature = catalogue.CommentApprendre(etape.recette)
+                -- A droite : l'origine (icone ronde et texte court), ou le
+                -- plan deja en main, et son prix releve a l'hotel des ventes.
+                local o = PoserOrigine(nil, etape.recette)
+                local lignesSrc = o and o.lignes or {}
+                local droite = o and o.texte or ""
                 local okP, _, possede = pcall(catalogue.PlanPossede, etape.recette)
                 if okP and possede then
                     droite = string.format(L.GOAL_LEARN_HAVE, possede)
@@ -4139,6 +4214,7 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
                 index, y, l = LigneSimple(contenu, index, y, "Interface\\Icons\\INV_Misc_Book_09",
                     tostring(etape.recette.nom or "?"), droite)
                 if l then
+                    PoserOrigine(l, etape.recette)
                     l.total:SetTextColor(0.31, 0.82, 0.41)
                     l:EnableMouse(true)
                     local titreA = etape.recette.nom
@@ -4431,13 +4507,16 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
               if etape.apprendre then
                 -- Apprendre la recette, a son tour dans le parcours : ou, et a
                 -- quel rang. Au survol, toutes les sources connues.
-                local nature, lignesSrc = catalogue.CommentApprendre(etape.recette)
+                local nature = catalogue.CommentApprendre(etape.recette)
+                local o = PoserOrigine(nil, etape.recette)
+                local lignesSrc = o and o.lignes or {}
                 local l
                 index, y, l = LigneSimple(contenu, index, y, "Interface\\Icons\\INV_Misc_Book_09",
                     string.format(L.GUIDE_LEARN, etape.recette.nom or "?"),
                     etape.faite and ("|cff4fd16a" .. (L.PROG_STEP_DONE or "Fait") .. "|r")
-                    or (string.format(L.GUIDE_LEARN_AT, etape.rangRequis or etape.de) .. "  " .. ((((nature) == "RECIPES_HOW_TRAINER" or (nature) == "RECIPES_HOW_VENDOR") and NS.avisRang and NS.avisRang.TexteFormateur) and NS.avisRang.TexteFormateur(etape.recette) or L[nature or ""] or "")))
+                    or (string.format(L.GUIDE_LEARN_AT, etape.rangRequis or etape.de) .. "  " .. (o and o.texte or "")))
                 if l then
+                    PoserOrigine(l, etape.recette)
                     l.total:SetTextColor(0.31, 0.82, 0.41)
                     l:EnableMouse(true)
                     local titreA = etape.recette.nom
@@ -4682,6 +4761,8 @@ end
 
 -- ---------------------------------------------------------------------------
 -- Mes recettes : deux tableaux, chacun avec ses colonnes et leurs titres.
+-- (Les icones d'origine servent aussi aux etapes « apprendre » de Monter
+-- un metier : voir PoserOrigine plus bas.)
 --   Recettes connues : Recette | points sûrs, probables, peu probables |
 --     Réalisable | Créer, +
 --   À apprendre : Recette | les mêmes points | Rang requis | Où l'apprendre
@@ -4701,45 +4782,6 @@ local X_POINTS = X_ETAT + COL_ETAT + ECART_COL
 local X_ORIGINE = X_POINTS + 3 * COL_POINT + ECART_COL
 local X_USAGES = X_ORIGINE + COL_ORIGINE + ECART_COL
 local LARGEUR_DROITE = X_USAGES + COL_USAGES + ECART_COL
-
--- Les icones des origines, prises dans le jeu : une par facon d'apprendre.
-local ICONES_ORIGINE = {
-    formateur = "Interface\\Icons\\INV_Misc_Book_11",
-    vendeur = "Interface\\Icons\\INV_Misc_Coin_02",
-    caisses = "Interface\\Icons\\INV_Crate_02",
-    quete = "Interface\\Icons\\INV_Misc_Note_01",
-    butin = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01",
-    enMain = "Interface\\Icons\\INV_Scroll_03",
-    autre = "Interface\\Icons\\INV_Misc_QuestionMark",
-}
-local ORDRE_ORIGINES = { "formateur", "vendeur", "caisses", "quete", "butin", "enMain" }
-
--- Une icone ronde dans l'anneau dore du jeu (fond sombre, icone en rond).
-local function IconeRonde(parent, taille)
-    local f = CreateFrame("Frame", nil, parent)
-    f:SetSize(taille, taille)
-    f.fond = f:CreateTexture(nil, "BACKGROUND")
-    f.fond:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
-    f.fond:SetPoint("CENTER")
-    f.fond:SetSize(taille * 19 / 24, taille * 19 / 24)
-    f.t = f:CreateTexture(nil, "ARTWORK")
-    f.t:SetPoint("CENTER")
-    f.t:SetSize(taille * 16 / 24, taille * 16 / 24)
-    f.t:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    if f.CreateMaskTexture then
-        local m = f:CreateMaskTexture()
-        if m then
-            m:SetTexture("Interface\\Masks\\CircleMaskScalable", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-            m:SetAllPoints(f.t)
-            f.t:AddMaskTexture(m)
-        end
-    end
-    f.anneau = f:CreateTexture(nil, "OVERLAY")
-    f.anneau:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
-    f.anneau:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
-    f.anneau:SetSize(taille * 41 / 24, taille * 41 / 24)
-    return f
-end
 
 -- Les colonnes d'une ligne (créées une fois, cachées par PoserLigne).
 local function ColonnesRecette(ligne)
@@ -4915,7 +4957,7 @@ local function RendreRecettes(contenu)
     local S = _G.CoreSuite
     local origineVoulue = OrigineRecettes(ligneMetier)
     if S and S.ListeDeroulante and not contenu.listeOrigine then
-        contenu.listeOrigine = S.ListeDeroulante(contenu, function()
+        contenu.listeOrigine = ListeCraft(S, contenu, function()
             local o = { { "toutes", L.ORIGIN_ALL } }
             for _, g in ipairs(ORDRE_ORIGINES) do table.insert(o, { g, L["ORIGIN_SHORT_" .. g] or g }) end
             return o
@@ -4923,10 +4965,6 @@ local function RendreRecettes(contenu)
             function(v) PoserOrigineRecettes(ecran.ongletCourantLigne, v) end,
             function() ecran.Montrer(ecran.page) end)
         contenu.listeOrigine:SetWidth(170)
-        -- Plus discrete : un peu plus petite, texte de la taille des cases.
-        contenu.listeOrigine:SetScale(0.82)
-        local bouton = select(1, contenu.listeOrigine:GetChildren())
-        if bouton and bouton.libelle then bouton.libelle:SetFontObject("GameFontHighlightSmall") end
     end
     if contenu.listeOrigine then
         contenu.listeOrigine:ClearAllPoints()
@@ -5531,7 +5569,7 @@ local function RendreBanquiers(contenu)
     -- Sans banquier, elle est la seule chose a faire ; ensuite, elle s'ouvre
     -- depuis l'onglet Nouveau, au bout des onglets.
     if not z.nommer and S and S.ListeDeroulante then
-        z.nommer = S.ListeDeroulante(z, function()
+        z.nommer = ListeCraft(S, z, function()
             local o = {}
             -- Une seule fois chaque nom : une ancienne fiche au meme nom
             -- (royaume vide ou provisoire) ne s'y ajoute pas.
