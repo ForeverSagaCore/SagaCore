@@ -194,6 +194,23 @@ local function PageAujourdhui()
             end
             page.bPrec = Fleche(-1, largeur - 30)
             page.bSuiv = Fleche(1, largeur)
+            -- Mettre l'app a jour : le jeu n'ecrit ses sauvegardes qu'au
+            -- rechargement ; un clic prepare les donnees et recharge
+            -- l'interface (quelques secondes). Rien n'est envoye nulle part.
+            page.bMaj = O.Bouton(page.cadre, 160, function()
+                pcall(NS.export.Ecrire)
+                if _G.ReloadUI then _G.ReloadUI() end
+            end)
+            page.bMaj:ClearAllPoints()
+            page.bMaj:SetPoint("RIGHT", page.bPrec, "LEFT", -12, 0)
+            page.bMaj:SetScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_TOP")
+                GameTooltip:SetText("|cff9aa4b3CalendarCore|r")
+                GameTooltip:AddLine(T("Prépare vos données pour l'app et la page web, puis recharge l'interface (quelques secondes). Rien n'est envoyé sur Internet.",
+                    "Prepares your data for the app and the web page, then reloads the interface (a few seconds). Nothing is sent over the Internet."), 1, 1, 1, true)
+                GameTooltip:Show()
+            end)
+            page.bMaj:SetScript("OnLeave", function() GameTooltip:Hide() end)
             page.intro = O.Detail(28)
             -- Les jours de la semaine.
             local entete = CreateFrame("Frame", nil, page.cadre)
@@ -259,6 +276,7 @@ local function PageAujourdhui()
             F.jour = F.jour or aujourdhui
             local m = F.mois
             page.tMois:SetText(string.format("%s %d", NomDuMois(m.mois), m.annee))
+            page.bMaj:SetText(T("Mettre à jour l'app", "Update the app"))
 
             -- Les activites du personnage, jour par jour, sur les 6 semaines.
             local premier = Midi(m.annee, m.mois, 1)
