@@ -226,7 +226,7 @@ if not _G.SagaCoreUnifieur then
     end)
 end
 
-local VERSION = 168
+local VERSION = 169
 
 local Suite = _G.CoreSuite
 if Suite and (Suite.version or 0) >= VERSION then
@@ -2652,6 +2652,11 @@ do
         local f = Suite.fenetreInfo
         if not (f and f:IsShown()) then return end
         local onglet = Suite.infoOnglet or "aide"
+        -- Un autre onglet : on repart du haut (au clic comme a la manette).
+        if f.ongletRendu ~= onglet then
+            if f.ongletRendu and f.defilement then f.defilement:SetVerticalScroll(0) end
+            f.ongletRendu = onglet
+        end
         if f.titre then f.titre:SetText(LibelleInfo(onglet)) end
         local pad = ManetteActive()
         for rang, b in ipairs(f.onglets) do
@@ -8427,6 +8432,8 @@ function Suite.ListeDeroulante(parent, options, lire, poser, apres, focus)
                 it.texte:SetPoint("LEFT", 28, 0)
                 it.texte:SetPoint("RIGHT", -8, 0)
                 it.texte:SetJustifyH("LEFT")
+                -- Une option par ligne : jamais sur deux lignes.
+                it.texte:SetWordWrap(false)
                 it:SetScript("OnClick", function(self) local fct = self.choisir l:Hide() if fct then fct() end end)
                 l.items[i] = it
             end
@@ -8722,11 +8729,22 @@ function Suite.FenetreAPages(o)
         local O = {}
         O.LARGEUR = LARGEUR_C
         O.X = X_DROITE
+        -- Deux niveaux seulement : les titres (rubriques, sous-titres) au
+        -- bord, sur le debut du filet ; tout le reste (explications,
+        -- libelles, cases, lignes) en retrait de 16, comme les parametres de
+        -- QuestCore. Les controles se calent a 10 du bord droit des rangees.
+        O.RETRAIT = 16
+        O.DROITE = -10
+        -- Largeur des textes en retrait : ils s'arretent au bord des controles.
+        local LARGEUR_TEXTE = LARGEUR_C - 20 - O.RETRAIT
         local function Focus(objet) table.insert(page.focus, objet) return objet end
-        function O.Placer(objet, hauteur, ecart)
+        -- Chaque element pose est note (sa place, son ecart) : au rendu, un
+        -- element cache ne laisse pas de trou (voir Recomposer).
+        function O.Placer(objet, hauteur, ecart, x)
             page.y = page.y + (ecart or 0)
             objet:ClearAllPoints()
-            objet:SetPoint("TOPLEFT", page.cadre, "TOPLEFT", 0, -page.y)
+            objet:SetPoint("TOPLEFT", page.cadre, "TOPLEFT", x or 0, -page.y)
+            table.insert(page.places, { objet = objet, hauteur = hauteur, ecart = ecart or 0, x = x or 0, y0 = page.y, y = page.y })
             page.y = page.y + hauteur
             return objet
         end
@@ -8737,36 +8755,41 @@ function Suite.FenetreAPages(o)
             local t = page.cadre:CreateFontString(nil, "OVERLAY", "GameFontNormal")
             t:SetJustifyH("LEFT")
             local filet = page.cadre:CreateTexture(nil, "ARTWORK")
-            O.Placer(t, 22, page.y > 0 and 8 or 0)
+            O.Placer(t, 34, page.y > 0 and 8 or 0)
             filet:ClearAllPoints()
             filet:SetPoint("TOPLEFT", t, "TOPLEFT", 0, -22)
             filet:SetSize(LARGEUR_C - 10, 1)
-            page.y = page.y + 12
             table.insert(page.sections, { t, filet })
             return t
         end
+        -- Un texte de la page : en retrait, comme les explications.
         function O.Texte(hauteur, police)
             local t = page.cadre:CreateFontString(nil, "OVERLAY", police or "GameFontHighlightSmall")
-            t:SetWidth(LARGEUR_C - 20)
+            t:SetWidth(LARGEUR_TEXTE)
             t:SetJustifyH("LEFT")
             t:SetWordWrap(true)
+            return O.Placer(t, hauteur or 18, 6, O.RETRAIT)
+        end
+        -- Un sous-titre dans une rubrique (un groupe de lignes) : au bord,
+        -- sous le debut du titre, sur une seule ligne.
+        function O.SousTitre(hauteur)
+            local t = page.cadre:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+            t:SetWidth(LARGEUR_C - 20)
+            t:SetJustifyH("LEFT")
+            t:SetWordWrap(false)
             return O.Placer(t, hauteur or 18, 6)
         end
         -- Explication sous un reglage : plus petite, en retrait.
         function O.Detail(hauteur)
             -- Police des textes explicatifs : la charte les met a 40 %.
             local t = page.cadre:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-            t:SetWidth(LARGEUR_C - 60)
+            t:SetWidth(LARGEUR_TEXTE)
             t:SetJustifyH("LEFT")
             t:SetWordWrap(true)
-            O.Placer(t, hauteur or 28, 2)
-            t:ClearAllPoints()
-            t:SetPoint("TOPLEFT", page.cadre, "TOPLEFT", 16, -(page.y - (hauteur or 28)))
-            return t
+            return O.Placer(t, hauteur or 28, 2, O.RETRAIT)
         end
         -- Une ligne de reglage : libelle en petit, en retrait de 16 (comme
         -- les parametres de QuestCore), controle cale a droite ; 30 points.
-        O.RETRAIT = 16
         function O.Rangee(hauteur, police)
             local r = CreateFrame("Frame", nil, page.cadre)
             r:SetSize(LARGEUR_C - 10, hauteur or 24)
@@ -8855,15 +8878,76 @@ function Suite.FenetreAPages(o)
         return O
     end
 
+    -- Tout ce qu'une page dessine vit dans son propre cadre : la page
+    -- cachee, tout ce qu'elle porte l'est aussi, sans liste de Hide() a
+    -- tenir a la main. Un element pose par erreur directement dans le
+    -- contenu commun (il resterait visible sur toutes les pages) est
+    -- rattache au cadre de la page qui l'a cree.
+    local connus = {}
+    local function Rattacher(page)
+        for _, e in ipairs({ contenu:GetChildren() }) do
+            if not connus[e] then
+                connus[e] = true
+                if page and e ~= page.cadre then pcall(e.SetParent, e, page.cadre) end
+            end
+        end
+        for _, r in ipairs({ contenu:GetRegions() }) do
+            if not connus[r] then
+                connus[r] = true
+                if page and r.SetParent then pcall(r.SetParent, r, page.cadre) end
+            end
+        end
+    end
     for _, page in ipairs(o.pages) do
         page.cadre = CreateFrame("Frame", nil, contenu)
+        connus[page.cadre] = true
         page.cadre:SetPoint("TOPLEFT", contenu, "TOPLEFT", 0, 0)
         page.cadre:SetSize(LARGEUR_C, 1)
         page.cadre:Hide()
-        page.focus, page.y, page.sections, page.controles = {}, 0, {}, {}
+        page.focus, page.y, page.sections, page.controles, page.places = {}, 0, {}, {}, {}
         page.O = Outils(page)
         page.construire(page, page.O)
         page.hauteur = page.y
+        Rattacher(page)
+    end
+
+    -- Recompose une page qui ne donne pas sa hauteur elle-meme : les
+    -- elements poses par les outils se suivent, et un element cache ne
+    -- garde pas sa place (aucun trou, des ecarts toujours egaux). Si la page
+    -- a deplace elle-meme un de ces elements, rien ne bouge (rend nil).
+    -- libre = false : chaque element revient a sa place d'origine.
+    local function Intact(page, p)
+        local e = p.objet
+        if not (e.GetNumPoints and e:GetNumPoints() == 1) then return false end
+        local point, rel, relPoint, x, y = e:GetPoint(1)
+        return point == "TOPLEFT" and rel == page.cadre and relPoint == "TOPLEFT"
+            and math.abs((x or 0) - p.x) < 0.5 and math.abs((y or 0) + p.y) < 0.5
+    end
+    local function Recomposer(page, libre)
+        local places = page.places or {}
+        for _, p in ipairs(places) do
+            if libre and not Intact(page, p) then return nil end
+        end
+        local y = 0
+        for _, p in ipairs(places) do
+            if libre or Intact(page, p) then
+                local cible
+                if not libre then cible = p.y0
+                elseif p.objet:IsShown() then
+                    y = y + p.ecart
+                    cible = y
+                    y = y + p.hauteur
+                else
+                    cible = y
+                end
+                if cible ~= p.y then
+                    p.objet:ClearAllPoints()
+                    p.objet:SetPoint("TOPLEFT", page.cadre, "TOPLEFT", p.x, -cible)
+                    p.y = cible
+                end
+            end
+        end
+        return y
     end
 
     local function PageCourante()
@@ -8901,9 +8985,34 @@ function Suite.FenetreAPages(o)
             for _, p in ipairs(o.pages) do if p.cle == cle and b.texte then b.texte:SetText(p.libelle()) end end
             Suite.MarquerLigneDeMenu(b, choisi)
         end
+        -- Une autre page : on repart du haut, et l'element choisi a la
+        -- manette sur l'ancienne page est relache (surbrillance, infobulle).
+        if w.pageRendue ~= page then
+            if w.pageRendue then
+                defilement:SetVerticalScroll(0)
+                if w.RelacherFocus then pcall(w.RelacherFocus) end
+            end
+            w.pageRendue = page
+        end
         for _, p in ipairs(o.pages) do p.cadre:SetShown(p == page) end
+        local avant = page.hauteur
+        page.hauteur = nil
         local ok, souci = pcall(page.rendre, page, page.O)
         if not ok and Suite.Prive() then print("|cffffd100SagaCore|r " .. tostring(souci)) end
+        Rattacher(page)
+        -- Une page qui pose sa hauteur dispose elle-meme son contenu ; les
+        -- autres sont recomposees (rien de cache ne laisse de trou).
+        if page.hauteur ~= nil then
+            if not page.dynamique then
+                page.dynamique = true
+                pcall(Recomposer, page, false)
+            end
+        elseif page.dynamique then
+            page.hauteur = avant
+        else
+            local okR, h = pcall(Recomposer, page, true)
+            page.hauteur = (okR and h) or avant or page.y
+        end
         contenu:SetHeight(math.max(page.hauteur + 10, 1))
         page.cadre:SetHeight(math.max(page.hauteur + 10, 1))
         local parchemin = charte.Fond and charte.Fond() == "parchemin"
@@ -8974,6 +9083,7 @@ function Suite.FenetreAPages(o)
         end
         focus = nil
     end
+    w.RelacherFocus = Relacher
     local function Boite(e)
         local l, b, wd, h = e:GetLeft(), e:GetBottom(), e:GetWidth(), e:GetHeight()
         if not (l and b and wd and h) then return nil end
@@ -9485,6 +9595,7 @@ local function FenetreMacrosPages()
                       end
                   end
                   page.vide:SetText(#perso == 0 and TR("Aucune macro pour l'instant : rapatriez-en une plus bas, ou écrivez-en une.", "No macro yet : bring one in below, or write one.") or "")
+                  page.vide:SetShown(#perso == 0)
                   page.t2:SetText(TR("Écrire une macro ici", "Write a macro here"))
                   page.rNouvelle.nom:SetText(TR("Nouvelle macro", "New macro"))
                   page.bNouvelle:SetText(TR("Écrire", "Write"))
@@ -9600,10 +9711,10 @@ local function FenetreInterface()
                   page.intro = O.Detail(40)
                   page.rDefaut = O.Rangee()
                   page.cDefaut = O.Case(page.rDefaut, function(oui) Suite.PoserParDefaut(oui and true or false) end)
-                  page.cDefaut:SetPoint("RIGHT", page.rDefaut, "RIGHT", -8, 0)
+                  page.cDefaut:SetPoint("RIGHT", page.rDefaut, "RIGHT", -10, 0)
                   page.rFonduM = O.Rangee()
                   page.cFonduM = O.Case(page.rFonduM, function(oui) Suite.PoserFonduEnMarche(oui and true or false) end)
-                  page.cFonduM:SetPoint("RIGHT", page.rFonduM, "RIGHT", -8, 0)
+                  page.cFonduM:SetPoint("RIGHT", page.rFonduM, "RIGHT", -10, 0)
                   page.rFond = O.Rangee()
                   page.lFond = O.Liste(page.rFond, function() return C() and C().OptionsDeFond() or {} end,
                       function() return C() and C().FondComplet() end, function(v) if C() then C().PoserFondComplet(v) end end)

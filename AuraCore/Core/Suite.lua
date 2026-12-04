@@ -226,7 +226,7 @@ if not _G.SagaCoreUnifieur then
     end)
 end
 
-local VERSION = 168
+local VERSION = 169
 
 local Suite = _G.CoreSuite
 if Suite and (Suite.version or 0) >= VERSION then
