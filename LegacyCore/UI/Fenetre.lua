@@ -132,6 +132,19 @@ local function Poser(contenu, index, y, o)
     l:SetPoint("TOPLEFT", contenu, "TOPLEFT", 0, -y)
     l:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", 0, -y)
     local x = 2 + (o.retrait or 0)
+    -- Une ligne reprise d'un rendu precedent repart de zero : ni clic, ni
+    -- decoupe d'icone, ni ombre d'un nom de personnage laissee par l'autre.
+    l:SetScript("OnClick", nil)
+    l:SetAlpha(1)
+    l.icone:SetTexCoord(0, 1, 0, 1)
+    l.icone:SetVertexColor(1, 1, 1)
+    l.gauche:SetShadowColor(0, 0, 0, 1)
+    l.gauche:SetShadowOffset(1, -1)
+    -- Le filet d'un titre part du debut de son texte : rien ne depasse a
+    -- gauche, rien ne commence avant lui.
+    l.filet:ClearAllPoints()
+    l.filet:SetPoint("BOTTOMLEFT", l, "BOTTOMLEFT", x, 0)
+    l.filet:SetPoint("BOTTOMRIGHT", l, "BOTTOMRIGHT", -8, 0)
     l.bandeau:SetShown(o.bandeau == true)
     l.cadreVisage:Hide()
     l.visage:Hide()
@@ -216,7 +229,7 @@ end
 
 local NOMS_ARBRES = { metiers = "TREE_PROFESSIONS", aventure = "TREE_ADVENTURE", ressources = "TREE_RESOURCES" }
 
-local DessinerArbres, PoserVisage
+local DessinerArbres, PoserVisage, ViderContenu
 -- ---------------------------------------------------------------------------
 -- Arbres dessines : une case par talent, a sa place
 -- ---------------------------------------------------------------------------
@@ -447,7 +460,10 @@ DessinerArbres = function(contenu, arbres, y, disponibles)
     for _, l in ipairs(g.lignes) do l:Hide() end
     for _, p in ipairs(g.pointes) do p:Hide() end
     for _, t in ipairs(g.titres) do t.fs:Hide() t.filet:Hide() t.droite:Hide() end
-    local largeur = (contenu:GetWidth() or 760) - 8
+    -- Les arbres commencent au debut du titre de la page (2), comme toutes
+    -- les lignes, et s'arretent au meme bord droit qu'avant.
+    local X0 = 2
+    local largeur = (contenu:GetWidth() or 760) - 8 - X0
     -- Dans l'ordre du jeu, sans les arbres vides.
     local ORDRE = { aventure = 1, ressources = 2, metiers = 3 }
     local tries = {}
@@ -476,13 +492,13 @@ DessinerArbres = function(contenu, arbres, y, disponibles)
     local k = pas / PAS_T
     local hauteur = HAUT_TITRE_T + 10 + (maxRang - 1) * PAS_T * k + BOUTON_T * k + 14
     g:SetScale(k)
-    g:SetSize(largeur / k, hauteur / k)
+    g:SetSize((largeur + X0) / k, hauteur / k)
     g:ClearAllPoints()
     g:SetPoint("TOPLEFT", contenu, "TOPLEFT", 0, -y / k)
     local n0, nl = 0, 0
     for rang, pl in ipairs(plans) do
         local a, parId = pl.arbre, {}
-        local gauche = (rang - 1) * (colonnePage + ECART_ARBRES)
+        local gauche = X0 + (rang - 1) * (colonnePage + ECART_ARBRES)
         -- Le titre de l'arbre et ses points, comme une rubrique.
         local t = TitreTalents(contenu, g, rang)
         t.fs:ClearAllPoints()
@@ -738,7 +754,8 @@ local function RendreDefis(contenu, index, y)
         end
     end
     index = index + 1
-    y = Titre(contenu, index, y + 6, L.CHALLENGES_TRADES, true)
+    -- Meme espace avant chaque bloc : celui de Titre, rien de plus.
+    y = Titre(contenu, index, y, L.CHALLENGES_TRADES, true)
     for _, m in ipairs(d.metiers) do
         local morceaux = {}
         for _, pal in ipairs(m.paliers) do table.insert(morceaux, Palier(pal.fait, pal.palier, m.meilleur and m.meilleur.rang)) end
@@ -856,9 +873,10 @@ end
 
 local function DessinerHistogramme(contenu, p, y)
     local h = Histogramme(contenu)
-    local largeur = contenu:GetWidth() or 760
+    -- Au debut du titre (2), comme les lignes de la page.
+    local largeur = (contenu:GetWidth() or 760) - 2
     h:ClearAllPoints()
-    h:SetPoint("TOPLEFT", contenu, "TOPLEFT", 0, -y)
+    h:SetPoint("TOPLEFT", contenu, "TOPLEFT", 2, -y)
     h:SetSize(largeur, HAUTEUR_HISTO + 16)
     local t = NS.base.TempsParNiveau(p.cle)
     local plusLong = 1
@@ -1127,6 +1145,14 @@ local function Memoire()
     return LegacyCoreDB.memoire
 end
 
+-- Cache tout ce qui est pose dans le contenu (lignes, arbres, fleches,
+-- histogramme, bouton, textes) : un element ajoute un jour a une page ne
+-- peut plus rester affiche sur les autres par oubli.
+ViderContenu = function(contenu)
+    for _, enfant in ipairs({ contenu:GetChildren() }) do enfant:Hide() end
+    for _, region in ipairs({ contenu:GetRegions() }) do region:Hide() end
+end
+
 function fen.Rendre()
     if not cadre or not cadre:IsShown() then return end
     local m = Memoire()
@@ -1147,21 +1173,10 @@ function fen.Rendre()
         if cadre.parchemin then cadre.parchemin.Montrer(parchemin) end
 
         local contenu = cadre.contenu
-        for _, l in ipairs(contenu.lignes or {}) do
-            l:Hide()
-            l:SetScript("OnClick", nil)
-            if l.icone then l.icone:SetTexCoord(0, 1, 0, 1) end
-        end
-        for _, c in ipairs(contenu.cases or {}) do c:Hide() end
-        for _, l in ipairs(contenu.liens or {}) do CacherLien(l) end
-        for _, t in ipairs(contenu.titresArbres or {}) do t:Hide() if t.bandeau then t.bandeau:Hide() end end
-        if contenu.grilleTalents then
-            local g = contenu.grilleTalents
-            g:Hide()
-            for _, t in ipairs(g.titres) do t.fs:Hide() t.filet:Hide() t.droite:Hide() end
-        end
-        if contenu.histo then contenu.histo:Hide() end
-        if contenu.boutonHeritage then contenu.boutonHeritage:Hide() end
+        -- Tout ce qu'une page a pose dans le contenu disparait avant la
+        -- suivante, sans liste a tenir : chaque page remontre ce qu'elle
+        -- utilise.
+        ViderContenu(contenu)
         local p = etat.cle and NS.base.Personnage(etat.cle)
         local index, y = 0, 0
         if cadre.titre then
