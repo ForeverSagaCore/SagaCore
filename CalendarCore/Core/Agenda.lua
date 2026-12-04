@@ -6,7 +6,8 @@ local _, NS = ...
 -- recente gagne. Une suppression est retenue 60 jours, puis oubliee.
 --
 --   CalendarCoreDB.agenda[id] = { modifie, date, duree, type, faite,
---     supprimee, perso, cible, detail }
+--     supprimee, perso, cible, detail, objectif }
+--   objectif : le rang vise (craft, monter un metier) ou la quantite (farming).
 --   CalendarCoreDB.imports[somme] = date : les codes deja appliques.
 
 NS.agenda = {}
@@ -47,6 +48,7 @@ function A.Fusionner(liste)
                 modifie = a.modifie, date = a.date, duree = a.duree, type = a.type,
                 faite = a.faite and true or nil, supprimee = a.supprimee and true or nil,
                 perso = a.perso, cible = a.cible, detail = a.detail,
+                objectif = ((tonumber(a.objectif) or 0) > 0) and a.objectif or nil,
             }
         end
     end

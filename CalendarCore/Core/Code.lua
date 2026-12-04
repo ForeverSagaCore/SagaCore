@@ -60,7 +60,7 @@ local function Morceau(a)
     return table.concat({
         a.id, string.format("%d", a.modifie or 0), string.format("%d", a.date or 0), string.format("%d", a.duree or 60),
         a.type, drapeaux, Coder(a.perso), Coder(a.cible), Coder(a.detail),
-    }, ",")
+    }, ",") .. (((tonumber(a.objectif) or 0) > 0) and ("," .. string.format("%d", a.objectif)) or "")
 end
 
 -- Toutes les activites en un code (ordre par date).
@@ -89,7 +89,8 @@ function C.Decoder(code)
         if #liste >= C.MAX_ACTIVITES then return nil, "trop d'activites" end
         local champs = {}
         for v in string.gmatch(morceau .. ",", "([^,]*),") do table.insert(champs, v) end
-        if #champs ~= 9 then return nil, "activite mal formee" end
+        -- 9 champs, ou 10 avec l'objectif (rang vise ou quantite).
+        if #champs ~= 9 and #champs ~= 10 then return nil, "activite mal formee" end
         local id = string.lower(champs[1])
         if not string.match(id, "^" .. string.rep("%x", 32) .. "$") then return nil, "identifiant invalide" end
         local modifie = Entier(champs[2], 0, 4102444800)
@@ -111,6 +112,7 @@ function C.Decoder(code)
             faite = string.find(drapeaux, "f", 1, true) ~= nil,
             supprimee = string.find(drapeaux, "s", 1, true) ~= nil,
             perso = perso, cible = cible, detail = detail,
+            objectif = champs[10] and Entier(champs[10], 0, 999999) or nil,
         })
     end
     return liste, nil, string.lower(somme)

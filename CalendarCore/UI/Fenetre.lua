@@ -27,6 +27,17 @@ local function NomDuType(t)
     return T("Suite de quêtes", "Quest chain")
 end
 F.NomDuType = NomDuType
+-- L'objectif apres le titre, en gris : « jusqu'au rang 225 », « x40 ».
+function F.TexteObjectif(a)
+    local n = tonumber(a and a.objectif) or 0
+    if n <= 0 then return "" end
+    if a.type == "craft" or a.type == "metier" then
+        return "  |cffb3b3b3" .. string.format(T("jusqu'au rang %d", "up to rank %d"), n) .. "|r"
+    elseif a.type == "farming" then
+        return "  |cffb3b3b3x" .. n .. "|r"
+    end
+    return ""
+end
 local function Duree(min)
     min = tonumber(min) or 0
     if min < 60 then return string.format("%d min", min) end
@@ -199,6 +210,8 @@ local function PageAujourdhui()
             -- l'interface (quelques secondes). Rien n'est envoye nulle part.
             page.bMaj = O.Bouton(page.cadre, 160, function()
                 pcall(NS.export.Ecrire)
+                -- La fenetre se rouvre apres le rechargement.
+                A.Base().rouvrir = true
                 if _G.ReloadUI then _G.ReloadUI() end
             end)
             page.bMaj:ClearAllPoints()
@@ -358,7 +371,7 @@ local function PageAujourdhui()
                 l:SetPoint("RIGHT", zone, "RIGHT", 0, 0)
                 l.icone:SetTexture(ICONES[a.type] or ICONES.quetes)
                 l.heure:SetText(date("%H:%M", a.date or 0))
-                l.titre:SetText((a.detail and a.detail ~= "") and a.detail or NomDuType(a.type))
+                l.titre:SetText(((a.detail and a.detail ~= "") and a.detail or NomDuType(a.type)) .. F.TexteObjectif(a))
                 l.duree:SetText(Duree(a.duree))
                 l.fait:SetText(T("Fait", "Done"))
                 l.case.id = a.id

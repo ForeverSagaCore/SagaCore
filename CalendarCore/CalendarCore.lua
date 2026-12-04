@@ -47,6 +47,14 @@ cadre:SetScript("OnEvent", function(_, ev)
         local ok, souci = pcall(LireBoite)
         if not ok then NS.base.NoterIncident("boite", souci) end
         if C_Timer and C_Timer.After then C_Timer.After(6, function() pcall(Rappel) end) end
+        -- Rechargee par « Mettre à jour l'app » : la fenetre se rouvre.
+        local d = A.Base()
+        if d.rouvrir then
+            d.rouvrir = nil
+            if C_Timer and C_Timer.After and NS.fenetre then
+                C_Timer.After(0.5, function() pcall(NS.fenetre.Ouvrir) end)
+            end
+        end
     elseif ev == "PLAYER_LOGOUT" then
         NS.export.Ecrire()
     end
