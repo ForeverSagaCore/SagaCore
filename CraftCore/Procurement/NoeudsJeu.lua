@@ -94,13 +94,20 @@ function noeudsJeu.ZonesOu(objet, niveau)
 end
 
 -- Le meme en une ligne : « Strangleronce 30-45, Arathi 30-40 », chaque
--- tranche a la couleur de difficulte du jeu pour ce niveau. `maxi` zones.
-function noeudsJeu.TexteZones(objet, maxi, niveau)
+-- tranche a la couleur de difficulte du jeu pour ce niveau (vert facile,
+-- or a son niveau, orange un peu haut, rouge trop haut). `parchemin` :
+-- les memes couleurs, foncees, lisibles sur le parchemin. `maxi` zones.
+local TEINTES = {
+    sombre = { "40c040", "ffd100", "ff8040", "ff4040" },
+    parchemin = { "1f6b1f", "7a5200", "a04000", "9a1010" },
+}
+function noeudsJeu.TexteZones(objet, maxi, niveau, parchemin)
     niveau = tonumber(niveau) or tonumber(NS.Appeler(NS.Lecture("UnitLevel"), "player")) or 60
+    local t = parchemin and TEINTES.parchemin or TEINTES.sombre
     local morceaux = {}
     for i, e in ipairs(noeudsJeu.ZonesOu(objet, niveau)) do
         if i > (maxi or 3) then break end
-        local c = niveau >= e.max and "40c040" or (niveau >= e.min and "ffd100" or (niveau + 5 >= e.min and "ff8040" or "ff4040"))
+        local c = niveau >= e.max and t[1] or (niveau >= e.min and t[2] or (niveau + 5 >= e.min and t[3] or t[4]))
         table.insert(morceaux, e.nom .. " |cff" .. c .. e.min .. "-" .. e.max .. "|r")
     end
     return table.concat(morceaux, ", ")

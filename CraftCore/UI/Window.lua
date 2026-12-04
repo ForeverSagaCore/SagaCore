@@ -4575,7 +4575,8 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
                 if prix then droite = string.format(L.GATHER_AH_UNIT, NS.marchands.Monnaie(prix)) .. droite end
                 local l
                 index, y, l = LigneSimple(contenu, index, y, Icone(e.objet), "x" .. e.n .. "  " .. Nom(e.objet), droite)
-                local ou = N and N.TexteZones and N.TexteZones(e.objet, 3) or ""
+                local parchemin = NS.charte and NS.charte.Fond and NS.charte.Fond() == "parchemin"
+                local ou = N and N.TexteZones and N.TexteZones(e.objet, 3, nil, parchemin) or ""
                 if l then
                     l:EnableMouse(true)
                     local objet, n = e.objet, e.n
@@ -4592,7 +4593,13 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
                     local ls
                     index, y, ls = LigneSimple(contenu, index, y, nil, string.format(L.GATHER_WHERE, ou), "")
                     retraitCourant = retraitCourant - RETRAIT_PAR_NIVEAU
-                    if ls then ls.nom:SetTextColor(0.75, 0.75, 0.75) ls.nom.couleurPropre = true end
+                    -- Encre brune pleine sur le parchemin, gris clair sur fond
+                    -- sombre (sans transparence : les tranches en couleur
+                    -- restent franches).
+                    if ls then
+                        if parchemin then ls.nom:SetTextColor(0.28, 0.22, 0.15) else ls.nom:SetTextColor(0.8, 0.8, 0.8) end
+                        ls.nom.couleurPropre = true
+                    end
                 end
             end
             local metierVise = cleObjectif
