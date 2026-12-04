@@ -1,6 +1,6 @@
 # SagaCore Companion : feuille de route
 
-Mise à jour : 4 décembre 2026.
+Mise à jour : 5 décembre 2026.
 
 ## Fait (non publié)
 
@@ -9,6 +9,7 @@ Mise à jour : 4 décembre 2026.
 - App iPhone : 9 défauts corrigés, nouvel accueil au design du site, polices du site.
 - App Mac : lit l'export de CalendarCore, renvoie les « Fait » à l'iPhone, pose l'agenda dans la boîte aux lettres jeu fermé.
 - Web app au design du site (maquette fonctionnelle, lit vos vraies sauvegardes).
+- App iPhone sans app Mac (étape 1) : dossier du jeu choisi une fois dans Fichiers, relu à chaque ouverture, agenda renvoyé par la boîte aux lettres. À compiler.
 
 ## À faire maintenant (dans l'ordre)
 
