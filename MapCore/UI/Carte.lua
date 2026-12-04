@@ -1259,16 +1259,56 @@ end
 -- Art de la zone
 -- ---------------------------------------------------------------------------
 
+-- Une tuile reprise (d'un plan de donjon, d'une autre carte) repart de
+-- zero : sa couche, sans decoupe ni teinte.
 local function Tuile(liste, rang, couche)
     local t = liste[rang]
     if not t then
         t = vue.toile:CreateTexture(nil, couche or "BACKGROUND")
         liste[rang] = t
     end
+    t:SetDrawLayer(couche or "BACKGROUND")
+    t:SetTexCoord(0, 1, 0, 1)
+    t:SetVertexColor(1, 1, 1)
     return t
 end
 
 local function Cacher(liste) for _, t in ipairs(liste) do t:Hide() end end
+
+-- Tout ce qui se pose sur la carte, en un seul endroit : art, reperes de
+-- quetes, services, objectifs, reperes, lieux de recolte, personnages,
+-- clignotant, fleche et trajet. Le plan d'un donjon ou une carte sans
+-- dessin n'en garde aucun de la carte precedente. avecPlan : les reperes du
+-- plan aussi.
+local RangerPinPlan
+local function ViderToile(avecPlan)
+    Cacher(vue.toile.tuiles) Cacher(vue.toile.revelees) Cacher(vue.toile.explorees)
+    for i = 1, vue.enService do vue.reperes[i]:Hide() end
+    vue.enService = 0
+    for _, b in ipairs(vue.services or {}) do
+        if b.anim then b.anim:Stop() end
+        b:SetAlpha(1)
+        b:Hide()
+    end
+    vue.nServices = 0
+    for _, b in ipairs(vue.objectifs or {}) do b:Hide() end
+    vue.nObjectifs = 0
+    for _, b in ipairs(vue.miens or {}) do b:Hide() if b.zone then b.zone:Hide() end end
+    vue.nMiens = 0
+    for _, b in ipairs(vue.lieux or {}) do b:Hide() end
+    vue.nLieux = 0
+    for _, b in ipairs(vue.persos or {}) do b:Hide() end
+    vue.nPersos = 0
+    if vue.clignote then
+        if vue.clignote.anim then vue.clignote.anim:Stop() end
+        vue.clignote:Hide()
+    end
+    if calque then calque.fleche:Hide() for _, t in ipairs(calque.points or {}) do t:Hide() end end
+    if avecPlan then
+        for _, pin in ipairs(vue.pinsPlan or {}) do RangerPinPlan(pin) end
+        vue.nPlan = 0
+    end
+end
 
 local function PoserFond(idCarte)
     Cacher(vue.toile.tuiles)
@@ -1558,7 +1598,8 @@ local function PoserReperes(idCarte)
             end
             local coords = _G.CLASS_ICON_TCOORDS and p.classe and _G.CLASS_ICON_TCOORDS[p.classe]
             b.icone:SetTexture("Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES")
-            if coords then b.icone:SetTexCoord(coords[1], coords[2], coords[3], coords[4]) end
+            if coords then b.icone:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+            else b.icone:SetTexCoord(0, 1, 0, 1) end
             local perso = p
             b:SetScript("OnEnter", function(self)
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -1636,7 +1677,9 @@ local function LigneMenu(rang)
     local ok, case = pcall(CreateFrame, "CheckButton", nil, l, "UICheckButtonTemplate")
     if ok and case then
         case:SetSize(18, 18)
-        case:SetPoint("LEFT", l, "LEFT", 2, 0)
+        -- En retrait sous le titre, comme le texte des autres lignes : rien
+        -- ne depasse a gauche du titre.
+        case:SetPoint("LEFT", l, "LEFT", 10, 0)
         case:EnableMouse(false)
         l.case = case
     end
@@ -1986,6 +2029,10 @@ local function PanneauItin()
     p.titre:SetPoint("LEFT", p.ligneTitre, "LEFT", 2, 0)
     p.filet = p.ligneTitre:CreateTexture(nil, "ARTWORK")
     NS.charte.Filet(p.filet, p.ligneTitre)
+    -- Le filet part du debut du titre (2) : rien ne depasse a gauche.
+    p.filet:ClearAllPoints()
+    p.filet:SetPoint("BOTTOMLEFT", p.ligneTitre, "BOTTOMLEFT", 2, 0)
+    p.filet:SetPoint("BOTTOMRIGHT", p.ligneTitre, "BOTTOMRIGHT", -8, 0)
     p.aide = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     p.aide:Hide()
     p.lignes = {}
@@ -2170,7 +2217,8 @@ local function RendreMenu(idCarte)
         -- sa tranche, et le trait dessous, sur toute la largeur.
         t:SetFontObject("GameFontNormal")
         t:ClearAllPoints()
-        t:SetPoint("TOPLEFT", menu.liste, "TOPLEFT", 12, -(y + 4))
+        -- Au meme retrait que les lignes (10).
+        t:SetPoint("TOPLEFT", menu.liste, "TOPLEFT", 10, -(y + 4))
         t:SetText(texte)
         t:SetTextColor(couleur[1], couleur[2], couleur[3])
         t:Show()
@@ -2193,7 +2241,7 @@ local function RendreMenu(idCarte)
         if l.case and case ~= nil then
             l.case:Show()
             l.case:SetChecked(case)
-            l.texte:SetPoint("LEFT", l, "LEFT", 22, 0)
+            l.texte:SetPoint("LEFT", l, "LEFT", 30, 0)
         else
             if l.case then l.case:Hide() end
             l.texte:SetPoint("LEFT", l, "LEFT", 10, 0)
@@ -2627,7 +2675,7 @@ local ICONES_PLAN = {
     joueur = "Interface\\WorldMap\\WorldMapArrow",
 }
 -- Un repere du plan qu'on range : son portrait retourne au journal.
-local function RangerPinPlan(b)
+RangerPinPlan = function(b)
     if b.portrait then
         local FDJ = _G.ForeverDungeonJournal_NS
         if type(FDJ) == "table" and FDJ.ReleasePortrait then pcall(FDJ.ReleasePortrait, b.icone) end
@@ -2667,19 +2715,7 @@ end
 
 -- Pose le plan ; rend largeur, hauteur, etage, nombre d'etages.
 local function PoserPlan(cle, d)
-    Cacher(vue.toile.tuiles) Cacher(vue.toile.revelees) Cacher(vue.toile.explorees)
-    for i = 1, vue.enService do vue.reperes[i]:Hide() end
-    vue.enService = 0
-    for _, b in ipairs(vue.services or {}) do b:Hide() end
-    vue.nServices = 0
-    for _, b in ipairs(vue.miens or {}) do b:Hide() if b.zone then b.zone:Hide() end end
-    vue.nMiens = 0
-    for i = 1, (vue.nLieux or 0) do if vue.lieux[i] then vue.lieux[i]:Hide() end end
-    vue.nLieux = 0
-    for i = 1, (vue.nPersos or 0) do if vue.persos[i] then vue.persos[i]:Hide() end end
-    vue.nPersos = 0
-    if vue.clignote then vue.clignote:Hide() end
-    if calque then calque.fleche:Hide() for _, t in ipairs(calque.points or {}) do t:Hide() end end
+    ViderToile(false)
     local n = #d.floors
     -- L'etage ou est le personnage, quand le jeu le dit.
     local ici = NS.Appeler(Lecture("C_Map.GetBestMapForUnit"), "player")
@@ -2746,6 +2782,8 @@ local function PoserPlan(cle, d)
         if b.icone.SetMask then pcall(b.icone.SetMask, b.icone, "") end
         b.icone:SetTexture(ICONES_PLAN[genre])
         b.icone:SetTexCoord(0, 1, 0, 1)
+        -- La fleche du personnage tourne : un repere repris ne garde pas son cap.
+        if b.icone.SetRotation then pcall(b.icone.SetRotation, b.icone, 0) end
         b.anneau:Hide()
         local taille = 18
         if genre == "boss" then
@@ -3003,14 +3041,7 @@ function page.Rendre(parent, basDroite, menuParent, menuHaut, mere)
     if idCarte then largeur, hauteur = PoserFond(idCarte) end
     vue.compte = {}
     if not largeur then
-        Cacher(vue.toile.tuiles) Cacher(vue.toile.revelees) Cacher(vue.toile.explorees)
-        for i = 1, vue.enService do vue.reperes[i]:Hide() end
-        vue.enService = 0
-        for _, b in ipairs(vue.services or {}) do b:Hide() end
-        vue.nServices = 0
-        for _, b in ipairs(vue.objectifs or {}) do b:Hide() end
-        vue.nObjectifs = 0
-        if calque then calque.fleche:Hide() for _, t in ipairs(calque.points or {}) do t:Hide() end end
+        ViderToile(true)
         vue.vide:SetText(L.NO_MAP)
         vue.vide:Show()
         vue.largeur = nil

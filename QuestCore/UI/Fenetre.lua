@@ -82,17 +82,41 @@ local function Ligne(contenu, index)
     NS.charte.Filet(l.filet, l)
     l.filet:SetColorTexture(0.54, 0.39, 0.17, 0.6)
     NS.charte.PoliceStable(l.gauche)
+    -- Ce qui fait la ligne de base ; tout ce qui s'y ajoute a la demande
+    -- (boutons, barre, rond, surlignage, bouton du journal...) est cache a
+    -- chaque nouvelle pose.
+    l.deBase = {}
+    for _, r in ipairs({ l:GetRegions() }) do l.deBase[r] = true end
     contenu.lignes[index] = l
     return l
+end
+
+-- Une ligne reprise d'un rendu precedent repart de zero : ses ajouts caches,
+-- son icone sans decoupe ni teinte, pleine opacite.
+local function RemettreAZero(l)
+    for _, enfant in ipairs({ l:GetChildren() }) do enfant:Hide() end
+    for _, r in ipairs({ l:GetRegions() }) do
+        if not l.deBase[r] then r:Hide() end
+    end
+    l.icone:SetTexCoord(0, 1, 0, 1)
+    l.icone:SetDesaturated(false)
+    l.icone:SetVertexColor(1, 1, 1)
+    l.icone:SetSize(16, 16)
+    l:SetAlpha(1)
 end
 
 -- Pose une ligne : retrait, marqueur de depliage, icone, textes, clic.
 local function Poser(contenu, index, y, options)
     local l = Ligne(contenu, index)
+    RemettreAZero(l)
     l:ClearAllPoints()
     l:SetPoint("TOPLEFT", contenu, "TOPLEFT", 0, -y)
     l:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", 0, -y)
     local x = 2 + (options.retrait or 0)
+    -- Le filet d'un titre part du debut du titre : rien ne depasse a gauche.
+    l.filet:ClearAllPoints()
+    l.filet:SetPoint("BOTTOMLEFT", l, "BOTTOMLEFT", x, 0)
+    l.filet:SetPoint("BOTTOMRIGHT", l, "BOTTOMRIGHT", -8, 0)
     l.marqueur:ClearAllPoints()
     l.marqueur:SetPoint("LEFT", l, "LEFT", x, 0)
     if options.depliable then
@@ -103,7 +127,6 @@ local function Poser(contenu, index, y, options)
     else
         l.marqueur:Hide()
     end
-    if l.rond then l.rond:Hide() end
     l.icone:ClearAllPoints()
     l.icone:SetPoint("LEFT", l, "LEFT", x, 0)
     if options.etatQuete ~= nil then
@@ -146,8 +169,6 @@ local function Poser(contenu, index, y, options)
             l.surligne:SetAllPoints()
         end
         l.surligne:Show()
-    elseif l.surligne then
-        l.surligne:Hide()
     end
     local cd = options.couleurDroite or { 0.6, 0.6, 0.6 }
     l.droite:SetTextColor(cd[1], cd[2], cd[3])
@@ -202,13 +223,9 @@ local function Poser(contenu, index, y, options)
         l.barre:Show()
         l.droite:SetText("")
         l.gauche:SetPoint("RIGHT", l.barre, "LEFT", -12, 0)
-    elseif l.barre then
-        l.barre:Hide()
     end
-    if l.journal then l.journal:Hide() end
     -- Rangee de boutons du jeu, de gauche a droite, a la place du texte.
     l.boutons = l.boutons or {}
-    for _, b in ipairs(l.boutons) do b:Hide() end
     local bx = x
     local defs = options.boutons or {}
     -- A droite (sur la ligne d'un titre) : du dernier au premier.
@@ -2297,16 +2314,22 @@ function fen.Rendre()
         local parchemin = NS.charte.Fond() == "parchemin"
         if cadre.parchemin then cadre.parchemin.Montrer(parchemin) end
         local contenu = cadre.contenu
-        for _, l in ipairs(contenu.lignes or {}) do l:Hide() end
-        if contenu.saisieNom then contenu.saisieNom:Hide() end
-        -- Le champ reste pose pendant la saisie (le cacher lui ferait perdre
-        -- la main) ; ailleurs que sur les quetes en cours, il disparait.
-        if contenu.rechercheObjet and not ((etat.page == "quetes" or etat.page == "rendre")
-                and etat.cle and NS.base.PersoParCle(etat.cle)) then
-            contenu.rechercheObjet.case:Hide()
-            contenu.rechercheObjet.champ:Hide()
+        -- Tout ce qu'une page a pose dans le contenu (lignes, champ de
+        -- saisie, liste deroulante, textes...) disparait avant la suivante,
+        -- sans liste a tenir : chaque page remontre ce qu'elle utilise.
+        -- Seul le champ de recherche reste pose pendant la saisie (le cacher
+        -- lui ferait perdre la main) ; ailleurs que sur les quetes en cours,
+        -- il disparait comme le reste.
+        local garder = {}
+        if contenu.rechercheObjet and (etat.page == "quetes" or etat.page == "rendre")
+                and etat.cle and NS.base.PersoParCle(etat.cle) then
+            garder[contenu.rechercheObjet.case] = true
+            garder[contenu.rechercheObjet.champ] = true
         end
-        if contenu.listeNiveau then contenu.listeNiveau:Hide() end
+        for _, enfant in ipairs({ contenu:GetChildren() }) do
+            if not garder[enfant] then enfant:Hide() end
+        end
+        for _, region in ipairs({ contenu:GetRegions() }) do region:Hide() end
         local p = etat.cle and NS.base.PersoParCle(etat.cle)
         local index, y = 0, 0
         if not p then
@@ -2422,6 +2445,18 @@ local function ConstruireReglages(parent)
         b:SetSize(math.max(largeur, (mesure or 0) + 28), 22)
         b:SetPoint("LEFT", ancre, "RIGHT", dx or 6, 0)
         return b
+    end
+    -- Les boutons d'une ligne de reglage, cales a droite comme les listes et
+    -- les cases (le dernier contre le bord), leur libelle a gauche.
+    local function ADroite(...)
+        local suivant
+        for rang = select("#", ...), 1, -1 do
+            local b = select(rang, ...)
+            b:ClearAllPoints()
+            if suivant then b:SetPoint("RIGHT", suivant, "LEFT", -6, 0)
+            else b:SetPoint("TOPRIGHT", panneau, "TOPRIGHT", -8, -y) end
+            suivant = b
+        end
     end
     -- Une valeur reglable par - et + : `lire` et `poser` la tiennent.
     local function Reglage(texte, lire, poser, pas, mini, maxi, format)
@@ -2577,6 +2612,7 @@ local function ConstruireReglages(parent)
         function() return { ancre = NS.suite and NS.suite.Ancree and NS.suite.Ancree("QuestCoreSuivi") or false } end,
         function(v) if NS.suite and NS.suite.PoserAncre then NS.suite.PoserAncre("QuestCoreSuivi", v) end end)
     local centrer = Bouton(L.SET_CENTER_BUTTON, 90, Libelle(L.SET_CENTER), 8)
+    ADroite(centrer)
     centrer:SetScript("OnClick", function() NS.suivi.Centrer() end)
     y = y + 30
     y = y + 8
@@ -2588,6 +2624,7 @@ local function ConstruireReglages(parent)
         function() return { simuGroupe = NS.groupe.Simulation() } end,
         function(v) NS.groupe.PoserSimulation(v) end)
     local avancee = Bouton(L.SET_DEV_STEP_BUTTON, 120, Libelle(L.SET_DEV_STEP), 8)
+    ADroite(avancee)
     avancee:SetScript("OnClick", function()
         if not NS.groupe.SimulerAvancee() then NS.Dire(L.SET_DEV_STEP_NONE) end
     end)
@@ -2611,10 +2648,12 @@ local function ConstruireReglages(parent)
     Reglage(L.SET_BANNER_FADE_TIME, function() return B().fondu end, function(v) B().fondu = v end,
         0.25, 0.25, 3, Secondes)
     local apercu = Bouton(L.SET_BANNER_PREVIEW, 90, Libelle(L.SET_BANNER_TRY), 8)
+    ADroite(apercu)
     apercu:SetScript("OnClick", function() NS.bandeau.Apercu() end)
     y = y + 30
     local placer = Bouton(L.SET_BANNER_MOVE, 90, Libelle(L.SET_BANNER_PLACE), 8)
     local recentrer = Bouton(L.SET_BANNER_CENTER, 90, placer, 8)
+    ADroite(placer, recentrer)
     local function Libeller()
         placer:SetText(NS.bandeau.EnPlacement() and L.SET_BANNER_LOCK or L.SET_BANNER_MOVE)
     end
@@ -2937,11 +2976,13 @@ local function Construire()
     if not okR or not reglages then
         reglages = CreateFrame("ScrollFrame", nil, cadre, "UIPanelScrollFrameTemplate")
     end
-    reglages:SetPoint("TOPLEFT", trait, "TOPRIGHT", ECART_MENU + 4, -4)
+    -- Titres et libelles alignes sur ceux des autres pages (titre a 2,
+    -- libelles a 2 + RETRAIT du bord du contenu).
+    reglages:SetPoint("TOPLEFT", trait, "TOPRIGHT", ECART_MENU + 2, -4)
     reglages:SetPoint("BOTTOMRIGHT", cadre.zone, "BOTTOMRIGHT", -18, 6)
     reglages:EnableMouseWheel(true)
     local panneauReglages = ConstruireReglages(reglages)
-    panneauReglages:SetWidth(LARGEUR - LARGEUR_LISTE - 2 * NS.charte.MARGE - ECART_MENU * 2 - 48)
+    panneauReglages:SetWidth(LARGEUR - LARGEUR_LISTE - 2 * NS.charte.MARGE - ECART_MENU * 2 - 46)
     reglages:SetScrollChild(panneauReglages)
     local PAS = 30
     reglages:SetScript("OnMouseWheel", function(self, sens)
