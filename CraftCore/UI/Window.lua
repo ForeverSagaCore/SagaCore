@@ -478,6 +478,7 @@ local function PoserLigne(ligne, retrait, depliable, deplie, auClic)
     ligne.butee = nil
     if ligne.manque then ligne.manque:Hide() end
     if ligne.palier then ligne.palier:Hide() end
+    if ligne.points then ligne.points:Hide() end
     ligne.quantite:Hide()
     AncrerLibelle(ligne, ligne.sacs)
     ligne.coche:Hide()
@@ -2797,7 +2798,7 @@ end
 -- execute par le jeu hors de notre portee, donc hors de tout filet.
 -- Patron repris du journal de donjon, le meme que dans les reglages.
 local function CasesDeFiltre(contenu)
-    if contenu.caseConnues then return contenu.caseConnues, contenu.caseNonConnues end
+    if contenu.caseConnues then return contenu.caseConnues, contenu.caseNonConnues, contenu.caseApprenables end
 
     local function CreerCase(libelle, largeurClic)
         local case = CreateFrame("CheckButton", nil, contenu, "UICheckButtonTemplate")
@@ -2812,9 +2813,28 @@ local function CasesDeFiltre(contenu)
         return case
     end
 
-    contenu.caseConnues = CreerCase(L.FILTER_KNOWN_BOX, 110)
-    contenu.caseNonConnues = CreerCase(L.FILTER_UNKNOWN_BOX, 130)
-    return contenu.caseConnues, contenu.caseNonConnues
+    contenu.caseConnues = CreerCase(L.FILTER_KNOWN_BOX, 80)
+    contenu.caseApprenables = CreerCase(L.FILTER_LEARNABLE_BOX, 150)
+    contenu.caseNonConnues = CreerCase(L.FILTER_UNKNOWN_ALL_BOX, 150)
+    return contenu.caseConnues, contenu.caseNonConnues, contenu.caseApprenables
+end
+
+-- Le filtre de Mes recettes, par metier : des lettres, « c » connues,
+-- « a » apprenables maintenant, « n » toutes les non apprises.
+local function FiltreRecettes(ligne)
+    local d = CraftCoreDB
+    if type(d) ~= "table" or not ligne then return "ca" end
+    d.reglages = d.reglages or {}
+    d.reglages.recettes = d.reglages.recettes or {}
+    d.reglages.recettes.filtres = d.reglages.recettes.filtres or {}
+    local v = d.reglages.recettes.filtres[tostring(ligne)]
+    return type(v) == "string" and v ~= "" and v or "ca"
+end
+local function PoserFiltreRecettes(ligne, v)
+    local d = CraftCoreDB
+    if type(d) ~= "table" or not ligne then return end
+    FiltreRecettes(ligne)
+    d.reglages.recettes.filtres[tostring(ligne)] = v
 end
 
 -- ---------------------------------------------------------------------------
@@ -4661,46 +4681,47 @@ local function RendreRecettes(contenu)
     local index = 0
     local y = 0
 
-    local caseConnues, caseNonConnues = CasesDeFiltre(contenu)
+    local caseConnues, caseNonConnues, caseApprenables = CasesDeFiltre(contenu)
     local ligneMetierCourant = ecran.ongletCourantLigne
-    local filtreCourant = base.FiltreDuMetier and base.FiltreDuMetier(ligneMetierCourant) or "toutes"
+    local filtreCourant = FiltreRecettes(ligneMetierCourant)
 
-    caseConnues:SetChecked(filtreCourant ~= "nonConnues")
-    caseNonConnues:SetChecked(filtreCourant ~= "connues")
+    caseConnues:SetChecked(filtreCourant:find("c", 1, true) ~= nil)
+    caseApprenables:SetChecked(filtreCourant:find("a", 1, true) ~= nil)
+    caseNonConnues:SetChecked(filtreCourant:find("n", 1, true) ~= nil)
 
     local function Appliquer()
-        local connues = caseConnues:GetChecked() and true or false
-        local nonConnues = caseNonConnues:GetChecked() and true or false
-        -- Tout decocher ne montrerait rien : on garde au moins l'autre coche.
-        if not connues and not nonConnues then
-            connues = true
-            caseConnues:SetChecked(true)
-        end
-        local valeur = "toutes"
-        if connues and not nonConnues then valeur = "connues" end
-        if nonConnues and not connues then valeur = "nonConnues" end
-        base.PoserFiltreDuMetier(ligneMetierCourant, valeur)
+        local v = (caseConnues:GetChecked() and "c" or "") .. (caseApprenables:GetChecked() and "a" or "")
+            .. (caseNonConnues:GetChecked() and "n" or "")
+        -- Tout decocher ne montrerait rien : on garde les connues.
+        if v == "" then v = "c" caseConnues:SetChecked(true) end
+        PoserFiltreRecettes(ligneMetierCourant, v)
         ecran.Montrer(ecran.page)
     end
-    caseConnues:SetScript("OnClick", Appliquer)
-    caseNonConnues:SetScript("OnClick", Appliquer)
-    caseConnues:Show()
-    caseConnues.libelle:Show()
-    caseNonConnues:Show()
-    caseNonConnues.libelle:Show()
+    for _, c in ipairs({ caseConnues, caseApprenables, caseNonConnues }) do
+        c:SetScript("OnClick", Appliquer)
+        c:Show()
+        c.libelle:Show()
+    end
 
-    -- Le metier choisi et son niveau en titre ; la date du releve a droite.
+    -- Le metier choisi en titre ; son rang a droite, en entier.
     local ongletChoisi = fenetre and ecran.metier and fenetre.onglets[ecran.metier]
-    local releve = string.format(L.RECIPES_READ_AT, (CraftCoreDB and CraftCoreDB.recettesReleveLe) or "?")
-    local titreMetier = (ongletChoisi and ongletChoisi.tooltipText and ongletChoisi.tooltipText ~= "") and ongletChoisi.tooltipText or L.NAV_RECIPES
-    index, y = EnTeteDePage(contenu, index, y, titreMetier, releve)
+    local titreMetier = (ongletChoisi and ongletChoisi.libelleParDefaut) or L.NAV_RECIPES
+    local ficheM = base.FicheAffichee and base.FicheAffichee()
+    local sienM = type(ficheM) == "table" and type(ficheM.metiers) == "table" and ficheM.metiers[tostring(ligneMetierCourant)] or {}
+    local rangM = tonumber(sienM.rang)
+    local droiteM = ""
+    if rangM and tonumber(sienM.rangMax) and tonumber(sienM.rangMax) > 0 then droiteM = string.format(L.RECIPES_RANK_OF, rangM, sienM.rangMax)
+    elseif rangM then droiteM = string.format(L.RECIPES_RANK_NOMAX, rangM) end
+    index, y = EnTeteDePage(contenu, index, y, titreMetier, droiteM)
 
     -- Les cases sur leur propre ligne, a gauche : un libelle entier ne se
-    -- coupe jamais, et il y a toute la largeur pour les deux.
+    -- coupe jamais.
     caseConnues:ClearAllPoints()
     caseConnues:SetPoint("TOPLEFT", contenu, "TOPLEFT", 2, -y)
+    caseApprenables:ClearAllPoints()
+    caseApprenables:SetPoint("TOPLEFT", caseConnues, "TOPLEFT", 100, 0)
     caseNonConnues:ClearAllPoints()
-    caseNonConnues:SetPoint("TOPLEFT", caseConnues, "TOPLEFT", 130, 0)
+    caseNonConnues:SetPoint("TOPLEFT", caseApprenables, "TOPLEFT", 170, 0)
     -- Recherche, a droite des cases : quelques lettres ou mots du nom.
     if not contenu.recherche then
         local ok, champ = pcall(CreateFrame, "EditBox", nil, contenu, "SearchBoxTemplate")
@@ -4772,6 +4793,20 @@ local function RendreRecettes(contenu)
     legendeU:Show()
     y = y + HAUTEUR_LIGNE
 
+    -- Legende des chiffres a cote de chaque recette.
+    index = index + 1
+    local legendeP = LigneDeTableau(contenu, index)
+    legendeP:ClearAllPoints()
+    legendeP:SetPoint("TOPLEFT", contenu, "TOPLEFT", 0, -y)
+    legendeP:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", 0, -y)
+    PoserLigne(legendeP, 0, false, false, nil)
+    legendeP.icone:Hide()
+    legendeP.nom:SetFontObject("GameFontDisableSmall")
+    legendeP.nom:SetText(L.RECIPES_POINTS_LEGEND)
+    legendeP.sacs:SetText("") legendeP.banque:SetText("") legendeP.total:SetText("")
+    legendeP:Show()
+    y = y + HAUTEUR_LIGNE
+
     if #liste == 0 then
         CacherLignesAuDela(contenu, index + 1)
         PoserMessage(contenu, L.RECIPES_NONE, y)
@@ -4801,17 +4836,25 @@ local function RendreRecettes(contenu)
     -- Regroupement par emplacement d'equipement. Ce qui ne s'equipe pas passe
     -- en dernier, dans un groupe a part.
     local ligneMetier = ecran.ongletCourantLigne
-    local filtre = base.FiltreDuMetier and base.FiltreDuMetier(ligneMetier) or "toutes"
-    if not (base.Reglages and base.Reglages().afficherNonApprises) and filtre == "toutes" then
-        filtre = "connues"
+    local filtre = FiltreRecettes(ligneMetier)
+    local voirC, voirA, voirN = filtre:find("c", 1, true), filtre:find("a", 1, true), filtre:find("n", 1, true)
+    -- D'ou vient chaque recette pas apprise, calcule une fois par affichage.
+    local origines = {}
+    local function OrigineDe(r)
+        local o = origines[r]
+        if o == nil then
+            local ok, res = pcall(catalogue.Origine, r)
+            o = ok and res or { genre = "autre", lignes = {}, apprenable = false }
+            origines[r] = o
+        end
+        return o
     end
 
     local groupes, ordre = {}, {}
     for _, recette in ipairs(liste) do
       local apprise = catalogue.EstApprise(recette.id)
-      local garder = (filtre == "toutes")
-        or (filtre == "connues" and apprise)
-        or (filtre == "nonConnues" and not apprise)
+      local garder = (voirC and apprise) or (voirN and not apprise)
+        or (voirA and not apprise and OrigineDe(recette).apprenable)
       if garder and #motsCherches > 0 then
           local nom = Simplifier(recette.nom)
           for _, mot in ipairs(motsCherches) do
@@ -4905,7 +4948,8 @@ local function RendreRecettes(contenu)
         local appris = catalogue.EstApprise(recette.id)
         local cleDepli = tostring(recette.id)
         local retraitRecette = RETRAIT_PAR_NIVEAU
-        local depliable = #(recette.composants or {}) > 0 and NS.moteur ~= nil
+        -- Une recette pas apprise se deplie toujours : on y lit ou l'apprendre.
+        local depliable = (#(recette.composants or {}) > 0 and NS.moteur ~= nil) or not appris
         local deplie = depliable and ecran.deplie[cleDepli] == true
         local idRecette = recette.id
         -- Clic gauche : deplier. Clic droit : ajouter a la destination, le
@@ -4942,10 +4986,13 @@ local function RendreRecettes(contenu)
         -- Signal court seulement : le detail des manques se lit en depliant,
         -- sinon il mange la place du nom et le fait couper.
         local etat = ""
-        if not appris then
-            -- Comment elle s'apprend, en un mot, quand le jeu l'a dit.
-            local nature = catalogue.CommentApprendre and catalogue.CommentApprendre(recette)
-            etat = nature and L[nature] or L.RECIPES_NOT_LEARNED
+        local origine = not appris and OrigineDe(recette) or nil
+        if origine then
+            -- D'ou elle vient, en un mot ; le rang requis s'il n'est pas atteint.
+            etat = L["ORIGIN_SHORT_" .. origine.genre] or L.RECIPES_NOT_LEARNED
+            if not origine.apprenable and origine.rangRequis and origine.rangRequis > (rangM or 0) then
+                etat = etat .. ", " .. string.format(L.ORIGIN_RANK_LATER, origine.rangRequis)
+            end
         elseif manques == nil then
             etat = L.RECIPES_UNKNOWN_SHORT
         elseif #manques > 0 then
@@ -4972,7 +5019,22 @@ local function RendreRecettes(contenu)
         Marquer(ligne, appris and manques ~= nil and #manques == 0, "GameFontHighlightSmall",
             recette.objetProduit)
         ligne.total:SetText(etat)
-        -- Palier de progression, aux couleurs du jeu, en coin de l'icone :
+        -- Apprenable maintenant : en vert ; le reste des non apprises en gris.
+        if origine then
+            if origine.apprenable then ligne.total:SetTextColor(0.31, 0.82, 0.41) else ligne.total:SetTextColor(0.6, 0.6, 0.6) end
+        end
+        -- Les points qu'elle peut faire gagner depuis votre rang : surs
+        -- (orange), probables (jaune), peu probables (vert), comme le jeu.
+        local pts = catalogue.PointsPossibles and catalogue.PointsPossibles(recette, rangM or 0)
+        if pts and (pts.surs + pts.probables + pts.peu) > 0 then
+            if not ligne.points then
+                ligne.points = ligne:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                ligne.points:SetJustifyH("RIGHT")
+                ligne.points:SetWordWrap(false)
+            end
+            ligne.points:SetText(string.format("|cffff8040%d|r  |cffffff00%d|r  |cff40bf40%d|r", pts.surs, pts.probables, pts.peu))
+            ligne.points:Show()
+        end
         -- orange point sur, jaune probable, vert peu probable, gris plus rien.
         local palier = appris and PalierDeProgression(recette)
         if palier then
@@ -5001,6 +5063,18 @@ local function RendreRecettes(contenu)
             PoserBoutonFabriquer(ligne, recette, "tout", true)
         end
         PoserUsages(ligne, recette.objetProduit)
+        -- Les points se placent juste a gauche des usages et des boutons ; le
+        -- nom garde toute la place restante.
+        if ligne.points and ligne.points:IsShown() then
+            local voisin = (ligne.usages and ligne.usages[1] and ligne.usages[1]:IsShown() and ligne.usages[1])
+                or ligne.butee or ligne.sacs
+            ligne.points:ClearAllPoints()
+            ligne.points:SetPoint("RIGHT", voisin, "LEFT", -8, 0)
+            ligne.points:SetWidth(64)
+            ligne.nom:ClearAllPoints()
+            ligne.nom:SetPoint("LEFT", ligne.icone, "RIGHT", 6, 0)
+            ligne.nom:SetPoint("RIGHT", ligne.points, "LEFT", -6, 0)
+        end
         -- Au survol : l'objet fabrique, et pour une recette non apprise, comment
         -- l'apprendre, avec les mots du jeu.
         local recetteSurvol = recette
@@ -5046,15 +5120,11 @@ local function RendreRecettes(contenu)
                 NS.inventaire.ComposantsDansLInfobulle(GameTooltip, recetteSurvol, true)
             end
             if not catalogue.EstApprise(recetteSurvol.id) then
+                local o = OrigineDe(recetteSurvol)
                 GameTooltip:AddLine(" ")
-                GameTooltip:AddLine(L.RECIPES_HOW_TITLE, 1, 0.82, 0)
-                local _, lignes = catalogue.CommentApprendre(recetteSurvol)
-                lignes = lignes or {}
-                if #lignes == 0 then
-                    GameTooltip:AddLine(L.RECIPES_HOW_UNKNOWN, 0.6, 0.6, 0.6, true)
-                else
-                    for _, texte in ipairs(lignes) do GameTooltip:AddLine(texte, 1, 1, 1, true) end
-                end
+                GameTooltip:AddLine(L.ORIGIN_TITLE, 1, 0.82, 0)
+                for _, texte in ipairs(o.lignes) do GameTooltip:AddLine(texte, 1, 1, 1, true) end
+                if o.rangRequis then GameTooltip:AddLine(string.format(L.ORIGIN_RANK_NEEDED, o.rangRequis), 0.8, 0.8, 0.8) end
             end
             GameTooltip:Show()
         end)
@@ -5067,6 +5137,28 @@ local function RendreRecettes(contenu)
         -- nouveau projet. Rien n'est ajoute sans ce choix.
         if ecran.choixAjout == idRecette then
             y = PoserChoixDeProjet(contenu, idRecette, recette.nom, y, retraitRecette + 22)
+        end
+
+        -- Depliee et pas apprise : ou l'apprendre, en clair, ligne par ligne.
+        if deplie and origine then
+            local textes = {}
+            for _, t in ipairs(origine.lignes) do table.insert(textes, t) end
+            if origine.rangRequis then table.insert(textes, string.format(L.ORIGIN_RANK_NEEDED, origine.rangRequis)) end
+            for _, t in ipairs(textes) do
+                index = index + 1
+                local l = LigneDeTableau(contenu, index)
+                l:ClearAllPoints()
+                l:SetPoint("TOPLEFT", contenu, "TOPLEFT", 0, -y)
+                l:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", 0, -y)
+                PoserLigne(l, retraitRecette + RETRAIT_PAR_NIVEAU, false, false, nil)
+                l.icone:Hide()
+                l.nom:SetFontObject("GameFontHighlightSmall")
+                l.nom.agrandir = false
+                l.nom:SetText(t)
+                l.sacs:SetText("") l.banque:SetText("") l.total:SetText("")
+                l:Show()
+                y = y + HAUTEUR_LIGNE
+            end
         end
 
         -- Ce qu'elle rapporte a l'hotel des ventes : dans l'infobulle.

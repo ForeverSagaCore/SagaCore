@@ -1595,6 +1595,53 @@ function avisRang.FormateurPour(recette)
         zone = type(info) == "table" and info.name or nil, palier = palier, ligne = ligne }
 end
 
+-- Tous les maitres qui enseignent cette recette : { { nom, zone, id } },
+-- ceux dont on sait qu'ils l'enseignent d'abord, sinon ceux du palier. Le
+-- plus proche en premier quand on le sait.
+function avisRang.FormateursPour(recette)
+    if type(recette) ~= "table" then return {} end
+    local R = NS.recettes
+    local ligne = R and R.MetierDe and R.MetierDe(recette)
+    if not ligne then return {} end
+    local requis = tonumber(R.RangRequis and R.RangRequis(recette)) or 0
+    local palier = (requis > 225 and 225) or (requis > 150 and 150) or 75
+    if not maitres then LireMaitres() end
+    local surs, candidats = {}, {}
+    for _, id in ipairs(MaitresDuPalier(ligne, palier) or (maitres and maitres[ligne]) or {}) do
+        local e = avisRang.Enseigne(id, recette)
+        if e == true then table.insert(surs, id) elseif e == nil then table.insert(candidats, id) end
+    end
+    for id, t in pairs(Enseignements()) do
+        if type(t) == "table" and recette.nom and t[PlierNom(recette.nom)] then
+            local deja = false
+            for _, x in ipairs(surs) do if x == id then deja = true end end
+            if not deja then table.insert(surs, id) end
+        end
+    end
+    local liste = #surs > 0 and surs or candidats
+    local res, vus = {}, {}
+    local proche = avisRang.FormateurPour(recette)
+    if type(proche) == "table" and proche.nom then
+        table.insert(res, { nom = proche.nom, zone = proche.zone, id = proche.id })
+        vus[tostring(proche.id or proche.nom)] = true
+    end
+    for _, id in ipairs(liste) do
+        if not vus[tostring(id)] then
+            vus[tostring(id)] = true
+            local nom = LireDB("NpcDB", id, "name")
+            local zoneNom
+            local spawns = LireDB("NpcDB", id, "spawns")
+            for zone in pairs(type(spawns) == "table" and spawns or {}) do
+                local carte = CarteDeZone(zone)
+                local info = carte and NS.Appeler(NS.Lecture("C_Map.GetMapInfo"), carte)
+                if type(info) == "table" and info.name then zoneNom = info.name break end
+            end
+            if type(nom) == "string" and nom ~= "" then table.insert(res, { nom = nom, zone = zoneNom, id = id }) end
+        end
+    end
+    return res
+end
+
 -- Texte court : « chez <nom> (<zone>) », ou le texte general.
 function avisRang.TexteFormateur(recette)
     -- Patron du camp : son vendeur. Autre recette de marchand : le texte general.

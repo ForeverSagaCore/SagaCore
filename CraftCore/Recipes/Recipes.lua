@@ -1675,6 +1675,85 @@ function recettes.BesoinsDesObjectifs(fiche)
     return besoins
 end
 
+-- Les points qu'une recette peut encore faire gagner a partir d'un rang :
+-- surs (orange), probables (jaune), peu probables (vert). Depuis le rang
+-- requis si on ne l'a pas encore atteint. nil si ses couleurs sont inconnues.
+function recettes.PointsPossibles(recette, rang)
+    local n = recettes.Niveaux(recette)
+    if not (n and n.orange and n.jaune and n.gris) then return nil end
+    local vert = n.vert or math.floor((n.jaune + n.gris) / 2)
+    local depart = math.max(tonumber(rang) or 0, n.orange)
+    return {
+        surs = math.max(0, n.jaune - depart),
+        probables = math.max(0, vert - math.max(depart, n.jaune)),
+        peu = math.max(0, n.gris - math.max(depart, vert)),
+    }
+end
+
+-- D'ou vient une recette pas apprise, pour la page Mes recettes :
+-- { genre = "formateur" | "caisses" | "vendeur" | "quete" | "butin" | "enMain"
+--   | "autre", lignes = { textes complets }, apprenable = vrai si on peut
+--   l'apprendre maintenant, rangRequis }.
+-- Apprenable : rang du metier atteint, et une source ou l'on va l'apprendre
+-- (formateur, vendeur, quete, patron du camp achetable, plan deja en main).
+-- Un butin n'est jamais « apprenable » : il faut d'abord le trouver.
+function recettes.Origine(recette)
+    local L = NS.L
+    local res = { genre = "autre", lignes = {}, apprenable = false }
+    if type(recette) ~= "table" then return res end
+    local ligne = recettes.MetierDe(recette)
+    local fiche = NS.base and NS.base.FicheAffichee and NS.base.FicheAffichee()
+    local sien = type(fiche) == "table" and type(fiche.metiers) == "table" and fiche.metiers[tostring(ligne)] or {}
+    local rang = tonumber(sien.rang) or 0
+    res.rangRequis = recettes.RangRequis(recette)
+    local rangOk = (res.rangRequis or 0) <= rang
+
+    if recettes.EnMain(recette) then
+        res.genre = "enMain"
+        res.apprenable = rangOk
+        table.insert(res.lignes, L.ORIGIN_IN_HAND)
+        return res
+    end
+
+    -- Patron du camp : achete avec la faveur marchande des caisses.
+    local C = NS.commerce
+    local objet = C and C.PatronDeRecette and select(2, pcall(C.PatronDeRecette, recette))
+    if objet and type(fiche) == "table" then
+        res.genre = "caisses"
+        local okP, liste = pcall(C.Patrons, fiche, tonumber(ligne))
+        local e
+        for _, x in ipairs(okP and liste or {}) do if x.objet == objet then e = x break end end
+        local okV, chez = pcall(C.TexteVendeur, recette)
+        table.insert(res.lignes, string.format(L.ORIGIN_CRATES, okV and chez or "?"))
+        if e then
+            if e.prix then table.insert(res.lignes, string.format(e.estime and L.ORIGIN_CRATES_PRICE_EST or L.ORIGIN_CRATES_PRICE, e.prix)) end
+            if (e.palier or 4) > 4 then table.insert(res.lignes, string.format(L.ORIGIN_CRATES_REP, C.NomDuPalier(e.palier))) end
+            if (e.rang or 0) > 0 then res.rangRequis = math.max(res.rangRequis or 0, e.rang) end
+            res.apprenable = e.etat == "achetable"
+        end
+        return res
+    end
+
+    local nature, lignes = recettes.CommentApprendre(recette)
+    if nature == "RECIPES_HOW_TRAINER" then
+        res.genre = "formateur"
+        res.apprenable = rangOk
+        local okF, maitres = pcall(NS.avisRang and NS.avisRang.FormateursPour or function() return {} end, recette)
+        for k, m in ipairs(okF and maitres or {}) do
+            if k > 4 then break end
+            table.insert(res.lignes, string.format(L.ORIGIN_TRAINER, m.nom, m.zone or "?"))
+        end
+        if #res.lignes == 0 then table.insert(res.lignes, L.ORIGIN_TRAINER_ANY) end
+        return res
+    end
+    if nature == "RECIPES_HOW_VENDOR" then res.genre = "vendeur" res.apprenable = rangOk
+    elseif nature == "RECIPES_HOW_QUEST" then res.genre = "quete" res.apprenable = rangOk
+    elseif nature == "RECIPES_HOW_DROP" then res.genre = "butin" end
+    for _, t in ipairs(lignes or {}) do table.insert(res.lignes, t) end
+    if #res.lignes == 0 then table.insert(res.lignes, L.RECIPES_HOW_UNKNOWN) end
+    return res
+end
+
 -- `apprendre` : le parcours peut passer par des recettes pas encore apprises
 -- (chez le formateur, un vendeur, une quete), des que le rang requis est
 -- atteint en chemin. Jamais celles qui ne tombent que sur des monstres.
