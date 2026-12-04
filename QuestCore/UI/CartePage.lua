@@ -819,6 +819,20 @@ end
 
 local function Cacher(liste) for _, t in ipairs(liste) do t:Hide() end end
 
+-- Tout ce qui se pose sur la carte, en un seul endroit : art, reperes de
+-- quetes, reperes de MapCore, lieux de recolte, quete pointee, entree, fleche
+-- et trajet. Une carte sans dessin n'en garde aucun de la precedente.
+local function ViderToile()
+    Cacher(vue.toile.tuiles) Cacher(vue.toile.revelees) Cacher(vue.toile.explorees)
+    for i = 1, vue.enService do vue.reperes[i]:Hide() end
+    vue.enService = 0
+    for _, b in ipairs(vue.mapcore or {}) do b:Hide() end
+    for _, b in ipairs(vue.lieux or {}) do b:Hide() end
+    if vue.pointee then vue.pointee:Hide() end
+    if vue.entree then vue.entree:Hide() end
+    if calque then calque.fleche:Hide() for _, t in ipairs(calque.points or {}) do t:Hide() end end
+end
+
 local function PoserFond(idCarte)
     Cacher(vue.toile.tuiles)
     local couches = NS.Appeler(Lecture("C_Map.GetMapArtLayers"), idCarte)
@@ -1055,7 +1069,9 @@ local function LigneMenu(rang)
     local ok, case = pcall(CreateFrame, "CheckButton", nil, l, "UICheckButtonTemplate")
     if ok and case then
         case:SetSize(20, 20)
-        case:SetPoint("LEFT", l, "LEFT", 2, 0)
+        -- En retrait sous le titre (6), comme le texte des autres lignes :
+        -- rien ne depasse a gauche du titre.
+        case:SetPoint("LEFT", l, "LEFT", 10, 0)
         case:EnableMouse(false)
         l.case = case
     end
@@ -1132,7 +1148,7 @@ local function RendreMenu(idCarte)
         if l.case and case ~= nil then
             l.case:Show()
             l.case:SetChecked(case)
-            l.texte:SetPoint("LEFT", l, "LEFT", 24, 0)
+            l.texte:SetPoint("LEFT", l, "LEFT", 32, 0)
         else
             if l.case then l.case:Hide() end
             l.texte:SetPoint("LEFT", l, "LEFT", 10, 0)
@@ -1361,10 +1377,7 @@ function page.Rendre(parent, basDroite, menuParent, menuHaut)
     if idCarte then largeur, hauteur = PoserFond(idCarte) end
     vue.compte = {}
     if not largeur then
-        Cacher(vue.toile.tuiles) Cacher(vue.toile.revelees) Cacher(vue.toile.explorees)
-        for i = 1, vue.enService do vue.reperes[i]:Hide() end
-        vue.enService = 0
-        if calque then calque.fleche:Hide() for _, t in ipairs(calque.points or {}) do t:Hide() end end
+        ViderToile()
         vue.vide:SetText(L.MAPPAGE_NONE)
         vue.vide:Show()
         vue.largeur = nil
