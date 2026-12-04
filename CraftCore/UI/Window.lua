@@ -7476,7 +7476,8 @@ function ecran.Montrer(cle)
                 if fenetre.contenu.titreInterface.filet then fenetre.contenu.titreInterface.filet:Hide() end
             end
             for _, x in ipairs({ fenetre.contenu.libelleCompo, fenetre.contenu.listeCompo, fenetre.contenu.libelleSauver, fenetre.contenu.sauverCompo,
-                fenetre.contenu.caseDefaut, fenetre.contenu.caseDefaut and fenetre.contenu.caseDefaut.libelle }) do
+                fenetre.contenu.caseDefaut, fenetre.contenu.caseDefaut and fenetre.contenu.caseDefaut.libelle,
+                fenetre.contenu.caseFondu, fenetre.contenu.caseFondu and fenetre.contenu.caseFondu.libelle }) do
                 if x then x:Hide() end
             end
             if fenetre.contenu.listeFondSuivis then fenetre.contenu.listeFondSuivis:Hide() end
