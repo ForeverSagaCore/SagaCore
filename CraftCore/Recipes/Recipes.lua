@@ -1697,7 +1697,18 @@ end
 -- Apprenable : rang du metier atteint, et une source ou l'on va l'apprendre
 -- (formateur, vendeur, quete, patron du camp achetable, plan deja en main).
 -- Un butin n'est jamais « apprenable » : il faut d'abord le trouver.
+local function Court(texte)
+    if type(texte) ~= "string" then return nil end
+    local apres = texte:match(":%s*(.+)$") or texte
+    apres = apres:gsub("%s*%b()%s*$", "")
+    return apres
+end
 function recettes.Origine(recette)
+    local res = recettes.OrigineBrute(recette)
+    if not res.court then res.court = Court(res.lignes[1]) end
+    return res
+end
+function recettes.OrigineBrute(recette)
     local L = NS.L
     local res = { genre = "autre", lignes = {}, apprenable = false }
     if type(recette) ~= "table" then return res end
@@ -1726,7 +1737,10 @@ function recettes.Origine(recette)
         local okV, chez = pcall(C.TexteVendeur, recette)
         table.insert(res.lignes, string.format(L.ORIGIN_CRATES, okV and chez or "?"))
         if e then
-            if e.prix then table.insert(res.lignes, string.format(e.estime and L.ORIGIN_CRATES_PRICE_EST or L.ORIGIN_CRATES_PRICE, e.prix)) end
+            if e.prix then
+                table.insert(res.lignes, string.format(e.estime and L.ORIGIN_CRATES_PRICE_EST or L.ORIGIN_CRATES_PRICE, e.prix))
+                res.court = string.format(L.ORIGIN_CRATES_SHORT, e.prix)
+            end
             if (e.palier or 4) > 4 then table.insert(res.lignes, string.format(L.ORIGIN_CRATES_REP, C.NomDuPalier(e.palier))) end
             if (e.rang or 0) > 0 then res.rangRequis = math.max(res.rangRequis or 0, e.rang) end
             res.apprenable = e.etat == "achetable"
@@ -1741,6 +1755,7 @@ function recettes.Origine(recette)
         local okF, maitres = pcall(NS.avisRang and NS.avisRang.FormateursPour or function() return {} end, recette)
         for k, m in ipairs(okF and maitres or {}) do
             if k > 4 then break end
+            if k == 1 then res.court = m.nom end
             table.insert(res.lignes, string.format(L.ORIGIN_TRAINER, m.nom, m.zone or "?"))
         end
         if #res.lignes == 0 then table.insert(res.lignes, L.ORIGIN_TRAINER_ANY) end
