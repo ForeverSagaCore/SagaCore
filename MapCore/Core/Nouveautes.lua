@@ -2,12 +2,24 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 4000010
+local VERSION = 4000011
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
-    { cle = "s4.0", titre = "4.0 : AuraCore 2 et le centre à la manette", periode = "03/12 au 03/12/2026", resume = "AuraCore devient un compagnon de combat : cycle de sorts en bêta, recharges défensives, consommables autour du portrait, pastille de la cible, tout réglable. Dans toute la suite, la manette contrôle le centre de la fenêtre et rien d'autre.", versions = {
+    { cle = "s4.0", titre = "4.0 : AuraCore 2 et le centre à la manette", periode = "03/12 au 04/12/2026", resume = "AuraCore devient un compagnon de combat : cycle de sorts en bêta, recharges défensives, consommables autour du portrait, pastille de la cible, tout réglable. Dans toute la suite, la manette contrôle le centre de la fenêtre et rien d'autre.", versions = {
+        { v = "4.0.11", date = "04/12/2026", titre = "Recettes apprises suivies, hôtel des ventes sans blocage", blocs = {
+            { "p", "Des corrections : CraftCore suit enfin vos recettes apprises, ne bloque plus l'hôtel des ventes, et LegacyCore arrête de répéter son message de bienvenue." },
+            { "h", "Fabrications (CraftCore)" },
+            { "li", "**Créer** ne s'active qu'à 100 %, recettes obligatoires apprises comprises (la 4.0.10 l'activait trop tôt)." },
+            { "li", "**Une recette apprise** chez le formateur ou dans un livre est notée tout de suite, sans rouvrir la fenêtre du métier." },
+            { "li", "**Mes fabrications** et la fenêtre de CraftCore demandent les mêmes recettes : le suivi ne réclame plus une recette d'un ancien calcul." },
+            { "li", "**Une recette qui ne s'apprend qu'à un rang plus haut** le dit clairement : « Pas avant le rang 175 », et les étapes d'avant se font." },
+            { "li", "**Hôtel des ventes** : plus d'« action bloquée » en fermant la fenêtre. Chercher passe par la recherche du jeu ; Préparer met l'objet dans votre main, à déposer dans la case de vente." },
+            { "h", "Héritage (LegacyCore)" },
+            { "li", "**« Première fois que tu joues… »** ne s'affiche qu'une fois par classe, à la création du personnage." },
+            { "p", "Un bug ? Signalez-le : github.com/ForeverSagaCore/SagaCore/issues" },
+        } },
         { v = "4.0.10", date = "03/12/2026", titre = "Des guides clairs, des suivis courts", blocs = {
             { "p", "Des guides qui disent clairement quoi faire, et des suivis courts : le détail s'ouvre dans l'add-on." },
             { "h", "Quêtes (QuestCore)" },
