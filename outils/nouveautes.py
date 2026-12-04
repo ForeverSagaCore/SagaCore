@@ -127,6 +127,7 @@ TITRES = {
     "4.0.9": "Plus rien d'interdit, plus de panne silencieuse",
     "4.0.10": "Des guides clairs, des suivis courts",
     "4.0.11": "Recettes apprises suivies, hôtel des ventes sans blocage",
+    "4.0.12": "Mes recettes refondue, fenêtres propres dans toute la suite",
 }
 
 # Versions sans fichier de notes : ce qu'elles ont apporte.

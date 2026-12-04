@@ -2,12 +2,31 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 4000011
+local VERSION = 4000012
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
-    { cle = "s4.0", titre = "4.0 : AuraCore 2 et le centre à la manette", periode = "03/12 au 04/12/2026", resume = "AuraCore devient un compagnon de combat : cycle de sorts en bêta, recharges défensives, consommables autour du portrait, pastille de la cible, tout réglable. Dans toute la suite, la manette contrôle le centre de la fenêtre et rien d'autre.", versions = {
+    { cle = "s4.0", titre = "4.0 : AuraCore 2 et le centre à la manette", periode = "03/12 au 05/12/2026", resume = "AuraCore devient un compagnon de combat : cycle de sorts en bêta, recharges défensives, consommables autour du portrait, pastille de la cible, tout réglable. Dans toute la suite, la manette contrôle le centre de la fenêtre et rien d'autre.", versions = {
+        { v = "4.0.12", date = "05/12/2026", titre = "Mes recettes refondue, fenêtres propres dans toute la suite", blocs = {
+            { "p", "Mes recettes refondue dans CraftCore, et des fenêtres propres dans toute la suite : plus rien d'une page ne reste affiché sur une autre." },
+            { "h", "Fabrications (CraftCore)" },
+            { "li", "**Mes recettes** en deux tableaux : les recettes connues, puis celles à apprendre (maintenant ou plus tard). Filtres Connues, Apprenables et Non apprises." },
+            { "li", "**D'où vient chaque recette** : formateur (avec son nom), marchand, caisses du camp (avec leur prix), quête ou butin, avec une icône ronde par origine et un filtre." },
+            { "li", "**Les points** : sûrs, probables ou peu probables, avec les couleurs du jeu." },
+            { "li", "**Monter un métier** : une ligne par recette à fabriquer. Une recette encore à apprendre le dit sur sa ligne, et juste en dessous on voit où l'apprendre, avec « Me guider »." },
+            { "li", "**Les patrons des caisses du camp** entrent dans les plans de métier." },
+            { "li", "**La tournée de récolte** passe par les zones où les matières voulues sont réunies." },
+            { "li", "**Toutes les listes déroulantes** ont la même taille et sont alignées." },
+            { "h", "Combat (AuraCore)" },
+            { "li", "**Le cycle de sorts se dispose comme vous voulez** : place de chaque élément, titre au-dessus ou en dessous, alignement à gauche, au centre ou à droite." },
+            { "h", "Toute la suite" },
+            { "li", "**Plus aucun élément d'une page ne reste sur une autre**, dans CraftCore, QuestCore, MapCore, LegacyCore et GloryCore." },
+            { "li", "**Mêmes retraits, mêmes bords et mêmes espaces** partout, y compris dans AuraCore, ClassCore, PvPCore et FriendsCore." },
+            { "li", "**MapCore** : un plan de donjon ne garde plus les repères de la carte précédente." },
+            { "li", "**FriendsCore** : Auctionator rejoint la liste des add-ons amis." },
+            { "p", "Un bug ? Signalez-le : github.com/ForeverSagaCore/SagaCore/issues" },
+        } },
         { v = "4.0.11", date = "04/12/2026", titre = "Recettes apprises suivies, hôtel des ventes sans blocage", blocs = {
             { "p", "Des corrections : CraftCore suit enfin vos recettes apprises, ne bloque plus l'hôtel des ventes, et LegacyCore arrête de répéter son message de bienvenue." },
             { "h", "Fabrications (CraftCore)" },
