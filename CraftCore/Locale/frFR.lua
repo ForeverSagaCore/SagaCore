@@ -991,6 +991,8 @@ L.GUIDE_AVAILABLE = "disponible"
 L.GUIDE_AVAILABLE_PART = "en partie"
 L.GUIDE_LEARN = "Apprendre : %s"
 L.GUIDE_LEARN_AT = "au rang %d"
+L.GUIDE_LEARN_SUB = "À apprendre au rang %d   %s"
+L.GUIDE_LEARN_FIRST_SHORT = "Apprendre d'abord"
 
 -- Equipement : sources
 L.GEAR_SRC_QUEST = "%s (niv. %d)"

@@ -4696,34 +4696,70 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
             if #segments > 1 then
                 y = Paragraphe(contenu, y + 4, string.format(L.GUIDE_SEGMENT, seg.de, seg.vise), "GameFontNormalSmall", nil, aligne)
             end
-            for _, etape in ipairs(seg.plan.etapes or {}) do
-              if etape.apprendre then
-                -- Apprendre la recette, a son tour dans le parcours : ou, et a
-                -- quel rang. Au survol, toutes les sources connues.
-                local nature = catalogue.CommentApprendre(etape.recette)
-                local o = PoserOrigine(nil, etape.recette)
+            -- Une ligne par recette a fabriquer. Une recette encore a
+            -- apprendre ne fait pas une ligne a part : sous sa ligne, en
+            -- retrait, ou l'apprendre (icone ronde d'origine, comme dans Mes
+            -- recettes) avec son bouton Me guider ; la ligne dit « Apprendre
+            -- d'abord » a la place de Creer.
+            local etapes = seg.plan.etapes or {}
+            local aApprendre, rattachee = {}, {}
+            for i, etape in ipairs(etapes) do
+                if etape.apprendre and etape.recette then
+                    for j = i + 1, #etapes do
+                        local e2 = etapes[j]
+                        if not e2.apprendre and e2.recette and e2.recette.id == etape.recette.id then
+                            aApprendre[j] = etape
+                            rattachee[i] = true
+                            break
+                        end
+                    end
+                end
+            end
+            local function SousLigneApprendre(app)
+                if app.faite then return end
+                local nature = catalogue.CommentApprendre(app.recette)
+                local o = PoserOrigine(nil, app.recette)
                 local lignesSrc = o and o.lignes or {}
-                local l
-                index, y, l = LigneSimple(contenu, index, y, "Interface\\Icons\\INV_Misc_Book_09",
-                    string.format(L.GUIDE_LEARN, etape.recette.nom or "?"),
-                    etape.faite and ("|cff4fd16a" .. (L.PROG_STEP_DONE or "Fait") .. "|r")
-                    or (string.format(L.GUIDE_LEARN_AT, etape.rangRequis or etape.de) .. "  " .. (o and o.texte or "")))
-                if l then
-                    PoserOrigine(l, etape.recette)
-                    l.total:SetTextColor(0.31, 0.82, 0.41)
-                    l:EnableMouse(true)
-                    local titreA = etape.recette.nom
-                    -- Un vrai bouton « Me guider » (formateur ou marchand).
-                    if not etape.faite then PoserBoutonGuider(l, etape.recette, nature) end
-                    l:SetScript("OnEnter", function(self)
+                retraitCourant = retraitCourant + RETRAIT_PAR_NIVEAU
+                local ls
+                index, y, ls = LigneSimple(contenu, index, y, "Interface\\Icons\\INV_Misc_Book_09",
+                    string.format(L.GUIDE_LEARN_SUB, app.rangRequis or app.de or 0, o and o.texte or ""), "")
+                retraitCourant = retraitCourant - RETRAIT_PAR_NIVEAU
+                if ls then
+                    PoserOrigine(ls, app.recette)
+                    PoserBoutonGuider(ls, app.recette, nature)
+                    ls:EnableMouse(true)
+                    local titreA = app.recette.nom
+                    ls:SetScript("OnEnter", function(self)
                         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                         GameTooltip:SetText(titreA or "", 1, 0.82, 0)
-                        for _, t in ipairs(lignesSrc or {}) do GameTooltip:AddLine(t, 1, 1, 1, true) end
+                        for _, t in ipairs(lignesSrc) do GameTooltip:AddLine(t, 1, 1, 1, true) end
                         GameTooltip:Show()
                     end)
-                    l:SetScript("OnLeave", function() GameTooltip:Hide() end)
+                    ls:SetScript("OnLeave", function() GameTooltip:Hide() end)
+                end
+            end
+            for i, etape in ipairs(etapes) do
+              if etape.apprendre then
+                -- Sans fabrication derriere (rare) : la recette seule, en
+                -- ligne principale, puis ou l'apprendre.
+                if not rattachee[i] and not etape.faite then
+                    local objet = etape.recette.objetProduit
+                    local l
+                    index, y, l = LigneSimple(contenu, index, y, objet and Icone(objet), etape.recette.nom or "?", "")
+                    if l and l.manque then
+                        l.manque:ClearAllPoints()
+                        l.manque:SetPoint("RIGHT", l.total, "LEFT", -6, 0)
+                        l.manque:SetText(L.GUIDE_LEARN_FIRST_SHORT)
+                        l.manque:SetTextColor(0.9, 0.3, 0.3)
+                        l.manque:Show()
+                        AncrerLibelle(l, l.manque)
+                    end
+                    SousLigneApprendre(etape)
                 end
               else
+                local app = aApprendre[i]
+                local apprendreDabord = app and not app.faite
                 local objet = etape.recette.objetProduit
                 local rangs = (etape.probable and not etape.faite and (NS.ICONE_CHANCE or "") or "") .. string.format(L.PROG_RANKS, etape.de, etape.a)
                 if etape.probable then
@@ -4740,7 +4776,20 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
                 if l then
                     if etape.faite then l.total:SetTextColor(0.31, 0.82, 0.41)
                     elseif etape.probable then l.total:SetTextColor(1, 0.82, 0) else l.total:SetTextColor(0.31, 0.82, 0.41) end
-                    if not etape.faite and (etape.fois or 0) > 0 then Creer(l, etape.recette, etape.fois) end
+                    if not etape.faite and (etape.fois or 0) > 0 then
+                        Creer(l, etape.recette, etape.fois)
+                        if apprendreDabord and l.fabriquer then
+                            l.fabriquer:SetEnabled(false)
+                            if l.manque then
+                                l.manque:ClearAllPoints()
+                                l.manque:SetPoint("RIGHT", l.fabriquer, "LEFT", -6, 0)
+                                l.manque:SetText(L.GUIDE_LEARN_FIRST_SHORT)
+                                l.manque:SetTextColor(0.9, 0.3, 0.3)
+                                l.manque:Show()
+                                AncrerLibelle(l, l.manque)
+                            end
+                        end
+                    end
                     if objet then
                         l:EnableMouse(true)
                         l:SetScript("OnEnter", function(self)
@@ -4751,6 +4800,7 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
                         l:SetScript("OnLeave", function() GameTooltip:Hide() end)
                     end
                 end
+                if apprendreDabord then SousLigneApprendre(app) end
               end
             end
             end
