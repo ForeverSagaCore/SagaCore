@@ -266,6 +266,8 @@ local function Note(page, i, y, texte)
         n:SetWordWrap(false)
         page.notes[i] = n
     end
+    -- Les notes sont partagees avec Note2 : la police de celle-ci, toujours.
+    n:SetFontObject("GameFontHighlightSmall")
     n:ClearAllPoints()
     n:SetPoint("TOPLEFT", page.zone, "TOPLEFT", RETRAIT, -(y + 4))
     n:SetPoint("RIGHT", page.zone, "RIGHT", -10, 0)
@@ -275,11 +277,14 @@ local function Note(page, i, y, texte)
     return y + HAUTEUR_LIGNE
 end
 
+-- Tout ce qui est pose dans la zone d'une page (lignes, cartes, titres,
+-- notes, rangees de reglage...) disparait avant chaque rendu, sans liste a
+-- tenir : chaque rendu remontre ce qu'il utilise, et rien d'un niveau ou
+-- d'une portee ne reste sous un autre.
 local function ToutCacher(page)
-    for _, l in ipairs(page.lignes or {}) do l:Hide() end
-    for _, t in ipairs(page.titres or {}) do t.fs:Hide() t.filet:Hide() end
-    for _, n in ipairs(page.notes or {}) do n:Hide() end
-    for _, r in ipairs(page.rangeesZone or {}) do r:Hide() end
+    if not page.zone then return end
+    for _, enfant in ipairs({ page.zone:GetChildren() }) do enfant:Hide() end
+    for _, region in ipairs({ page.zone:GetRegions() }) do region:Hide() end
 end
 
 -- ---------------------------------------------------------------------------
@@ -701,9 +706,12 @@ local function Note2(page, nn, texte, y)
         n:SetWordWrap(false)
         page.notes[nn] = n
     end
+    -- Texte explicatif : sa police (la charte le met a 40 %), au retrait des
+    -- explications de la suite (16), comme l'explication sous le titre.
+    n:SetFontObject("GameFontDisableSmall")
     n:ClearAllPoints()
-    n:SetPoint("TOPLEFT", page.zone, "TOPLEFT", 4, -(y + 2))
-    n:SetWidth(page.zone:GetWidth() - 8)
+    n:SetPoint("TOPLEFT", page.zone, "TOPLEFT", RETRAIT, -(y + 2))
+    n:SetWidth(page.zone:GetWidth() - RETRAIT - 10)
     n:SetText(texte)
     n:Show()
     return y + 26
@@ -990,7 +998,8 @@ local function AvantObjectifs(page, O)
     local r = CreateFrame("Frame", nil, page.zone)
     r:SetSize(O.LARGEUR - 10, 26)
     r.nom = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    r.nom:SetPoint("LEFT", r, "LEFT", 4, 0)
+    -- Libelle au retrait des reglages de la suite (16), valeur calee a droite.
+    r.nom:SetPoint("LEFT", r, "LEFT", RETRAIT, 0)
     r.nom:SetJustifyH("LEFT")
     page.rNiveau = r
     O.Curseur(r, 2, 60, 1, function()
@@ -1505,7 +1514,9 @@ local function PageSuite()
             page.rLien = O.Rangee(28)
             local e = CreateFrame("EditBox", nil, page.rLien, "InputBoxTemplate")
             e:SetSize(420, 24)
-            e:SetPoint("LEFT", page.rLien, "LEFT", 6, 0)
+            -- Le cadre du champ deborde de 5 a gauche : son bord tombe au
+            -- retrait des explications (16).
+            e:SetPoint("LEFT", page.rLien, "LEFT", 21, 0)
             e:SetAutoFocus(false)
             e:SetText(ADRESSE_SUITE)
             e:SetCursorPosition(0)
