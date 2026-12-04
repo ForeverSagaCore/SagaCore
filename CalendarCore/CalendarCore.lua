@@ -3,15 +3,25 @@ local _, NS = ...
 -- CalendarCore : demarrage, boite aux lettres, rappel du jour, export.
 --   /agenda (ou /calendarcore)  la fenetre
 --
--- La boite aux lettres : le petit add-on CalendarCoreInbox ne garde qu'un
--- code SCAL1, ecrit par l'app Mac ou la page web pendant que le jeu est
--- ferme. A la connexion, CalendarCore le fusionne dans l'agenda puis la
--- vide ; le jeu sauvegarde ce vide a la deconnexion.
+-- La boite aux lettres : le fichier de l'add-on CalendarCoreInbox, que
+-- l'app ou la page web reecrit avec le code SCAL1 de l'agenda. Le jeu le
+-- relit a chaque /reload et a chaque connexion, meme lance : CalendarCore
+-- fusionne le code dans l'agenda (un code deja recu ne refait rien).
+-- L'ancienne boite (sa sauvegarde, ecrite jeu ferme) reste lue.
 
 local T = NS.T
 local A = NS.agenda
 
 local function LireBoite()
+    local code = _G.CalendarCoreInboxCode
+    if type(code) == "string" and code ~= "" then
+        local d = A.Base()
+        if d.dernierCodeBoite ~= code then
+            local ok, message = A.Importer(code)
+            if ok then d.dernierCodeBoite = code end
+            NS.Dire((ok and T("Agenda reçu : ", "Schedule received : ") or "") .. message)
+        end
+    end
     local boite = _G.CalendarCoreInboxDB
     if type(boite) ~= "table" or type(boite.code) ~= "string" or boite.code == "" then return end
     local ok, message = A.Importer(boite.code)

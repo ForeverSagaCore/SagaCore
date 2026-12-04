@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: CalendarCore |cffaaaaaa(boîte aux lettres)|r
-## Notes: The mailbox of CalendarCore : holds the schedule code written by the Mac app or the web page while the game is closed. Nothing else.
-## Notes-frFR: La boîte aux lettres de CalendarCore : garde le code d'agenda écrit par l'app Mac ou la page web pendant que le jeu est fermé. Rien d'autre.
+## Notes: The mailbox of CalendarCore : holds the schedule code written by the app or the web page, read at each /reload and login. Nothing else.
+## Notes-frFR: La boîte aux lettres de CalendarCore : garde le code d'agenda écrit par l'app ou la page web, relu à chaque /reload et à chaque connexion. Rien d'autre.
 ## Author: ForeverSagaCore
 ## Version: 0.1.0
 ## IconTexture: Interface\Icons\INV_Letter_15

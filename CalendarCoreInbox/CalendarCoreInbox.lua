@@ -1,4 +1,6 @@
--- La boite aux lettres de CalendarCore : ce fichier ne fait rien. Seule sa
--- sauvegarde compte (CalendarCoreInboxDB = { code = "SCAL1:..." }), ecrite
--- par l'app Mac ou la page web pendant que le jeu est ferme, lue puis
--- videe par CalendarCore a la connexion.
+-- La boite aux lettres de CalendarCore. L'app (iPhone ou Mac) ou la page
+-- web reecrit ce fichier avec le code de l'agenda :
+--   CalendarCoreInboxCode = "SCAL1:..."
+-- Le jeu ne l'ecrit jamais : il le relit a chaque /reload et a chaque
+-- connexion, et CalendarCore fusionne le code dans l'agenda. Seule une
+-- chaine est posee ici, verifiee champ par champ a l'import.
