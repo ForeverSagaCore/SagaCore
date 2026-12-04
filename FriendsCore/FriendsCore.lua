@@ -95,6 +95,12 @@ NS.ADDONS = {
       recherche = "QuestieDB",
       role = function() return T("La base de toutes les quêtes du jeu.", "The database of every quest in the game.") end,
       sert = function() return T("QuestCore en a besoin pour les quêtes, les donneurs et les objectifs.", "QuestCore needs it for quests, givers and objectives.") end },
+    { cle = "auctionator", nom = "Auctionator", dossiers = { "Auctionator" },
+      url = "https://www.curseforge.com/wow/addons/auctionator",
+      role = function() return T("Les prix de tout l'hôtel des ventes en un relevé, les listes de courses et la vente rapide.",
+          "Prices of the whole auction house in one scan, shopping lists and quick selling.") end,
+      sert = function() return T("CraftCore prendra ses prix quand il n'a pas de relevé récent, et pourra lui confier vos manques en liste de courses.",
+          "CraftCore will use its prices when it has no recent scan, and can hand it your missing items as a shopping list.") end },
 }
 
 function NS.Etat(a)

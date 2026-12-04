@@ -5,7 +5,7 @@
 ## Author: Forever SagaCore
 ## Version: 4.0.11
 ## IconTexture: Interface\Icons\Spell_Nature_FarSight
-## OptionalDeps: CraftCore, QuestCore, MapCore, LegacyCore, TomTom
+## OptionalDeps: CraftCore, QuestCore, MapCore, LegacyCore, TomTom, Auctionator
 ## SavedVariables: FriendsCoreDB
 
 FriendsCore.lua
