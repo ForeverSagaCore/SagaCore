@@ -7,9 +7,11 @@ local _, NS = ...
 --   recolte { metier = ligne }       les matieres des rangs vises d'un metier ;
 --   recolte { tout = true }          tout ce qui manque (raccourci) ;
 --   marchand { objet = id }          le marchand le plus proche qui le vend.
--- La recolte ne vise que les matieres que le personnage sait recolter, la
--- zone actuelle d'abord, puis le reste du continent ; elle ne s'arrete que
--- quand plus rien ne manque, ou quand le joueur l'arrete.
+-- La recolte ne vise que les matieres que le personnage sait recolter, sur
+-- son continent : d'abord la zone qui reunit le plus de lieux de toutes les
+-- matieres voulues (voir TourneeParZones), puis les suivantes de la meme
+-- facon ; elle ne s'arrete que quand plus rien ne manque, ou quand le
+-- joueur l'arrete.
 
 NS.guidage = NS.guidage or {}
 local guidage = NS.guidage
@@ -103,6 +105,104 @@ local function PrevenirZoneVide(etat, voulus, releveZone, zone)
     end
 end
 
+-- Tournee par zones : on ne suit jamais l'ordre du plan. Pour toutes les
+-- matieres voulues a la fois, chaque zone du continent recoit une note :
+-- pour chaque matiere, la part d'une "zone pleine" (PLEINE_ZONE lieux, ou
+-- tous les lieux connus de la matiere s'il y en a moins) qu'elle offre,
+-- comptee 1 plus la part de la quantite qui manque. La zone la mieux notee
+-- passe d'abord ; entre zones presque aussi bien notees (ECART_NOTE), la
+-- plus proche. On y prend toutes les matieres voulues, le lieu le plus
+-- proche d'abord, puis les zones suivantes sont choisies de la meme facon
+-- sur ce qui reste a couvrir. Une matiere seule dans une zone isolee passe
+-- donc en dernier. La zone choisie reste visee tant qu'elle a des lieux a
+-- visiter, pour que la tournee ne saute pas d'une zone a l'autre.
+local PLEINE_ZONE, ECART_NOTE, MAXI_SUITE = 5, 0.25, 30
+
+local function AvantZone(a, b)
+    local na, nb = tonumber(a.zone), tonumber(b.zone)
+    if na and nb then return na < nb end
+    return tostring(a.zone) < tostring(b.zone)
+end
+
+local function TourneeParZones(points, voulus, depart, etat)
+    local Lx = S().Lieux
+    -- Les lieux par zone, et combien de lieux de chaque matiere.
+    local parZone, groupes = {}, {}
+    for _, l in ipairs(points) do
+        local z = l.zone or "?"
+        local g = parZone[z]
+        if not g then
+            g = { zone = z, points = {}, compte = {} }
+            parZone[z] = g
+            table.insert(groupes, g)
+        end
+        table.insert(g.points, l)
+        g.compte[l.objet] = (g.compte[l.objet] or 0) + 1
+    end
+    table.sort(groupes, AvantZone)
+    -- Ce qu'une zone pleine offre de chaque matiere, et son poids.
+    local total = 0
+    for _, n in pairs(voulus) do total = total + (tonumber(n) or 0) end
+    local plein, poids, reste = {}, {}, {}
+    for objet, n in pairs(voulus) do
+        local meilleur = 0
+        for _, g in ipairs(groupes) do meilleur = math.max(meilleur, g.compte[objet] or 0) end
+        plein[objet] = math.max(1, math.min(meilleur, PLEINE_ZONE))
+        poids[objet] = 1 + (total > 0 and (tonumber(n) or 0) / total or 0)
+        reste[objet] = 1
+    end
+    local function Part(g, objet) return math.min(1, (g.compte[objet] or 0) / plein[objet]) end
+    local function Note(g)
+        local note = 0
+        for objet in pairs(voulus) do note = note + reste[objet] * poids[objet] * Part(g, objet) end
+        return note
+    end
+    local function Ecart(g, depuis)
+        local d = math.huge
+        for _, l in ipairs(g.points) do d = math.min(d, Lx.Distance(depuis, l)) end
+        return d
+    end
+    local function Choisir(restants, depuis)
+        local notes, haute = {}, 0
+        for k, g in ipairs(restants) do notes[k] = Note(g) haute = math.max(haute, notes[k]) end
+        local rang, proche
+        for k, g in ipairs(restants) do
+            if notes[k] >= haute - ECART_NOTE then
+                local d = Ecart(g, depuis)
+                if not proche or d < proche then rang, proche = k, d end
+            end
+        end
+        return rang
+    end
+    local function Couvrir(g)
+        for objet in pairs(voulus) do reste[objet] = reste[objet] * (1 - Part(g, objet)) end
+    end
+    -- La zone visee : celle d'avant si elle a encore des lieux, sinon la
+    -- mieux notee.
+    local restants = {}
+    for _, g in ipairs(groupes) do table.insert(restants, g) end
+    local rang
+    for k, g in ipairs(restants) do if g.zone == etat.zoneVisee then rang = k break end end
+    rang = rang or Choisir(restants, depart)
+    local g = table.remove(restants, rang)
+    etat.zoneVisee = g.zone
+    Couvrir(g)
+    local ordre = Lx.Chaine(g.points, depart, nil, etat.chaine)
+    -- Les zones suivantes, pour la carte : au plus MAXI_SUITE lieux.
+    local suite = 0
+    while #restants > 0 and suite < MAXI_SUITE do
+        local depuis = ordre[#ordre] or depart
+        g = table.remove(restants, Choisir(restants, depuis))
+        Couvrir(g)
+        for _, l in ipairs(Lx.Chaine(g.points, depuis, MAXI_SUITE - suite)) do
+            table.insert(ordre, l)
+            suite = suite + 1
+        end
+    end
+    return ordre
+end
+guidage.TourneeParZones = TourneeParZones
+
 local function LibelleRecolte(p, etat)
     local l = L()
     if p.onglet then
@@ -144,7 +244,7 @@ TYPES.recolte = {
         local brut = Manques(p)
         if not next(brut) then Dire(L().GUIDE_GATHER_NOTHING) return false end
         if not next(Recoltables(brut)) then Dire(L().GUIDE_GATHER_NO_PROFESSION) return false end
-        etat.visites, etat.prevenus, etat.chaine = {}, {}, {}
+        etat.visites, etat.prevenus, etat.chaine, etat.zoneVisee = {}, {}, {}, nil
         return true
     end,
     Reprendre = function(p, etat)
@@ -163,7 +263,7 @@ TYPES.recolte = {
         local lieux = NS.suivi.LieuxDe(voulus)
         local releveZone = {}
         for passe = 1, 2 do
-            local zone, continent = {}, {}
+            local candidats = {}
             for _, l in ipairs(lieux) do
                 local z = Lx.ZoneDe(l.carte)
                 l.zone = z
@@ -172,19 +272,15 @@ TYPES.recolte = {
                     local wx, wy, c = Lx.Monde(l.carte, l.x, l.y)
                     if wx and c == ici.continent then
                         l.wx, l.wy = wx, wy
-                        table.insert(z == ici.zone and zone or continent, l)
+                        table.insert(candidats, l)
                     end
                 end
             end
-            if #zone + #continent > 0 then
+            if #candidats > 0 then
                 PrevenirZoneVide(etat, voulus, releveZone, ici.zone)
-                -- D'abord la zone, depuis le personnage ; puis, depuis le
-                -- dernier lieu de la zone, les plus proches du continent.
-                local ordre = Lx.Chaine(zone, ici, nil, etat.chaine)
-                local depuis = ordre[#ordre] or ici
-                local suite = Lx.Chaine(continent, depuis, 30)
-                for _, l in ipairs(suite) do table.insert(ordre, l) end
-                if #zone == 0 then etat.chaine.visee = ordre[1] and ordre[1].cle end
+                -- La zone qui reunit le plus de lieux des matieres voulues,
+                -- depuis le personnage ; puis les suivantes.
+                local ordre = TourneeParZones(candidats, voulus, ici, etat)
                 for _, l in ipairs(ordre) do
                     l.qui = NomDObjet(l.objet)
                     l.titre = l.qui
@@ -196,8 +292,8 @@ TYPES.recolte = {
                 return ordre, nil, nil, { fait = fait, total = fait + reste }
             end
             -- Tout le continent visite : le circuit recommence (les noeuds
-            -- repoussent).
-            if passe == 1 and next(etat.visites) then etat.visites = {} else break end
+            -- repoussent), depuis la zone la mieux notee.
+            if passe == 1 and next(etat.visites) then etat.visites, etat.zoneVisee = {}, nil else break end
         end
         PrevenirZoneVide(etat, voulus, releveZone, ici.zone)
         -- Aucun lieu connu : le guidage reste, il partira au premier releve.
