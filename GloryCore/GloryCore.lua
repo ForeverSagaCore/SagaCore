@@ -167,6 +167,49 @@ end
 
 -- Apres un changement : les hauts faits du personnage connecte, un peu plus
 -- tard, et ceux obtenus a l'instant sont annonces (trois au plus a la fois).
+-- Le resume des points pour l'app et la page web (lu par CalendarCore) :
+-- obtenus et possibles, en tout et par categorie, pour le compte et pour
+-- chaque personnage. Seulement des nombres.
+local function ResumeDe(portee)
+    local pts, possible, faits, possibles = NS.calcul.Points(portee)
+    local cats = {}
+    for _, x in pairs(faits or {}) do
+        local c = x.cat and cats[x.cat] or nil
+        if x.cat and not c then c = { pts = 0, possible = 0, nombre = 0 } cats[x.cat] = c end
+        if c then c.pts = c.pts + (x.pts or 0) c.nombre = c.nombre + 1 end
+    end
+    for k, v in pairs(possibles or {}) do
+        local cat = type(k) == "string" and k:match("^([^|]+)")
+        if cat then
+            cats[cat] = cats[cat] or { pts = 0, possible = 0, nombre = 0 }
+            cats[cat].possible = cats[cat].possible + (tonumber(v) or 0)
+        end
+    end
+    return { pts = pts or 0, possible = possible or 0, cats = cats }
+end
+local function EcrireResume()
+    local d = NS.base.DB()
+    local r = type(d.resume) == "table" and d.resume or {}
+    r.persos = type(r.persos) == "table" and r.persos or {}
+    local okC, compte = pcall(ResumeDe, "deux")
+    if okC then r.compte = compte end
+    -- Tous les personnages une fois par session, ensuite le connecte seul.
+    local liste = {}
+    if not NS.resumeFait then
+        for _, p in ipairs(NS.persos.Liste()) do table.insert(liste, p.cle) end
+        NS.resumeFait = true
+    else
+        table.insert(liste, NS.ClePersonnage())
+    end
+    for _, cle in ipairs(liste) do
+        local ok, res = pcall(ResumeDe, "perso:" .. cle)
+        if ok then r.persos[cle] = res end
+    end
+    r.maj = NS.Appeler(time)
+    d.resume = r
+end
+NS.EcrireResume = EcrireResume
+
 local function VerifierHautsFaits()
     local cle = NS.ClePersonnage()
     if not cle then return end
@@ -174,6 +217,7 @@ local function VerifierHautsFaits()
     local liste = NS.calcul.nouveaux
     NS.calcul.nouveaux = {}
     for k = 1, math.min(3, #liste) do Annoncer(liste[k]) end
+    Proteger("resume", EcrireResume)
 end
 NS.VerifierHautsFaits = function() Bientot("hautsFaits", 3, VerifierHautsFaits) end
 

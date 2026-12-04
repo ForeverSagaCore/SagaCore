@@ -137,6 +137,18 @@ local function Reputations(g)
     return res
 end
 
+-- Le resume des points de GloryCore (obtenus, possibles, par categorie).
+local function Gloire(r)
+    if not Tab(r) then return nil end
+    local cats = {}
+    for cat, c in pairs(Tab(r.cats) or {}) do
+        if type(cat) == "string" and Tab(c) then
+            cats[Txt(cat, 30)] = { pts = Num(c.pts), possible = Num(c.possible), nombre = Num(c.nombre) }
+        end
+    end
+    return { pts = Num(r.pts), possible = Num(r.possible), cats = cats }
+end
+
 -- Construit l'instantane a partir des sauvegardes des autres add-ons, deja
 -- en memoire. Rien n'est lu ailleurs.
 function E.Construire()
@@ -145,6 +157,8 @@ function E.Construire()
     local c = Tab(CraftCoreDB) and Tab(CraftCoreDB.personnages) or {}
     local m = Tab(MapCoreDB) and Tab(MapCoreDB.persos) or {}
     local l = Tab(LegacyCoreDB) and Tab(LegacyCoreDB.temps) or {}
+    local resume = Tab(GloryCoreDB) and Tab(GloryCoreDB.resume) or {}
+    local resumes = Tab(resume.persos) or {}
     local cles = {}
     for cle in pairs(q) do cles[cle] = true end
     for cle in pairs(g) do cles[cle] = true end
@@ -166,10 +180,11 @@ function E.Construire()
                 zones = zones, suites = suites,
                 metiers = metiers, recoltes = Recoltes(pc),
                 hautsFaits = HautsFaits(pg), reputations = Reputations(pg),
+                gloire = Gloire(resumes[cle]),
             }
         end
     end
-    return { format = E.FORMAT, date = NS.Appeler(time), persos = persos }
+    return { format = E.FORMAT, date = NS.Appeler(time), persos = persos, gloire = Gloire(resume.compte) }
 end
 
 function E.Ecrire()
