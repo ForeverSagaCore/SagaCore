@@ -25,6 +25,13 @@ local RETRAIT_LIBELLE = 10
 -- depli d'une caisse.
 local RETRAIT_PAR_NIVEAU = 16
 local ESPACE_SECTION = 14      -- avant chaque titre de section, dans toutes les pages
+-- Debut du titre d'une page (et de son filet) : le premier niveau de la page
+-- (icones des lignes, explications, cases, sous-titres) s'aligne dessus.
+-- Rien de la page ne commence plus a gauche.
+local X_TITRE = RETRAIT_PAR_NIVEAU + 2
+-- Contenu d'un bloc depliable (projet, rang vise, commande...) : un cran
+-- apres le [+] de son en-tete.
+local X_BLOC = X_TITRE + RETRAIT_PAR_NIVEAU
 
 local L
 local fenetre
@@ -499,7 +506,13 @@ end
 -- ancrages precedents : un element reutilise ne doit jamais les cumuler.
 local function AncrerLibelle(ligne, butee)
     ligne.nom:ClearAllPoints()
-    ligne.nom:SetPoint("LEFT", ligne.icone, "RIGHT", 6, 0)
+    -- Un titre (ligne.gaucheNom) garde sa place, meme quand un bouton
+    -- vient se poser a sa droite.
+    if ligne.gaucheNom then
+        ligne.nom:SetPoint("LEFT", ligne, "LEFT", ligne.gaucheNom, 0)
+    else
+        ligne.nom:SetPoint("LEFT", ligne.icone, "RIGHT", 6, 0)
+    end
     ligne.nom:SetPoint("RIGHT", butee, "LEFT", -8, 0)
     ligne.butee = butee
 end
@@ -590,19 +603,43 @@ local function PoserLigne(ligne, retrait, depliable, deplie, auClic)
     if ligne.colR then
         ligne.colR.action:Hide() ligne.colR.etat:Hide() ligne.colR.usages:Hide() ligne.colR.origine:Hide()
         ligne.colR.origine:SetScript("OnEnter", nil)
-        for _, fs in ipairs(ligne.colR.pts) do fs:Hide() end
+        ligne.colR.origine:SetScript("OnLeave", nil)
         for _, t in ipairs(ligne.colR.coches) do t:Hide() end
+        -- Les textes des colonnes repartent de l'etat neuf : police, couleur
+        -- et encre, sinon une ligne garde la teinte de sa page precedente.
+        local textes = { ligne.colR.action, ligne.colR.etat, ligne.colR.usages }
+        for _, fs in ipairs(ligne.colR.pts) do table.insert(textes, fs) end
+        for _, fs in ipairs(textes) do
+            fs:Hide()
+            fs:SetFontObject("GameFontHighlightSmall")
+            fs:SetTextColor(1, 1, 1, 1)
+            fs:SetAlpha(1)
+            fs.couleurPropre, fs.pasExplication, fs.encre, fs.couleurOrigine = nil, nil, nil, nil
+        end
     end
+    -- Une case d'une autre page n'est plus rattachee a cette ligne.
+    ligne.case = nil
     ligne.nom:SetAlpha(1)
     ligne.quantite:Hide()
+    ligne.gaucheNom = nil
     AncrerLibelle(ligne, ligne.sacs)
     ligne.coche:Hide()
     ligne.filet:Hide()
     ligne:SetHeight(HAUTEUR_LIGNE)
     ligne.nom:SetFontObject("GameFontHighlightSmall")
     ligne.nom.agrandir = true
-    ligne.nom:SetTextColor(1, 1, 1)
-    ligne.total:SetTextColor(1, 1, 1)
+    ligne.nom:SetTextColor(1, 1, 1, 1)
+    -- La colonne de droite repart aussi de sa police ordinaire (une ligne
+    -- qui a servi de titre la gardait grisee) et du calage de la page.
+    ligne.total:SetFontObject("GameFontHighlightSmall")
+    ligne.total.pasExplication = nil
+    ligne.total:SetTextColor(1, 1, 1, 1)
+    ligne.total:SetWordWrap(false)
+    local page = ligne:GetParent()
+    ligne.total:SetJustifyH(page and page.largeurEtat and "LEFT" or "RIGHT")
+    -- Plus d'encre retenue d'une page precedente : la charte repart des
+    -- couleurs posees ici.
+    for _, fs in ipairs({ ligne.nom, ligne.total }) do fs.encre, fs.couleurOrigine = nil, nil end
     ligne.marqueur:ClearAllPoints()
     ligne.marqueur:SetPoint("LEFT", ligne, "LEFT", 2 + retrait, 0)
     ligne.icone:ClearAllPoints()
@@ -998,6 +1035,83 @@ local function CacherLignesAuDela(contenu, depuis)
 end
 
 -- ---------------------------------------------------------------------------
+-- Registre des elements poses directement sur la page partagee (cases,
+-- libelles, listes, champs de recherche, titres, filets...). Toutes les pages
+-- dessinent dans le meme cadre : chaque element y est inscrit avec la ou les
+-- pages qui s'en servent, et a chaque dessin tout ce qui est inscrit pour une
+-- autre page est cache. Rien d'une page ne reste ainsi sur une autre.
+-- `pages` : un nom de page, ou une liste de noms. Le libelle (.libelle) et le
+-- filet (.filet) d'un element sont inscrits avec lui. Rend le premier objet.
+-- ---------------------------------------------------------------------------
+local function Persistant(contenu, pages, ...)
+    contenu.registre = contenu.registre or {}
+    local qui = pages
+    if type(pages) == "table" then
+        qui = {}
+        for _, p in ipairs(pages) do qui[p] = true end
+    end
+    for i = 1, select("#", ...) do
+        local objet = select(i, ...)
+        if type(objet) == "table" and objet.Hide then
+            contenu.registre[objet] = qui
+            for _, compagnon in ipairs({ objet.libelle, objet.filet }) do
+                if type(compagnon) == "table" and compagnon.Hide then contenu.registre[compagnon] = qui end
+            end
+        end
+    end
+    return (...)
+end
+
+local function EstDeLaPage(qui, page)
+    if type(qui) == "table" then return qui[page] == true end
+    return qui == page
+end
+
+-- Avant chaque dessin : ce qui est inscrit pour une autre page se cache.
+-- Les elements reperes seuls (voir InscrireLesNouveaux) retrouvent en plus,
+-- au retour sur leur page, l'etat qu'ils avaient en la quittant.
+local function CacherLesAutresPages(contenu, page)
+    local retour = contenu.retour or {}
+    for objet, qui in pairs(contenu.registre or {}) do
+        if not EstDeLaPage(qui, page) then
+            if retour[objet] and objet:IsShown() then retour[objet] = "cache" end
+            objet:Hide()
+        elseif retour[objet] == "cache" then
+            retour[objet] = true
+            objet:Show()
+        end
+    end
+end
+
+-- Ce qui est pose sur la page, cadres et textes, a un instant donne.
+local function ElementsPoses(contenu)
+    local t = {}
+    for _, e in ipairs({ contenu:GetChildren() }) do t[e] = true end
+    for _, e in ipairs({ contenu:GetRegions() }) do t[e] = true end
+    return t
+end
+
+-- Filet de securite, apres chaque dessin : tout element apparu sur la page
+-- pendant le dessin et que personne n'a inscrit appartient a la page qui
+-- vient d'etre dessinee. Les lignes de tableau, les paragraphes, le message
+-- seul et les boutons d'action ont leur propre remise a zero.
+local function InscrireLesNouveaux(contenu, avant, page)
+    local connus = {}
+    for _, l in ipairs(contenu.lignes or {}) do connus[l] = true end
+    for _, p in ipairs(contenu.paragraphes or {}) do connus[p] = true end
+    for _, b in pairs(contenu.actions or {}) do connus[b] = true end
+    if contenu.aVenir then connus[contenu.aVenir] = true end
+    contenu.registre = contenu.registre or {}
+    contenu.retour = contenu.retour or {}
+    for e in pairs(ElementsPoses(contenu)) do
+        if not avant[e] and not connus[e] and contenu.registre[e] == nil then
+            contenu.registre[e] = page
+            contenu.retour[e] = true
+        end
+    end
+end
+
+-- ---------------------------------------------------------------------------
 -- Briques communes de mise en page : une section, une ligne. Toutes les pages
 -- s'en servent, pour les memes espacements et les memes retraits partout.
 -- ---------------------------------------------------------------------------
@@ -1026,6 +1140,14 @@ local function TitreDeSection(contenu, index, y, texte, droite)
     titre:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", 0, -y)
     PoserLigne(titre, retraitCourant, false, false, nil)
     titre.icone:Hide()
+    -- Le titre et son filet commencent au meme endroit (X_TITRE), la ou
+    -- commencent les icones, les explications et les cases de la page.
+    local gaucheTitre = X_TITRE + retraitCourant
+    titre.gaucheNom = gaucheTitre
+    AncrerLibelle(titre, titre.sacs)
+    titre.filet:ClearAllPoints()
+    titre.filet:SetPoint("BOTTOMLEFT", titre, "BOTTOMLEFT", gaucheTitre, 0)
+    titre.filet:SetPoint("BOTTOMRIGHT", titre, "BOTTOMRIGHT", -8, 0)
     titre.sacs:SetText("") titre.banque:SetText("")
     titre.total:SetFontObject("GameFontDisableSmall")
     titre.total.pasExplication = true
@@ -1068,6 +1190,9 @@ local function StyleDeTitre(fs)
         fs.filet:SetHeight(1)
         fs.filet:SetPoint("TOPLEFT", fs, "BOTTOMLEFT", 0, -5)
         fs.filet:SetPoint("RIGHT", parent, "RIGHT", -10, 0)
+        -- Le filet appartient a la meme page que son titre.
+        local registre = parent.registre
+        if registre and registre[fs] ~= nil then registre[fs.filet] = registre[fs] end
     end
     if NS.charte.Fond() == "parchemin" then
         PoliceDeTitre(fs)
@@ -1305,13 +1430,14 @@ local function LigneDePersonnage(ligne, fiche, estConnecte, couleur, detail, dro
     end
     ligne.icone:Hide()
     ligne.cadreVisage:ClearAllPoints()
-    ligne.cadreVisage:SetPoint("TOPLEFT", ligne, "TOPLEFT", 4, 1)
+    -- Le portrait visible (cadre moins 5) commence au debut du titre.
+    ligne.cadreVisage:SetPoint("TOPLEFT", ligne, "TOPLEFT", X_TITRE - 5, 1)
     ligne.cadreVisage:Show()
     ligne.visage:SetTexCoord(0, 1, 0, 1)
     PoserVisage(ligne.visage, fiche, estConnecte)
     ligne.visage:Show()
     ligne.nom:ClearAllPoints()
-    ligne.nom:SetPoint("TOPLEFT", ligne, "TOPLEFT", 42, -4)
+    ligne.nom:SetPoint("TOPLEFT", ligne, "TOPLEFT", X_TITRE + 33, -4)
     ligne.nom:SetPoint("RIGHT", ligne, "RIGHT", -90, 0)
     ligne.nom:SetFontObject("GameFontNormal")
     -- Le nom garde la police et la taille des autres textes ; seule l'ombre
@@ -1326,7 +1452,7 @@ local function LigneDePersonnage(ligne, fiche, estConnecte, couleur, detail, dro
     end
     ligne.nom:SetText(NS.inventaire.NomCourt(fiche.cle))
     ligne.detail:ClearAllPoints()
-    ligne.detail:SetPoint("TOPLEFT", ligne, "TOPLEFT", 42, -(HAUTEUR_LIGNE - 2))
+    ligne.detail:SetPoint("TOPLEFT", ligne, "TOPLEFT", X_TITRE + 33, -(HAUTEUR_LIGNE - 2))
     ligne.detail:SetPoint("RIGHT", ligne, "RIGHT", -8, 0)
     ligne.detail:SetText(detail or "")
     ligne.detail:SetTextColor(0.8, 0.8, 0.8)
@@ -1428,11 +1554,12 @@ local function RendreStocks(contenu, tous)
             ecran.Montrer(ecran.page)
         end)
         if champ.Instructions then champ.Instructions:SetText(L.STOCKS_SEARCH) end
-        contenu.rechercheStock = champ
+        contenu.rechercheStock = Persistant(contenu, { "stocks", "stocksTous" }, champ)
     end
     local champ = contenu.rechercheStock
     champ:ClearAllPoints()
-    champ:SetPoint("TOPLEFT", contenu, "TOPLEFT", 8, -(y + 2))
+    -- Au debut du titre, comme tout le premier niveau de la page.
+    champ:SetPoint("TOPLEFT", contenu, "TOPLEFT", X_TITRE, -(y + 2))
     if (champ:GetText() or "") ~= (ecran.rechercheStock or "") then champ:SetText(ecran.rechercheStock or "") end
     champ:Show()
     y = y + 30
@@ -1559,7 +1686,7 @@ local function RendreStocks(contenu, tous)
             somme.nom:SetText(L.COL_TOTAL)
             Colonnes(somme, tS, tB, tC, 0, tS + tB + tC)
             somme.filet:ClearAllPoints()
-            somme.filet:SetPoint("TOPLEFT", somme, "TOPLEFT", RETRAIT_PAR_NIVEAU, 2)
+            somme.filet:SetPoint("TOPLEFT", somme, "TOPLEFT", RETRAIT_PAR_NIVEAU + 2, 2)
             somme.filet:SetPoint("TOPRIGHT", somme, "TOPRIGHT", -8, 2)
             somme.filet:SetColorTexture(1, 0.82, 0, 0.25)
             somme.filet:Show()
@@ -1675,7 +1802,7 @@ local function RendreStocks(contenu, tous)
             end
             inter.nom:SetText(l.intertitre)
             inter.filet:ClearAllPoints()
-            inter.filet:SetPoint("BOTTOMLEFT", inter, "BOTTOMLEFT", RETRAIT_PAR_NIVEAU, 0)
+            inter.filet:SetPoint("BOTTOMLEFT", inter, "BOTTOMLEFT", RETRAIT_PAR_NIVEAU + 2, 0)
             inter.filet:SetPoint("BOTTOMRIGHT", inter, "BOTTOMRIGHT", -8, 0)
             inter.filet:Show()
             inter.sacs:SetText("") inter.banque:SetText("") inter.total:SetText("")
@@ -1790,6 +1917,9 @@ local function RendreReglagesStuff(contenu)
                     NS.base.ReglagesGeneraux().tousNiveauxEquipement = self:GetChecked() and true or nil
                     ecran.Montrer("reglagesStuff")
                 end)
+                Persistant(contenu, "reglagesStuff", contenu.titreEquipReg, contenu.libellePresentation,
+                    contenu.listePresentation, contenu.textePresentation, contenu.libelleMarge, contenu.curseurMarge,
+                    contenu.caseTousNiveaux)
             end
             contenu.titreEquipReg:SetText(L.SETTING_GEAR)
             contenu.titreEquipReg:ClearAllPoints()
@@ -1863,6 +1993,7 @@ local function RendreReglages(contenu)
         end)
         contenu.caseNonApprises = case
         contenu.libelleNonApprises = libelle
+        Persistant(contenu, "reglages", titreAffichage, case, libelle)
     end
 
     contenu.titreAffichage:Show()
@@ -1951,6 +2082,9 @@ local function RendreReglages(contenu)
         titre:SetPoint("TOPLEFT", libelleFondSuivis, "BOTTOMLEFT", -RETRAIT_PAR_NIVEAU, -(14 + ESPACE_SECTION))
         titre:SetJustifyH("LEFT")
         contenu.titreTutos = titre
+        Persistant(contenu, "reglages", contenu.caseGuide, contenu.libelleGuide, contenu.caseInfobulles,
+            contenu.caseAssistant, contenu.caseSuivi, contenu.casePermanent, contenu.caseAncre, contenu.titreGroupe,
+            contenu.casePartage, contenu.caseSimule, contenu.libelleFond, contenu.libelleFondSuivis, contenu.titreTutos)
     end
     local guide = NS.aide and NS.aide.GuideActif() or false
     contenu.caseGuide:SetChecked(guide)
@@ -2015,7 +2149,13 @@ local function RendreReglages(contenu)
             contenu.sauverCompo = CreateFrame("Button", nil, contenu, "UIPanelButtonTemplate")
             contenu.sauverCompo:SetHeight(24)
             contenu.sauverCompo:SetScript("OnClick", function() S.SauverComposition() ecran.Montrer("reglages") end)
+            Persistant(contenu, "reglages", contenu.listeFond, contenu.listeFondSuivis, contenu.libellePanneau,
+                contenu.listePanneau, contenu.titreInterface, contenu.caseDefaut, contenu.caseFondu, contenu.libelleCompo,
+                contenu.listeCompo, contenu.libelleSauver, contenu.sauverCompo)
         end
+        -- Le libelle du fond des suivis revient a chaque visite (il restait
+        -- cache apres un passage sur une autre page).
+        contenu.libelleFondSuivis:Show()
         contenu.listeFond:Show()
         contenu.listeFondSuivis:Show()
         contenu.listeFond.Rendre()
@@ -2316,7 +2456,9 @@ function RendreCommerceHaut(contenu, index, y, fiche, gardees)
     PoserLigne(l, RETRAIT_PAR_NIVEAU, false, false, nil)
     l.icone:Hide()
     l.sacs:SetText("") l.banque:SetText("") l.total:SetText("")
-    if not contenu.barreRep and NS.actions and NS.actions.BarreDeSerie then contenu.barreRep = NS.actions.BarreDeSerie(contenu) end
+    if not contenu.barreRep and NS.actions and NS.actions.BarreDeSerie then
+        contenu.barreRep = Persistant(contenu, "caisses", NS.actions.BarreDeSerie(contenu))
+    end
     local barre = contenu.barreRep
     if rep and rep.rang then
         l.nom:SetText(C.NomDuPalier(rep.rang))
@@ -2338,7 +2480,7 @@ function RendreCommerceHaut(contenu, index, y, fiche, gardees)
     -- Une seule chose a faire.
     local okC, conseil = pcall(C.Conseil, fiche)
     if okC and conseil then
-        y = Paragraphe(contenu, y, conseil.texte, "GameFontHighlightSmall", nil, RETRAIT_PAR_NIVEAU)
+        y = Paragraphe(contenu, y, conseil.texte, "GameFontHighlightSmall", nil, X_TITRE)
         y = BoutonGuiderPNJ(contenu, gardees, y, conseil.pnj, "conseil")
     end
     return index, y
@@ -2525,7 +2667,7 @@ local function RendreCaisses(contenu)
             ecran.caissesDesAutres = self:GetChecked() and true or nil
             ecran.Montrer(ecran.page)
         end)
-        contenu.caseCaissesAutres = case
+        contenu.caseCaissesAutres = Persistant(contenu, "caisses", case)
     end
     local case = contenu.caseCaissesAutres
     local ailleurs = NS.caisses.ChezLesAutres(cle)
@@ -2567,7 +2709,7 @@ local function RendreCaisses(contenu)
 
         local cleDepli = "caisse:" .. tostring(caisse.id) .. ":" .. tostring(caisse.proprietaire)
         local deplie = ecran.deplie[cleDepli] == true
-        PoserLigne(ligne, 0, true, deplie, function()
+        PoserLigne(ligne, RETRAIT_PAR_NIVEAU, true, deplie, function()
             ecran.deplie[cleDepli] = (not deplie) or nil
             ecran.Montrer(ecran.page)
         end)
@@ -2626,7 +2768,7 @@ local function RendreCaisses(contenu)
                 vide:ClearAllPoints()
                 vide:SetPoint("TOPLEFT", contenu, "TOPLEFT", 0, -y)
                 vide:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", 0, -y)
-                PoserLigne(vide, RETRAIT_PAR_NIVEAU, false, false, nil)
+                PoserLigne(vide, RETRAIT_PAR_NIVEAU * 2 + 2, false, false, nil)
                 vide.icone:Hide()
                 vide.nom:SetFontObject("GameFontDisableSmall")
                 vide.nom:SetText(L.CRATES_NO_LIST)
@@ -2640,7 +2782,7 @@ local function RendreCaisses(contenu)
                 l2:ClearAllPoints()
                 l2:SetPoint("TOPLEFT", contenu, "TOPLEFT", 0, -y)
                 l2:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", 0, -y)
-                PoserLigne(l2, RETRAIT_PAR_NIVEAU, false, false, nil)
+                PoserLigne(l2, RETRAIT_PAR_NIVEAU * 2 + 2, false, false, nil)
 
                 -- Objet du pack : reconnu dans les stocks, sinon retrouve par son
                 -- nom aupres du jeu (pour l'icone, meme si personne n'en a).
@@ -2931,6 +3073,7 @@ local function CasesDeFiltre(contenu)
     contenu.caseConnues = CreerCase(L.FILTER_KNOWN_BOX, 80)
     contenu.caseApprenables = CreerCase(L.FILTER_LEARNABLE_BOX, 150)
     contenu.caseNonConnues = CreerCase(L.FILTER_UNKNOWN_ALL_BOX, 150)
+    Persistant(contenu, "recettes", contenu.caseConnues, contenu.caseApprenables, contenu.caseNonConnues)
     return contenu.caseConnues, contenu.caseNonConnues, contenu.caseApprenables
 end
 
@@ -3075,6 +3218,14 @@ end
 -- titres de section, et le meme filet dessous. Rend la hauteur prise.
 local function EnTeteDeBloc(ligne)
     ligne.icone:Hide()
+    -- Le [+]/[-] et le filet au debut des titres de la page : rien ne depasse
+    -- a gauche ; le contenu du bloc vient un cran plus loin.
+    ligne.marqueur:ClearAllPoints()
+    ligne.marqueur:SetPoint("LEFT", ligne, "LEFT", X_TITRE, 0)
+    ligne.filet:ClearAllPoints()
+    ligne.filet:SetPoint("BOTTOMLEFT", ligne, "BOTTOMLEFT", X_TITRE, 0)
+    ligne.filet:SetPoint("BOTTOMRIGHT", ligne, "BOTTOMRIGHT", -8, 0)
+    ligne.gaucheNom = X_TITRE + 14 + 6
     ligne.nom:ClearAllPoints()
     ligne.nom:SetPoint("LEFT", ligne.marqueur, "RIGHT", 6, 0)
     ligne.nom:SetPoint("RIGHT", ligne.total, "LEFT", -8, 0)
@@ -3098,11 +3249,13 @@ end
 function RangeeDeBoutons(contenu, boutons, y, retrait)
     local largeurMax = (tonumber(contenu:GetWidth()) or 0) - 8
     if largeurMax < 200 then largeurMax = LARGEUR - LARGEUR_MENU - MARGE - ECART * 2 - 40 end
-    local x = retrait
+    -- Meme calage que les lignes : au retrait donne, la ou commence leur icone.
+    local depart = retrait + 2
+    local x = depart
     for _, b in ipairs(boutons) do
         local largeur = b:GetWidth() or 120
-        if x > retrait and x + largeur > largeurMax then
-            x = retrait
+        if x > depart and x + largeur > largeurMax then
+            x = depart
             y = y + 26
         end
         b:ClearAllPoints()
@@ -3139,10 +3292,10 @@ local function RendreBlocRapides(contenu, index, y, gardees)
 
     if not deplie then return index, y + 4 end
     if #entrees == 0 then
-        y = Paragraphe(contenu, y, L.QUICK_NONE, "GameFontDisableSmall")
+        y = Paragraphe(contenu, y, L.QUICK_NONE, "GameFontDisableSmall", nil, X_BLOC)
         return index, y + 4
     end
-    index, y = RendreEntrees(contenu, "rapides", index, y, 1)
+    index, y = RendreEntrees(contenu, "rapides", index, y, 2)
 
     y = y + 4
     local verser = BoutonAction(contenu, "verser", L.QUICK_TO_PROJECT)
@@ -3180,7 +3333,7 @@ local function RendreBlocRapides(contenu, index, y, gardees)
         ecran.Montrer(ecran.page)
     end)
     supprimer:Show()
-    y = RangeeDeBoutons(contenu, { verser, cibler, supprimer }, y, RETRAIT_PAR_NIVEAU)
+    y = RangeeDeBoutons(contenu, { verser, cibler, supprimer }, y, RETRAIT_PAR_NIVEAU * 2)
     gardees.verser, gardees.ciblerRapides, gardees.supprimerRapides = true, true, true
     return index, y + 4
 end
@@ -3228,9 +3381,9 @@ RendreChoixDeRecettes = function(contenu, idProjet, index, y)
     end
     table.sort(ordre, function(a, b) return NomMetier(a) < NomMetier(b) end)
 
-    y = Paragraphe(contenu, y, L.PROJECTS_PICK_HINT, "GameFontDisableSmall")
+    y = Paragraphe(contenu, y, L.PROJECTS_PICK_HINT, "GameFontDisableSmall", nil, X_BLOC)
     if #ordre == 0 then
-        y = Paragraphe(contenu, y, L.PROJECTS_PICK_NONE, "GameFontDisableSmall")
+        y = Paragraphe(contenu, y, L.PROJECTS_PICK_NONE, "GameFontDisableSmall", nil, X_BLOC)
     end
 
     for _, ligneMetier in ipairs(ordre) do
@@ -3247,7 +3400,7 @@ RendreChoixDeRecettes = function(contenu, idProjet, index, y)
         titre:ClearAllPoints()
         titre:SetPoint("TOPLEFT", contenu, "TOPLEFT", 0, -y)
         titre:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", 0, -y)
-        PoserLigne(titre, RETRAIT_PAR_NIVEAU, true, deplie, function()
+        PoserLigne(titre, RETRAIT_PAR_NIVEAU * 2, true, deplie, function()
             ecran.deplie[cleDepli] = (not deplie) or nil
             ecran.Montrer(ecran.page)
         end)
@@ -3269,7 +3422,7 @@ RendreChoixDeRecettes = function(contenu, idProjet, index, y)
                 l:ClearAllPoints()
                 l:SetPoint("TOPLEFT", contenu, "TOPLEFT", 0, -y)
                 l:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", 0, -y)
-                PoserLigne(l, RETRAIT_PAR_NIVEAU * 2 + 18, false, false, nil)
+                PoserLigne(l, RETRAIT_PAR_NIVEAU * 3 + 18, false, false, nil)
                 local objet = entree.recette.objetProduit
                 local ic = objet and NS.Appeler(NS.jeu.iconeObjet, objet)
                 if ic then l.icone:SetTexture(ic) l.icone:Show() else l.icone:Hide() end
@@ -3424,7 +3577,7 @@ local function RendreListeDeProjets(contenu, progressions)
             if type(sien) == "table" and sien.rang then
                 local texte = vise and string.format(L.GOAL_PROG_DETAIL, sien.rang, vise)
                     or string.format(L.PROG_CURRENT_RANK, sien.rang)
-                y = Paragraphe(contenu, y + 2, texte, "GameFontHighlightSmall")
+                y = Paragraphe(contenu, y + 2, texte, "GameFontHighlightSmall", nil, X_BLOC)
             end
         end
 
@@ -3432,6 +3585,8 @@ local function RendreListeDeProjets(contenu, progressions)
         -- recouvrir. Entree garde le nom, Echap annule.
         local function OuvrirLeNom()
             local champ = ChampDeSaisie(contenu)
+            -- Ouvert sur cette page : il se ferme si l'on en change.
+            Persistant(contenu, ecran.page, champ)
             champ:ClearAllPoints()
             champ:SetPoint("LEFT", ligne.marqueur, "RIGHT", 10, 0)
             champ:SetWidth(260)
@@ -3461,7 +3616,7 @@ local function RendreListeDeProjets(contenu, progressions)
                 vide:ClearAllPoints()
                 vide:SetPoint("TOPLEFT", contenu, "TOPLEFT", 0, -y)
                 vide:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", 0, -y)
-                PoserLigne(vide, RETRAIT_PAR_NIVEAU, false, false, nil)
+                PoserLigne(vide, RETRAIT_PAR_NIVEAU * 2, false, false, nil)
                 vide.icone:Hide()
                 vide.nom:SetFontObject("GameFontDisableSmall")
                 vide.nom:SetText(L.PROJECTS_EMPTY)
@@ -3469,7 +3624,7 @@ local function RendreListeDeProjets(contenu, progressions)
                 vide:Show()
                 y = y + HAUTEUR_LIGNE
             else
-                index, y = RendreEntrees(contenu, projet.id, index, y, 1)
+                index, y = RendreEntrees(contenu, projet.id, index, y, 2)
             end
             -- Projet commercial : ce qu'il rapporterait au prix du moment a
             -- l'hotel des ventes (quantites reglees ci-dessus).
@@ -3485,7 +3640,7 @@ local function RendreListeDeProjets(contenu, progressions)
                     else
                         texte = L.AH_TRADE_GAIN_NONE
                     end
-                    y = Paragraphe(contenu, y + 4, texte, "GameFontHighlightSmall")
+                    y = Paragraphe(contenu, y + 4, texte, "GameFontHighlightSmall", nil, X_BLOC)
                 end
             end
 
@@ -3593,7 +3748,7 @@ local function RendreListeDeProjets(contenu, progressions)
             end
 
             for _, cle in ipairs(cles) do gardees[cle] = true end
-            y = RangeeDeBoutons(contenu, rangee, y, RETRAIT_PAR_NIVEAU)
+            y = RangeeDeBoutons(contenu, rangee, y, RETRAIT_PAR_NIVEAU * 2)
 
             if ecran.rechercheProjet == projet.id then
                 index, y = RendreChoixDeRecettes(contenu, projet.id, index, y)
@@ -3640,9 +3795,9 @@ RendreRangsVises = function(contenu, index, y, gardees)
         ligne:Show()
         y = y + hauteurTitre
         if deplie then
-            y = Paragraphe(contenu, y, o.detail, "GameFontHighlightSmall")
+            y = Paragraphe(contenu, y, o.detail, "GameFontHighlightSmall", nil, X_BLOC)
             if #o.matieres == 0 then
-                y = Paragraphe(contenu, y, L.GOAL_NOTHING_TO_GATHER, "GameFontDisableSmall")
+                y = Paragraphe(contenu, y, L.GOAL_NOTHING_TO_GATHER, "GameFontDisableSmall", nil, X_BLOC)
             end
             for _, m in ipairs(o.matieres) do
                 index = index + 1
@@ -3650,7 +3805,7 @@ RendreRangsVises = function(contenu, index, y, gardees)
                 l:ClearAllPoints()
                 l:SetPoint("TOPLEFT", contenu, "TOPLEFT", 0, -y)
                 l:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", 0, -y)
-                PoserLigne(l, RETRAIT_PAR_NIVEAU, false, false, nil)
+                PoserLigne(l, RETRAIT_PAR_NIVEAU * 2, false, false, nil)
                 local icone = NS.jeu.iconeObjet and NS.Appeler(NS.jeu.iconeObjet, m.objet)
                 if icone then l.icone:SetTexture(icone) l.icone:Show() else l.icone:Hide() end
                 Marquer(l, m.manque <= 0, "GameFontHighlightSmall", m.objet)
@@ -3677,7 +3832,7 @@ RendreRangsVises = function(contenu, index, y, gardees)
             table.sort(achats, function(a, b) return a.n > b.n end)
             if #achats > 0 then
                 y = y + 4
-                y = Paragraphe(contenu, y, L.PROG_BUY, "GameFontNormalSmall")
+                y = Paragraphe(contenu, y, L.PROG_BUY, "GameFontNormalSmall", nil, X_BLOC)
             end
             for _, a in ipairs(achats) do
                 index = index + 1
@@ -3685,7 +3840,7 @@ RendreRangsVises = function(contenu, index, y, gardees)
                 l:ClearAllPoints()
                 l:SetPoint("TOPLEFT", contenu, "TOPLEFT", 0, -y)
                 l:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", 0, -y)
-                PoserLigne(l, RETRAIT_PAR_NIVEAU, false, false, nil)
+                PoserLigne(l, RETRAIT_PAR_NIVEAU * 2, false, false, nil)
                 local icone = NS.jeu.iconeObjet and NS.Appeler(NS.jeu.iconeObjet, a.objet)
                 if icone then l.icone:SetTexture(icone) l.icone:Show() else l.icone:Hide() end
                 Marquer(l, false, "GameFontHighlightSmall", a.objet)
@@ -3710,8 +3865,8 @@ RendreRangsVises = function(contenu, index, y, gardees)
             if total then
                 y = y + 4
                 y = Paragraphe(contenu, y, string.format(L.VENDOR_TOTAL, (estime and "~ " or "") .. NS.marchands.Monnaie(total)),
-                    "GameFontHighlightSmall")
-                if estime then y = Paragraphe(contenu, y, L.VENDOR_ESTIMATE_NOTE, "GameFontDisableSmall") end
+                    "GameFontHighlightSmall", nil, X_BLOC)
+                if estime then y = Paragraphe(contenu, y, L.VENDOR_ESTIMATE_NOTE, "GameFontDisableSmall", nil, X_BLOC) end
             end
             y = y + 4
             local ligneMetier = o.ligne
@@ -3732,7 +3887,7 @@ RendreRangsVises = function(contenu, index, y, gardees)
                 ecran.Montrer(ecran.page)
             end)
             gardees["voirPlan" .. o.cle], gardees["arreter" .. o.cle] = true, true
-            y = RangeeDeBoutons(contenu, { voir, arreter }, y, RETRAIT_PAR_NIVEAU)
+            y = RangeeDeBoutons(contenu, { voir, arreter }, y, RETRAIT_PAR_NIVEAU * 2)
         end
         y = y + 4
     end
@@ -3892,7 +4047,9 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
 
     -- Tout le bloc s'aligne sur le nom du metier (apres son marqueur et son
     -- icone), dans une seule taille de texte.
-    local aligne = 2 + 14 + 4 + 16 + 6
+    -- (le retrait courant est pose par RendreProgression sur ce nom : titres
+    -- d'etapes, lignes et explications commencent tous la).
+    local aligne = X_TITRE + retraitCourant
     local POLICE = "GameFontHighlightSmall"
 
     -- Les trois lignes, au meme pas que les lignes des etapes, chacune avec
@@ -3913,7 +4070,7 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
         if not case then
             case = CreateFrame("CheckButton", nil, contenu, "UICheckButtonTemplate")
             case:SetSize(24, 24)
-            contenu.casesVise[k] = case
+            contenu.casesVise[k] = Persistant(contenu, { "progression", "monter" }, case)
         end
         -- La case est toujours la, a la meme place : grisee quand ce rang
         -- n'est pas possible, pour voir d'un coup les trois choix.
@@ -3972,6 +4129,7 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
                     ecran.Montrer(ecran.page)
                 end, nil, nil, 5)
             contenu.curseurObjectif.surParchemin = function() return NS.charte.Fond and NS.charte.Fond() == "parchemin" end
+            Persistant(contenu, { "progression", "monter" }, contenu.curseurObjectif)
         end
         -- Choisir un rang le vise aussitot (la case se coche toute seule) :
         -- les etapes pour l'atteindre s'affichent dessous, sans clic de plus.
@@ -4196,7 +4354,7 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
         y = y + 4
         local b = BoutonAction(contenu, cle, libelle)
         b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", contenu, "TOPLEFT", gauche + RETRAIT_PAR_NIVEAU, -y)
+        b:SetPoint("TOPLEFT", contenu, "TOPLEFT", gauche + 2, -y)
         b:SetScript("OnClick", auClic)
         b:Show()
         y = y + 26
@@ -4726,7 +4884,9 @@ local function RendreProgression(contenu, seulLigne)
         ligne:Show()
         y = y + HAUTEUR_LIGNE + 2
         if ouvert and sien then
-            retraitCourant = RETRAIT_PAR_NIVEAU * 2
+            -- Le detail commence au nom du metier : apres son icone, et
+            -- apres son [+] quand la ligne se deplie.
+            retraitCourant = (seulLigne == nil and 18 or 0) + 16 + 6
             local okD, iD, yD = pcall(RendreProgressionDuMetier, contenu, index, y, m.ligne, sien)
             retraitCourant = 0
             if not okD then error(iD, 0) end
@@ -4805,7 +4965,7 @@ end
 -- en blocs séparés par des filets, et dans la recette dépliée.
 -- ---------------------------------------------------------------------------
 local COL_ACTION = 110  -- Créer et + (connues), ou chez qui (à apprendre)
-local COL_ETAT = 82     -- Réalisable, ou Rang requis
+local COL_ETAT = 126    -- Réalisable (« 12 composants manquent » en entier), ou Rang requis
 local COL_POINT = 34    -- chaque colonne de points (une coche en titre)
 local COL_ORIGINE = 26  -- l'icone ronde de l'origine
 local COL_USAGES = 76   -- les metiers qui s'en servent (4 carres au plus)
@@ -4859,6 +5019,28 @@ local function ColonnesRecette(ligne)
     return c
 end
 
+-- Couleurs fixes des colonnes : posees ici a chaque dessin, et jamais
+-- retouchees par la charte (couleurPropre). Sur le parchemin, la teinte est
+-- l'encre de la charte ; une ligne ressemble ainsi toujours a sa voisine.
+local function TeinteStable(fs, r, g, b)
+    local parchemin = NS.charte.Fond() == "parchemin"
+    if parchemin then r, g, b = NS.charte.Encre(r, g, b) end
+    fs:SetFontObject("GameFontHighlightSmall")
+    fs.couleurPropre = true
+    fs.encre, fs.couleurOrigine = nil, nil
+    fs:SetTextColor(r, g, b, 1)
+    fs:SetAlpha(1)
+    if fs.SetShadowColor then fs:SetShadowColor(0, 0, 0, parchemin and 0.22 or 1) end
+    if fs.SetShadowOffset then fs:SetShadowOffset(1, -1) end
+end
+-- En retrait (zero, inconnu, pas encore possible) : la teinte des textes
+-- d'explication de la suite, noir ou blanc a 40 %.
+local function TeinteEnRetrait(fs)
+    TeinteStable(fs, 1, 1, 1)
+    if NS.charte.Fond() == "parchemin" then fs:SetTextColor(0, 0, 0, 0.4) else fs:SetTextColor(1, 1, 1, 0.4) end
+end
+local VERT_ETAT, ROUGE_ETAT = { 0.31, 0.82, 0.41 }, { 0.9, 0.3, 0.3 }
+
 -- Un filet dans une infobulle, entre deux blocs.
 local filetsInfobulle = {}
 local function FiletInfobulle(tt)
@@ -4911,16 +5093,14 @@ local function RendreRecettes(contenu)
     elseif rangM then droiteM = string.format(L.RECIPES_RANK_NOMAX, rangM) end
     index, y = EnTeteDePage(contenu, index, y, (onglet and onglet.libelleParDefaut) or L.NAV_RECIPES, "")
     local indexTitre = index
-    -- Tout s'aligne sur le debut du titre et de son filet.
-    local X0 = 10
-    local titreL = contenu.lignes and contenu.lignes[index]
-    if titreL and titreL.nom and titreL.nom:GetLeft() and contenu:GetLeft() then
-        X0 = math.floor(titreL.nom:GetLeft() - contenu:GetLeft() + 0.5)
-    end
+    -- Tout s'aligne sur le debut du titre et de son filet. Une valeur fixe :
+    -- mesuree a l'ecran, elle manquait au premier affichage et tout partait
+    -- a gauche du filet.
+    local X0 = X_TITRE
     -- Les recettes un cran plus loin que les sous-titres ; leur nom commence
     -- apres le marqueur et l'icone.
     local X_LIGNE = X0 + 6
-    local X_NOM = X_LIGNE + 14 + 4 + 16 + 6
+    local X_NOM = X_LIGNE + 2 + 14 + 4 + 16 + 6
 
     -- 2. Une seule phrase d'explication.
     index = index + 1
@@ -4975,7 +5155,7 @@ local function RendreRecettes(contenu)
             ecran.Montrer(ecran.page)
         end)
         if champ.Instructions then champ.Instructions:SetText(L.RECIPES_SEARCH) end
-        contenu.recherche = champ
+        contenu.recherche = Persistant(contenu, "recettes", champ)
     end
     local recherche = contenu.recherche
     recherche:ClearAllPoints()
@@ -5000,6 +5180,7 @@ local function RendreRecettes(contenu)
             function(v) PoserOrigineRecettes(ecran.ongletCourantLigne, v) end,
             function() ecran.Montrer(ecran.page) end)
         contenu.listeOrigine:SetWidth(170)
+        Persistant(contenu, "recettes", contenu.listeOrigine)
     end
     if contenu.listeOrigine then
         contenu.listeOrigine:ClearAllPoints()
@@ -5227,19 +5408,19 @@ local function RendreRecettes(contenu)
         local valeurs = pts and { pts.surs, pts.probables, pts.peu } or nil
         for i = 1, 3 do
             local fs = c.pts[i]
-            fs:SetFontObject("GameFontHighlightSmall")
             -- Les chiffres a l'encre de la page ; zero et inconnu en retrait.
-            if valeurs and valeurs[i] > 0 then
-                fs:SetFontObject("GameFontHighlightSmall")
+            -- Meme police partout, la couleur reposee a chaque ligne.
+            if valeurs and (tonumber(valeurs[i]) or 0) > 0 then
+                TeinteStable(fs, 1, 1, 1)
                 fs:SetText(tostring(valeurs[i]))
             else
-                fs:SetFontObject("GameFontDisableSmall")
+                TeinteEnRetrait(fs)
                 fs:SetText(valeurs and "0" or "?")
             end
             fs:Show()
         end
-        c.etat:SetFontObject("GameFontHighlightSmall")
-        c.action:SetFontObject("GameFontHighlightSmall")
+        TeinteStable(c.etat, 1, 1, 1)
+        TeinteStable(c.action, 1, 1, 1)
         -- La coche du jeu en coin d'icone, a la couleur du palier actuel.
         local palier = appris and PalierDeProgression and PalierDeProgression(recette)
         if palier and palier ~= "rien" and COULEURS_PALIER and COULEURS_PALIER[palier] then
@@ -5258,13 +5439,17 @@ local function RendreRecettes(contenu)
             -- composants manquent. Le détail est au survol.
             local manques = catalogue.Manques(recette)
             if manques == nil then
-                c.etat:SetText("?") c.etat:SetTextColor(0.6, 0.6, 0.6)
+                TeinteEnRetrait(c.etat)
+                c.etat:SetText("?")
             elseif #manques > 0 then
-                c.etat:SetText(string.format(L.STATE_MISSING, #manques)) c.etat:SetTextColor(0.9, 0.3, 0.3)
+                TeinteStable(c.etat, ROUGE_ETAT[1], ROUGE_ETAT[2], ROUGE_ETAT[3])
+                c.etat:SetText(#manques == 1 and (L.STATE_MISSING_ONE or string.format(L.STATE_MISSING, 1))
+                    or string.format(L.STATE_MISSING, #manques))
             else
                 local n = catalogue.CombienFabricablesAPortee and catalogue.CombienFabricablesAPortee(recette)
                     or (catalogue.CombienFabricables and catalogue.CombienFabricables(recette)) or 1
-                c.etat:SetText(string.format(L.STATE_READY, math.max(1, n or 1))) c.etat:SetTextColor(0.31, 0.82, 0.41)
+                TeinteStable(c.etat, VERT_ETAT[1], VERT_ETAT[2], VERT_ETAT[3])
+                c.etat:SetText(string.format(L.STATE_READY, math.max(1, n or 1)))
             end
             c.etat:Show()
             c.action:Hide()
@@ -5277,16 +5462,17 @@ local function RendreRecettes(contenu)
             if ligne.manque then ligne.manque:Hide() end
         else
             -- Rang requis, puis où l'apprendre.
-            if origine.rangRequis then
-                c.etat:SetText(tostring(origine.rangRequis))
-                if (rangM or 0) >= origine.rangRequis then c.etat:SetTextColor(0.31, 0.82, 0.41) else c.etat:SetTextColor(0.6, 0.6, 0.6) end
+            if origine.rangRequis and (rangM or 0) >= origine.rangRequis then
+                TeinteStable(c.etat, VERT_ETAT[1], VERT_ETAT[2], VERT_ETAT[3])
             else
-                c.etat:SetText("?") c.etat:SetTextColor(0.6, 0.6, 0.6)
+                TeinteEnRetrait(c.etat)
             end
+            c.etat:SetText(origine.rangRequis and tostring(origine.rangRequis) or "?")
             c.etat:Show()
             -- Chez qui : le formateur, le vendeur, le prix en faveur...
+            if origine.apprenable then TeinteStable(c.action, VERT_ETAT[1], VERT_ETAT[2], VERT_ETAT[3])
+            else TeinteEnRetrait(c.action) end
             c.action:SetText(origine.court or L["ORIGIN_SHORT_" .. origine.genre] or "?")
-            if origine.apprenable then c.action:SetTextColor(0.31, 0.82, 0.41) else c.action:SetTextColor(0.75, 0.75, 0.75) end
             c.action:Show()
         end
         -- Le nom s'arrête avant les colonnes ; les métiers qui s'en servent
@@ -5417,11 +5603,12 @@ local function RendreRecettes(contenu)
                 l.coche:Hide()
                 local cc = ColonnesRecette(l)
                 if (dispo or 0) >= besoin then
-                    cc.etat:SetText(L.STATE_IN_BAGS) cc.etat:SetTextColor(0.31, 0.82, 0.41)
+                    TeinteStable(cc.etat, VERT_ETAT[1], VERT_ETAT[2], VERT_ETAT[3])
+                    cc.etat:SetText(L.STATE_IN_BAGS)
                 else
-                    cc.etat:SetText(string.format(L.STATE_MISSING_N, besoin - (dispo or 0))) cc.etat:SetTextColor(0.9, 0.3, 0.3)
+                    TeinteStable(cc.etat, ROUGE_ETAT[1], ROUGE_ETAT[2], ROUGE_ETAT[3])
+                    cc.etat:SetText(string.format(L.STATE_MISSING_N, besoin - (dispo or 0)))
                 end
-                cc.etat:SetFontObject("GameFontHighlightSmall")
                 cc.etat:Show()
                 local objetC = comp.objet
                 l:SetScript("OnEnter", function(self)
@@ -5585,7 +5772,7 @@ local function RendreBanquiers(contenu)
         z:SetPoint("TOPRIGHT")
         z:SetHeight(1)
         z.onglets, z.cases, z.cellules = {}, {}, {}
-        contenu.zoneBq = z
+        contenu.zoneBq = Persistant(contenu, "banquiers", z)
     end
     for _, w in ipairs(z.onglets) do w:Hide() end
     for _, w in ipairs(z.cases) do w:Hide() w.libelle:Hide() w.icone:Hide() end
@@ -6114,7 +6301,7 @@ local function RendreGroupe(contenu)
             table.sort(metiers, function(a, b) return a.nom < b.nom end)
             for _, e in ipairs(metiers) do
                 local rang = (e.m.rang and e.m.rang > 0) and string.format("  |cffffffff%d / %d|r", e.m.rang, e.m.rangMax or 0) or ""
-                y = Paragraphe(contenu, y + 4, e.nom .. rang, "GameFontNormalSmall", nil, RETRAIT_PAR_NIVEAU)
+                y = Paragraphe(contenu, y + 4, e.nom .. rang, "GameFontNormalSmall", nil, X_BLOC)
                 local objets = {}
                 for rid, objet in pairs(e.m.recettes or {}) do table.insert(objets, { rid = rid, objet = objet, nom = NS.inventaire.NomDObjet(objet) }) end
                 table.sort(objets, function(a, b) return a.nom < b.nom end)
@@ -6124,7 +6311,7 @@ local function RendreGroupe(contenu)
                     l:ClearAllPoints()
                     l:SetPoint("TOPLEFT", contenu, "TOPLEFT", 0, -y)
                     l:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", 0, -y)
-                    PoserLigne(l, RETRAIT_PAR_NIVEAU * 2, false, false, nil)
+                    PoserLigne(l, RETRAIT_PAR_NIVEAU * 3, false, false, nil)
                     local icone = NS.Appeler(NS.jeu.iconeObjet, o.objet)
                     if icone then l.icone:SetTexture(icone) l.icone:Show() else l.icone:Hide() end
                     Marquer(l, false, "GameFontHighlightSmall", o.objet)
@@ -6175,11 +6362,11 @@ local function RendreCommandes(contenu)
             ecran.Montrer(ecran.page)
         end)
         if champ.Instructions then champ.Instructions:SetText(L.ORDER_SEARCH) end
-        contenu.rechercheCommande = champ
+        contenu.rechercheCommande = Persistant(contenu, "commandes", champ)
     end
     local champ = contenu.rechercheCommande
     champ:ClearAllPoints()
-    champ:SetPoint("TOPLEFT", contenu, "TOPLEFT", 8, -y)
+    champ:SetPoint("TOPLEFT", contenu, "TOPLEFT", X_TITRE, -y)
     if (champ:GetText() or "") ~= (ecran.rechercheCommande or "") then champ:SetText(ecran.rechercheCommande or "") end
     champ:Show()
     y = y + 26
@@ -6316,7 +6503,7 @@ local function RendreCommandes(contenu)
                 return c.projet and NS.projets.Calculer(c.projet) or nil
             end)
             for _, arbre in ipairs(ok and arbres or {}) do
-                index, y = RendreNoeud(contenu, arbre, 1, index, y)
+                index, y = RendreNoeud(contenu, arbre, 2, index, y)
             end
         end
         local boutons = {}
@@ -6345,7 +6532,7 @@ local function RendreCommandes(contenu)
             table.insert(boutons, fait)
         elseif c.etat == "envoyer" then
             y = Paragraphe(contenu, y, c.fabricant == moi and L.ORDER_SEND_HINT
-                or string.format(L.ORDER_SEND_HINT_OTHER, NomPerso(c.fabricant)), "GameFontHighlightSmall")
+                or string.format(L.ORDER_SEND_HINT_OTHER, NomPerso(c.fabricant)), "GameFontHighlightSmall", nil, X_BLOC)
             local envoye = BoutonAction(contenu, "envoyee:" .. id, L.ORDER_MARK_SENT)
             envoye:SetScript("OnClick", function() commandes.Marquer(id, "envoyee") ecran.Montrer(ecran.page) end)
             gardees["envoyee:" .. id] = true
@@ -6364,7 +6551,7 @@ local function RendreCommandes(contenu)
         end)
         gardees["annuler:" .. id] = true
         table.insert(boutons, annuler)
-        y = RangeeDeBoutons(contenu, boutons, y + 2, RETRAIT_PAR_NIVEAU)
+        y = RangeeDeBoutons(contenu, boutons, y + 2, RETRAIT_PAR_NIVEAU * 2)
     end
     if #finies > 0 then
         y = y + ESPACE_SECTION
@@ -7405,6 +7592,8 @@ function ecran.Montrer(cle)
 
     if fenetre.contenu.aVenir then fenetre.contenu.aVenir:Hide() end
 
+    -- Ce qui est deja pose sur la page avant le dessin (voir le registre).
+    local avant
     local ok, souci = pcall(function()
         ReglerPlaceDuBandeau(fenetre, ecran.page == "equipement")
         -- La page de l'equipement tient entierement a l'ecran : elle occupe la
@@ -7422,85 +7611,17 @@ function ecran.Montrer(cle)
             ecran.suppressionEnCours = nil
             ecran.rechercheProjet = nil
         end
-        if fenetre.contenu.valeurObjectif and ecran.page ~= "progression" then
-            fenetre.contenu.valeurObjectif:Hide()
+        -- Changement de page : les boutons d'action de la page quittee
+        -- s'effacent aussi (chaque page repose les siens).
+        if fenetre.contenu.pageDessinee ~= ecran.page then
+            for _, bouton in pairs(fenetre.contenu.actions or {}) do bouton:Hide() end
         end
-        if fenetre.contenu.libelleObjectif and ecran.page ~= "progression" then
-            fenetre.contenu.libelleObjectif:Hide()
-        end
-        if fenetre.contenu.curseurObjectif and ecran.page ~= "progression" then
-            fenetre.contenu.curseurObjectif:Hide()
-        end
-        if ecran.page ~= "progression" then
-            for _, c in pairs(fenetre.contenu.casesVise or {}) do c:Hide() end
-        end
+        -- Tout element inscrit pour une autre page se cache (registre).
+        CacherLesAutresPages(fenetre.contenu, ecran.page)
         -- Les paragraphes sont reposes par chaque page qui en a besoin.
         CacherParagraphes(fenetre.contenu)
-        if fenetre.contenu.zoneBq and ecran.page ~= "banquiers" then fenetre.contenu.zoneBq:Hide() end
-        if fenetre.contenu.caseCaissesAutres and ecran.page ~= "caisses" then
-            fenetre.contenu.caseCaissesAutres:Hide()
-            fenetre.contenu.caseCaissesAutres.libelle:Hide()
-        end
-        if fenetre.contenu.recherche and ecran.page ~= "recettes" then fenetre.contenu.recherche:Hide() end
-        if fenetre.contenu.rechercheCommande and ecran.page ~= "commandes" then fenetre.contenu.rechercheCommande:Hide() end
-        if fenetre.contenu.rechercheStock and ecran.page ~= "stocks" and ecran.page ~= "stocksTous" then fenetre.contenu.rechercheStock:Hide() end
-        if fenetre.contenu.caseConnues and ecran.page ~= "recettes" then
-            fenetre.contenu.caseConnues:Hide()
-            fenetre.contenu.caseConnues.libelle:Hide()
-            fenetre.contenu.caseNonConnues:Hide()
-            fenetre.contenu.caseNonConnues.libelle:Hide()
-            fenetre.contenu.caseApprenables:Hide()
-            fenetre.contenu.caseApprenables.libelle:Hide()
-        end
-        if fenetre.contenu.listeOrigine and ecran.page ~= "recettes" then fenetre.contenu.listeOrigine:Hide() end
-        if fenetre.contenu.titreAffichage and ecran.page ~= "reglages" then
-            fenetre.contenu.titreAffichage:Hide()
-            if fenetre.contenu.titreAffichage.filet then fenetre.contenu.titreAffichage.filet:Hide() end
-        end
-        if fenetre.contenu.caseNonApprises and ecran.page ~= "reglages" then
-            fenetre.contenu.caseNonApprises:Hide()
-            fenetre.contenu.libelleNonApprises:Hide()
-        end
-        if fenetre.contenu.barreRep and ecran.page ~= "caisses" then fenetre.contenu.barreRep:Hide() end
-        if fenetre.contenu.caseGuide and ecran.page ~= "reglages" then
-            fenetre.contenu.caseGuide:Hide()
-            fenetre.contenu.libelleGuide:Hide()
-            fenetre.contenu.titreTutos:Hide()
-            if fenetre.contenu.titreTutos.filet then fenetre.contenu.titreTutos.filet:Hide() end
-            if fenetre.contenu.libelleFond then fenetre.contenu.libelleFond:Hide() end
-            if fenetre.contenu.libelleFondSuivis then fenetre.contenu.libelleFondSuivis:Hide() end
-            if fenetre.contenu.listeFond then fenetre.contenu.listeFond:Hide() end
-            if fenetre.contenu.listePanneau then fenetre.contenu.listePanneau:Hide() fenetre.contenu.libellePanneau:Hide() end
-            if fenetre.contenu.titreInterface then
-                fenetre.contenu.titreInterface:Hide()
-                if fenetre.contenu.titreInterface.filet then fenetre.contenu.titreInterface.filet:Hide() end
-            end
-            for _, x in ipairs({ fenetre.contenu.libelleCompo, fenetre.contenu.listeCompo, fenetre.contenu.libelleSauver, fenetre.contenu.sauverCompo,
-                fenetre.contenu.caseDefaut, fenetre.contenu.caseDefaut and fenetre.contenu.caseDefaut.libelle,
-                fenetre.contenu.caseFondu, fenetre.contenu.caseFondu and fenetre.contenu.caseFondu.libelle }) do
-                if x then x:Hide() end
-            end
-            if fenetre.contenu.listeFondSuivis then fenetre.contenu.listeFondSuivis:Hide() end
-        end
-        if ecran.page ~= "reglagesStuff" then
-            local cc = fenetre.contenu
-            for _, x in ipairs({ cc.titreEquipReg, cc.titreEquipReg and cc.titreEquipReg.filet, cc.libelleMarge, cc.curseurMarge,
-                cc.libellePresentation, cc.listePresentation, cc.textePresentation, cc.caseTousNiveaux,
-                cc.caseTousNiveaux and cc.caseTousNiveaux.libelle }) do
-                if x then x:Hide() end
-            end
-        end
-        if fenetre.contenu.caseGuide and ecran.page ~= "reglages" then
-            for _, c in ipairs({ fenetre.contenu.caseInfobulles, fenetre.contenu.caseAssistant, fenetre.contenu.caseSuivi,
-                fenetre.contenu.casePermanent, fenetre.contenu.caseAncre, fenetre.contenu.casePartage, fenetre.contenu.caseSimule }) do
-                c:Hide()
-                c.libelle:Hide()
-            end
-            if fenetre.contenu.titreGroupe then
-                fenetre.contenu.titreGroupe:Hide()
-                if fenetre.contenu.titreGroupe.filet then fenetre.contenu.titreGroupe.filet:Hide() end
-            end
-        end
+        fenetre.contenu.pageDessinee = ecran.page
+        avant = ElementsPoses(fenetre.contenu)
         if ecran.page == "stocks" or ecran.page == "stocksTous" then
             -- Assez large pour l'en-tete "Autres persos" sur une ligne.
             LargeurDesColonnes(fenetre.contenu, 80)
@@ -7553,6 +7674,12 @@ function ecran.Montrer(cle)
         PoserMessage(fenetre.contenu, L.PAGE_FAILED, 0)
         fenetre.contenu:SetHeight(60)
         NS.Dire(L.PAGE_FAILED)
+    end
+    -- Ce qui vient d'apparaitre sans etre inscrit appartient a cette page,
+    -- meme si son dessin s'est interrompu.
+    if avant then
+        local okR, souciR = pcall(InscrireLesNouveaux, fenetre.contenu, avant, ecran.page)
+        if not okR then NS.base.NoterIncident("registre de la page", souciR) end
     end
 
     if fenetre.fondMenu and not fenetre.fondMenu:IsShown() then
