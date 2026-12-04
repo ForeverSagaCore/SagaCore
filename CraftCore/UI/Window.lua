@@ -2838,19 +2838,14 @@ local function FiltreRecettes(ligne)
     local v = d.reglages.recettes.filtres[tostring(ligne)]
     return type(v) == "string" and v ~= "" and v or "ca"
 end
+-- L'origine voulue : le temps de la session seulement ; chaque ouverture
+-- du jeu repart sur toutes les origines.
+local originesDeSession = {}
 local function OrigineRecettes(ligne)
-    local d = CraftCoreDB
-    if type(d) ~= "table" or not ligne then return "toutes" end
-    d.reglages = d.reglages or {}
-    d.reglages.recettes = d.reglages.recettes or {}
-    d.reglages.recettes.origines = d.reglages.recettes.origines or {}
-    return d.reglages.recettes.origines[tostring(ligne)] or "toutes"
+    return originesDeSession[tostring(ligne)] or "toutes"
 end
 local function PoserOrigineRecettes(ligne, v)
-    local d = CraftCoreDB
-    if type(d) ~= "table" or not ligne then return end
-    OrigineRecettes(ligne)
-    d.reglages.recettes.origines[tostring(ligne)] = v
+    originesDeSession[tostring(ligne)] = v
 end
 local function PoserFiltreRecettes(ligne, v)
     local d = CraftCoreDB
@@ -4928,75 +4923,86 @@ local function RendreRecettes(contenu)
             function(v) PoserOrigineRecettes(ecran.ongletCourantLigne, v) end,
             function() ecran.Montrer(ecran.page) end)
         contenu.listeOrigine:SetWidth(170)
+        -- Plus discrete : un peu plus petite, texte de la taille des cases.
+        contenu.listeOrigine:SetScale(0.82)
+        local bouton = select(1, contenu.listeOrigine:GetChildren())
+        if bouton and bouton.libelle then bouton.libelle:SetFontObject("GameFontHighlightSmall") end
     end
     if contenu.listeOrigine then
         contenu.listeOrigine:ClearAllPoints()
         -- Sur la ligne des cases, centree sur elles, au bord droit.
-        contenu.listeOrigine:SetPoint("RIGHT", contenu, "TOPRIGHT", -8, -(y + 10))
+        contenu.listeOrigine:SetPoint("RIGHT", contenu, "TOPRIGHT", -8 / 0.82, -(y + 10) / 0.82)
         if contenu.listeOrigine.Rendre then pcall(contenu.listeOrigine.Rendre) end
         contenu.listeOrigine:Show()
     end
     y = y + 28
 
-    -- La legende des signes, sur une ligne : le point d'exclamation, puis
-    -- l'icone de chaque origine.
-    index = index + 1
-    local leg = LigneDeTableau(contenu, index)
-    leg:ClearAllPoints()
-    leg:SetPoint("TOPLEFT", contenu, "TOPLEFT", 0, -y)
-    leg:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", 0, -y)
-    PoserLigne(leg, 0, false, false, nil)
-    leg.icone:Hide()
-    leg.nom:SetText("")
-    leg.sacs:SetText("") leg.banque:SetText("") leg.total:SetText("")
-    leg.signes = leg.signes or {}
-    for _, e in ipairs(leg.signes) do e.t:Hide() e.f:Hide() if e.r then e.r:Hide() end end
-    local morceaux = {}
+    -- La legende : une ligne par sorte de signe (points, origine, quete),
+    -- chacune avec son mot en tete.
     local motsPts = { L.LEGEND_SURE, L.LEGEND_LIKELY, L.LEGEND_UNLIKELY }
-    for i = 1, 3 do table.insert(morceaux, { coche = i, texte = motsPts[i] }) end
-    table.insert(morceaux, { quete = true, texte = L.LEGEND_QUEST_ITEM })
-    for _, g in ipairs(ORDRE_ORIGINES) do table.insert(morceaux, { rond = ICONES_ORIGINE[g], texte = L["ORIGIN_SHORT_" .. g] }) end
-    local xL = X0
-    for k, m in ipairs(morceaux) do
-        local e = leg.signes[k]
-        if not e then
-            e = { t = leg:CreateTexture(nil, "ARTWORK"), f = leg:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall") }
-            e.t:SetSize(16, 16)
-            leg.signes[k] = e
-        end
-        local premier
-        if m.rond then
-            e.r = e.r or IconeRonde(leg, 16)
-            e.r.t:SetTexture(m.rond)
-            e.r:ClearAllPoints()
-            e.r:SetPoint("LEFT", leg, "LEFT", xL, 0)
-            e.r:Show()
-            e.t:Hide()
-            premier = e.r
-        else
-            if e.r then e.r:Hide() end
-            if m.coche then
-                e.t:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
-                e.t:SetTexCoord(0, 1, 0, 1)
-                e.t:SetVertexColor(COULEURS_POINTS[m.coche][1], COULEURS_POINTS[m.coche][2], COULEURS_POINTS[m.coche][3])
-            else
-                e.t:SetTexture("Interface\\GossipFrame\\AvailableQuestIcon")
-                e.t:SetTexCoord(0, 1, 0, 1)
-                e.t:SetVertexColor(1, 1, 1)
+    local lignesLegende = {
+        { titre = L.LEGEND_POINTS, morceaux = { { coche = 1, texte = motsPts[1] }, { coche = 2, texte = motsPts[2] }, { coche = 3, texte = motsPts[3] } } },
+        { titre = L.LEGEND_ORIGIN, morceaux = {} },
+        { titre = L.LEGEND_SIGNS, morceaux = { { quete = true, texte = L.LEGEND_QUEST_ITEM } } },
+    }
+    for _, g in ipairs(ORDRE_ORIGINES) do table.insert(lignesLegende[2].morceaux, { rond = ICONES_ORIGINE[g], texte = L["ORIGIN_SHORT_" .. g] }) end
+    for _, ll in ipairs(lignesLegende) do
+        index = index + 1
+        local leg = LigneDeTableau(contenu, index)
+        leg:ClearAllPoints()
+        leg:SetPoint("TOPLEFT", contenu, "TOPLEFT", 0, -y)
+        leg:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", 0, -y)
+        PoserLigne(leg, 0, false, false, nil)
+        leg.icone:Hide()
+        leg.sacs:SetText("") leg.banque:SetText("") leg.total:SetText("")
+        leg.nom:ClearAllPoints()
+        leg.nom:SetPoint("LEFT", leg, "LEFT", X0, 0)
+        leg.nom:SetWidth(90)
+        leg.nom:SetFontObject("GameFontDisableSmall")
+        leg.nom:SetText(ll.titre)
+        leg.signes = leg.signes or {}
+        local xL = X0 + 96
+        for k, m in ipairs(ll.morceaux) do
+            local e = leg.signes[k]
+            if not e then
+                e = { t = leg:CreateTexture(nil, "ARTWORK"), f = leg:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall") }
+                e.t:SetSize(16, 16)
+                leg.signes[k] = e
             end
-            e.t:ClearAllPoints()
-            e.t:SetPoint("LEFT", leg, "LEFT", xL, 0)
-            e.t:Show()
-            premier = e.t
+            local premier
+            if m.rond then
+                e.r = e.r or IconeRonde(leg, 16)
+                e.r.t:SetTexture(m.rond)
+                e.r:ClearAllPoints()
+                e.r:SetPoint("LEFT", leg, "LEFT", xL, 0)
+                e.r:Show()
+                e.t:Hide()
+                premier = e.r
+            else
+                if e.r then e.r:Hide() end
+                if m.coche then
+                    e.t:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+                    e.t:SetVertexColor(COULEURS_POINTS[m.coche][1], COULEURS_POINTS[m.coche][2], COULEURS_POINTS[m.coche][3])
+                else
+                    e.t:SetTexture("Interface\\GossipFrame\\AvailableQuestIcon")
+                    e.t:SetVertexColor(1, 1, 1)
+                end
+                e.t:SetTexCoord(0, 1, 0, 1)
+                e.t:ClearAllPoints()
+                e.t:SetPoint("LEFT", leg, "LEFT", xL, 0)
+                e.t:Show()
+                premier = e.t
+            end
+            e.f:ClearAllPoints()
+            e.f:SetPoint("LEFT", premier, "RIGHT", 6, 0)
+            e.f:SetText(m.texte or "")
+            e.f:Show()
+            xL = xL + 16 + 6 + math.ceil(e.f:GetStringWidth() or 40) + 18
         end
-        e.f:ClearAllPoints()
-        e.f:SetPoint("LEFT", premier, "RIGHT", 4, 0)
-        e.f:SetText(m.texte or "")
-        e.f:Show()
-        xL = xL + 16 + 4 + math.ceil(e.f:GetStringWidth() or 40) + (k == 3 and 28 or 14)
+        leg:Show()
+        y = y + HAUTEUR_LIGNE
     end
-    leg:Show()
-    y = y + HAUTEUR_LIGNE + 2
+    y = y + 2
 
     if #liste == 0 then
         CacherLignesAuDela(contenu, index + 1)
