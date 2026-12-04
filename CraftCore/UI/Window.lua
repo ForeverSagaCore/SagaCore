@@ -479,9 +479,11 @@ local function PoserLigne(ligne, retrait, depliable, deplie, auClic)
     if ligne.manque then ligne.manque:Hide() end
     if ligne.palier then ligne.palier:Hide() end
     if ligne.points then ligne.points:Hide() end
+    for _, e in ipairs(ligne.signes or {}) do e.t:Hide() e.f:Hide() end
     if ligne.colR then
-        ligne.colR.action:Hide() ligne.colR.etat:Hide()
+        ligne.colR.action:Hide() ligne.colR.etat:Hide() ligne.colR.usages:Hide() ligne.colR.origine:Hide()
         for _, fs in ipairs(ligne.colR.pts) do fs:Hide() end
+        for _, t in ipairs(ligne.colR.coches) do t:Hide() end
     end
     ligne.nom:SetAlpha(1)
     ligne.quantite:Hide()
@@ -2835,6 +2837,20 @@ local function FiltreRecettes(ligne)
     local v = d.reglages.recettes.filtres[tostring(ligne)]
     return type(v) == "string" and v ~= "" and v or "ca"
 end
+local function OrigineRecettes(ligne)
+    local d = CraftCoreDB
+    if type(d) ~= "table" or not ligne then return "toutes" end
+    d.reglages = d.reglages or {}
+    d.reglages.recettes = d.reglages.recettes or {}
+    d.reglages.recettes.origines = d.reglages.recettes.origines or {}
+    return d.reglages.recettes.origines[tostring(ligne)] or "toutes"
+end
+local function PoserOrigineRecettes(ligne, v)
+    local d = CraftCoreDB
+    if type(d) ~= "table" or not ligne then return end
+    OrigineRecettes(ligne)
+    d.reglages.recettes.origines[tostring(ligne)] = v
+end
 local function PoserFiltreRecettes(ligne, v)
     local d = CraftCoreDB
     if type(d) ~= "table" or not ligne then return end
@@ -4678,9 +4694,23 @@ end
 -- ---------------------------------------------------------------------------
 local COL_ACTION = 96   -- Créer et + (connues), ou le lieu (à apprendre)
 local COL_ETAT = 82     -- Réalisable, ou Rang requis
-local COL_POINT = 58    -- chaque colonne de points
+local COL_POINT = 62    -- chaque colonne de points
+local COL_USAGES = 76   -- les metiers qui s'en servent (4 carres au plus)
 local ECART_COL = 12
+-- Les couleurs du jeu : orange point sur, jaune probable, vert peu probable.
 local COULEURS_POINTS = { { 1, 0.5, 0.25 }, { 1, 1, 0 }, { 0.25, 0.75, 0.25 } }
+
+-- Les icones des origines, prises dans le jeu : une par facon d'apprendre.
+local ICONES_ORIGINE = {
+    formateur = "Interface\\Icons\\INV_Misc_Book_11",
+    vendeur = "Interface\\Icons\\INV_Misc_Coin_02",
+    caisses = "Interface\\Icons\\INV_Crate_02",
+    quete = "Interface\\Icons\\INV_Misc_Note_01",
+    butin = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01",
+    enMain = "Interface\\Icons\\INV_Scroll_03",
+    autre = "Interface\\Icons\\INV_Misc_QuestionMark",
+}
+local ORDRE_ORIGINES = { "formateur", "vendeur", "caisses", "quete", "butin", "enMain" }
 
 -- Les colonnes d'une ligne (créées une fois, cachées par PoserLigne).
 local function ColonnesRecette(ligne)
@@ -4698,17 +4728,31 @@ local function ColonnesRecette(ligne)
     c.etat = Texte("RIGHT")
     c.etat:SetPoint("RIGHT", ligne, "RIGHT", -(8 + COL_ACTION + ECART_COL), 0)
     c.etat:SetWidth(COL_ETAT)
-    c.pts = {}
+    c.pts, c.coches = {}, {}
     for i = 3, 1, -1 do
         local fs = Texte("CENTER")
         fs:SetWidth(COL_POINT)
         fs:SetPoint("RIGHT", ligne, "RIGHT", -(8 + COL_ACTION + ECART_COL + COL_ETAT + ECART_COL + (3 - i) * COL_POINT), 0)
         c.pts[i] = fs
+        -- La coche du jeu, a la couleur du palier (titres de colonnes).
+        local t = ligne:CreateTexture(nil, "OVERLAY")
+        t:SetSize(14, 14)
+        t:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+        t:SetVertexColor(COULEURS_POINTS[i][1], COULEURS_POINTS[i][2], COULEURS_POINTS[i][3])
+        t:Hide()
+        c.coches[i] = t
     end
+    c.origine = ligne:CreateTexture(nil, "ARTWORK")
+    c.origine:SetSize(16, 16)
+    c.origine:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    c.origine:Hide()
+    c.usages = Texte("LEFT")
+    c.usages:SetPoint("RIGHT", ligne, "RIGHT", -(8 + COL_ACTION + ECART_COL + COL_ETAT + ECART_COL + 3 * COL_POINT + ECART_COL), 0)
+    c.usages:SetWidth(COL_USAGES)
     ligne.colR = c
     return c
 end
-local LARGEUR_DROITE = 8 + COL_ACTION + ECART_COL + COL_ETAT + ECART_COL + 3 * COL_POINT + ECART_COL
+local LARGEUR_DROITE = 8 + COL_ACTION + ECART_COL + COL_ETAT + ECART_COL + 3 * COL_POINT + ECART_COL + COL_USAGES + ECART_COL
 
 -- Un filet dans une infobulle, entre deux blocs.
 local filetsInfobulle = {}
@@ -4761,6 +4805,16 @@ local function RendreRecettes(contenu)
     if rangM and tonumber(sienM.rangMax) and tonumber(sienM.rangMax) > 0 then droiteM = string.format(L.RECIPES_RANK_OF, rangM, sienM.rangMax)
     elseif rangM then droiteM = string.format(L.RECIPES_RANK_NOMAX, rangM) end
     index, y = EnTeteDePage(contenu, index, y, (onglet and onglet.libelleParDefaut) or L.NAV_RECIPES, droiteM)
+    -- Tout s'aligne sur le debut du titre et de son filet.
+    local X0 = 10
+    local titreL = contenu.lignes and contenu.lignes[index]
+    if titreL and titreL.nom and titreL.nom:GetLeft() and contenu:GetLeft() then
+        X0 = math.floor(titreL.nom:GetLeft() - contenu:GetLeft() + 0.5)
+    end
+    -- Les recettes un cran plus loin que les sous-titres ; leur nom commence
+    -- apres le marqueur et l'icone.
+    local X_LIGNE = X0 + 6
+    local X_NOM = X_LIGNE + 14 + 4 + 16 + 6
 
     -- 2. Une seule phrase d'explication.
     index = index + 1
@@ -4771,7 +4825,7 @@ local function RendreRecettes(contenu)
     PoserLigne(expl, 0, false, false, nil)
     expl.icone:Hide()
     expl.nom:ClearAllPoints()
-    expl.nom:SetPoint("LEFT", expl, "LEFT", 2, 0)
+    expl.nom:SetPoint("LEFT", expl, "LEFT", X0, 0)
     expl.nom:SetPoint("RIGHT", expl, "RIGHT", -8, 0)
     expl.nom:SetFontObject("GameFontDisableSmall")
     expl.nom:SetText(L.RECIPES_EXPLAIN)
@@ -4792,7 +4846,7 @@ local function RendreRecettes(contenu)
         PoserFiltreRecettes(ligneMetier, v)
         ecran.Montrer(ecran.page)
     end
-    local x = 0
+    local x = X0 - 3
     for _, c in ipairs({ caseConnues, caseApprenables, caseNonConnues }) do
         c:SetScript("OnClick", Appliquer)
         c:ClearAllPoints()
@@ -4824,7 +4878,65 @@ local function RendreRecettes(contenu)
     recherche:Show()
     local mots = {}
     for mot in string.gmatch(Simplifier(ecran.rechercheRecettes or ""), "%S+") do table.insert(mots, mot) end
+    -- L'origine voulue (formateur, caisses...), dans la liste deroulante de
+    -- la suite, a gauche de la recherche.
+    local S = _G.CoreSuite
+    local origineVoulue = OrigineRecettes(ligneMetier)
+    if S and S.ListeDeroulante and not contenu.listeOrigine then
+        contenu.listeOrigine = S.ListeDeroulante(contenu, function()
+            local o = { { "toutes", L.ORIGIN_ALL } }
+            for _, g in ipairs(ORDRE_ORIGINES) do
+                table.insert(o, { g, "|T" .. ICONES_ORIGINE[g] .. ":14:14:0:0:64:64:5:59:5:59|t " .. (L["ORIGIN_SHORT_" .. g] or g) })
+            end
+            return o
+        end, function() return OrigineRecettes(ecran.ongletCourantLigne) end,
+            function(v) PoserOrigineRecettes(ecran.ongletCourantLigne, v) end,
+            function() ecran.Montrer(ecran.page) end)
+        contenu.listeOrigine:SetWidth(170)
+    end
+    if contenu.listeOrigine then
+        contenu.listeOrigine:ClearAllPoints()
+        contenu.listeOrigine:SetPoint("RIGHT", recherche, "LEFT", -12, 0)
+        if contenu.listeOrigine.Rendre then pcall(contenu.listeOrigine.Rendre) end
+        contenu.listeOrigine:Show()
+    end
     y = y + 28
+
+    -- La legende des signes, sur une ligne : le point d'exclamation, puis
+    -- l'icone de chaque origine.
+    index = index + 1
+    local leg = LigneDeTableau(contenu, index)
+    leg:ClearAllPoints()
+    leg:SetPoint("TOPLEFT", contenu, "TOPLEFT", 0, -y)
+    leg:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", 0, -y)
+    PoserLigne(leg, 0, false, false, nil)
+    leg.icone:Hide()
+    leg.nom:SetText("")
+    leg.sacs:SetText("") leg.banque:SetText("") leg.total:SetText("")
+    leg.signes = leg.signes or {}
+    for _, e in ipairs(leg.signes) do e.t:Hide() e.f:Hide() end
+    local morceaux = { { "Interface\\GossipFrame\\AvailableQuestIcon", L.LEGEND_QUEST_ITEM, true } }
+    for _, g in ipairs(ORDRE_ORIGINES) do table.insert(morceaux, { ICONES_ORIGINE[g], L["ORIGIN_SHORT_" .. g] }) end
+    local xL = X0
+    for k, m in ipairs(morceaux) do
+        local e = leg.signes[k]
+        if not e then
+            e = { t = leg:CreateTexture(nil, "ARTWORK"), f = leg:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall") }
+            e.t:SetSize(14, 14)
+            leg.signes[k] = e
+        end
+        e.t:SetTexture(m[1])
+        if m[3] then e.t:SetTexCoord(0, 1, 0, 1) else e.t:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+        e.t:ClearAllPoints()
+        e.t:SetPoint("LEFT", leg, "LEFT", xL, 0)
+        e.f:ClearAllPoints()
+        e.f:SetPoint("LEFT", e.t, "RIGHT", 4, 0)
+        e.f:SetText(m[2] or "")
+        e.t:Show() e.f:Show()
+        xL = xL + 14 + 4 + math.ceil(e.f:GetStringWidth() or 40) + 16
+    end
+    leg:Show()
+    y = y + HAUTEUR_LIGNE + 2
 
     if #liste == 0 then
         CacherLignesAuDela(contenu, index + 1)
@@ -4857,8 +4969,10 @@ local function RendreRecettes(contenu)
                 if voirC then table.insert(connues, recette) end
             else
                 local o = OrigineDe(recette)
-                if o.apprenable and (voirA or voirN) then table.insert(maintenant, recette)
-                elseif voirN then table.insert(plusTard, recette) end
+                if origineVoulue == "toutes" or origineVoulue == o.genre then
+                    if o.apprenable and (voirA or voirN) then table.insert(maintenant, recette)
+                    elseif voirN then table.insert(plusTard, recette) end
+                end
             end
         end
     end
@@ -4883,21 +4997,24 @@ local function RendreRecettes(contenu)
         l.icone:Hide()
         l.sacs:SetText("") l.banque:SetText("") l.total:SetText("")
         l.nom:ClearAllPoints()
-        l.nom:SetPoint("LEFT", l, "LEFT", RETRAIT_PAR_NIVEAU + 22, 0)
-        l.nom:SetFontObject("GameFontNormalSmall")
+        l.nom:SetPoint("LEFT", l, "LEFT", X_NOM, 0)
+        l.nom:SetFontObject("GameFontDisableSmall")
         l.nom:SetText(L.COL_RECIPE)
         local c = ColonnesRecette(l)
         local titres = { L.COL_SURE, L.COL_LIKELY, L.COL_UNLIKELY }
         for i = 1, 3 do
-            c.pts[i]:SetFontObject("GameFontNormalSmall")
+            -- La coche du jeu a la couleur du palier, puis le mot.
+            c.pts[i]:SetFontObject("GameFontDisableSmall")
             c.pts[i]:SetText(titres[i])
-            c.pts[i]:SetTextColor(COULEURS_POINTS[i][1], COULEURS_POINTS[i][2], COULEURS_POINTS[i][3])
             c.pts[i]:Show()
+            local w = c.pts[i]:GetStringWidth() or 30
+            c.coches[i]:ClearAllPoints()
+            c.coches[i]:SetPoint("RIGHT", c.pts[i], "CENTER", -(w / 2) - 1, 1)
+            c.coches[i]:Show()
         end
-        c.etat:SetFontObject("GameFontNormalSmall") c.etat:SetText(etat) c.etat:Show()
-        c.action:SetFontObject("GameFontNormalSmall") c.action:SetText(action or "") c.action:Show()
-        l.filet:SetColorTexture(1, 0.82, 0, 0.2)
-        l.filet:Show()
+        c.usages:SetFontObject("GameFontDisableSmall") c.usages:SetText(L.COL_USED_FOR) c.usages:Show()
+        c.etat:SetFontObject("GameFontDisableSmall") c.etat:SetText(etat) c.etat:Show()
+        c.action:SetFontObject("GameFontDisableSmall") c.action:SetText(action or "") c.action:Show()
         l:Show()
         y = y + HAUTEUR_LIGNE + 2
     end
@@ -4912,7 +5029,7 @@ local function RendreRecettes(contenu)
         l.icone:Hide()
         l.sacs:SetText("") l.banque:SetText("") l.total:SetText("")
         l.nom:ClearAllPoints()
-        l.nom:SetPoint("LEFT", l, "LEFT", 4, 0)
+        l.nom:SetPoint("LEFT", l, "LEFT", X0, 0)
         l.nom:SetFontObject("GameFontNormalSmall")
         l.nom:SetText(texte)
         l:Show()
@@ -4932,7 +5049,7 @@ local function RendreRecettes(contenu)
         local depliable = (#(recette.composants or {}) > 0 and NS.moteur ~= nil) or not appris
         local deplie = depliable and ecran.deplie[cleDepli] == true
         local idRecette = recette.id
-        PoserLigne(ligne, RETRAIT_PAR_NIVEAU, depliable, deplie, function(_, bouton)
+        PoserLigne(ligne, X_LIGNE, depliable, deplie, function(_, bouton)
             if bouton == "RightButton" then
                 if catalogue.EstApprise(idRecette) then
                     ecran.choixAjout = (ecran.choixAjout ~= idRecette) and idRecette or nil
@@ -4960,17 +5077,31 @@ local function RendreRecettes(contenu)
         for i = 1, 3 do
             local fs = c.pts[i]
             fs:SetFontObject("GameFontHighlightSmall")
-            if valeurs then
-                fs:SetText(valeurs[i] > 0 and tostring(valeurs[i]) or "0")
-                if valeurs[i] > 0 then fs:SetTextColor(COULEURS_POINTS[i][1], COULEURS_POINTS[i][2], COULEURS_POINTS[i][3])
-                else fs:SetTextColor(0.5, 0.5, 0.5) end
+            -- Les chiffres a l'encre de la page ; zero et inconnu en retrait.
+            if valeurs and valeurs[i] > 0 then
+                fs:SetFontObject("GameFontHighlightSmall")
+                fs:SetText(tostring(valeurs[i]))
             else
-                fs:SetText("?") fs:SetTextColor(0.5, 0.5, 0.5)
+                fs:SetFontObject("GameFontDisableSmall")
+                fs:SetText(valeurs and "0" or "?")
             end
             fs:Show()
         end
         c.etat:SetFontObject("GameFontHighlightSmall")
         c.action:SetFontObject("GameFontHighlightSmall")
+        -- La coche du jeu en coin d'icone, a la couleur du palier actuel.
+        local palier = appris and PalierDeProgression and PalierDeProgression(recette)
+        if palier and palier ~= "rien" and COULEURS_PALIER and COULEURS_PALIER[palier] then
+            if not ligne.palier then
+                ligne.palier = ligne:CreateTexture(nil, "OVERLAY")
+                ligne.palier:SetSize(12, 12)
+                ligne.palier:SetPoint("BOTTOMRIGHT", ligne.icone, "BOTTOMRIGHT", 4, -3)
+                ligne.palier:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+            end
+            local cp = COULEURS_PALIER[palier]
+            ligne.palier:SetVertexColor(cp[1], cp[2], cp[3])
+            ligne.palier:Show()
+        end
         if appris then
             -- Réalisable : combien de fois tout de suite, ou combien de
             -- composants manquent. Le détail est au survol.
@@ -5005,24 +5136,28 @@ local function RendreRecettes(contenu)
             c.action:SetText(L["ORIGIN_SHORT_" .. origine.genre] or "?")
             if origine.apprenable then c.action:SetTextColor(0.31, 0.82, 0.41) else c.action:SetTextColor(0.75, 0.75, 0.75) end
             c.action:Show()
+            -- L'icone de l'origine, devant le mot : on la reconnait d'un coup d'oeil.
+            c.origine:SetTexture(ICONES_ORIGINE[origine.genre] or ICONES_ORIGINE.autre)
+            c.origine:ClearAllPoints()
+            c.origine:SetPoint("RIGHT", c.action, "RIGHT", -((c.action:GetStringWidth() or 40) + 5), 0)
+            c.origine:SetDesaturated(not origine.apprenable)
+            c.origine:Show()
         end
         -- Le nom s'arrête avant les colonnes ; les métiers qui s'en servent
         -- suivent le nom, à part des chiffres.
+        -- Les metiers qui s'en servent : dans leur colonne, a gauche des
+        -- points ; le nom s'arrete avant.
         PoserUsages(ligne, recette.objetProduit)
         ligne.nom:ClearAllPoints()
         ligne.nom:SetPoint("LEFT", ligne.icone, "RIGHT", 6, 0)
         ligne.nom:SetPoint("RIGHT", ligne, "RIGHT", -LARGEUR_DROITE, 0)
-        local n = 0
-        for _, p in ipairs(ligne.usages or {}) do if p:IsShown() then n = n + 1 end end
-        if n > 0 then
-            local place = n * 17
-            ligne.nom:SetPoint("RIGHT", ligne, "RIGHT", -(LARGEUR_DROITE + place + 6), 0)
-            local largeurTexte = math.min(ligne.nom:GetStringWidth() or 0, ligne.nom:GetWidth() or 0)
-            for k = 1, n do
-                local p = ligne.usages[k]
+        local k = 0
+        for _, p in ipairs(ligne.usages or {}) do
+            if p:IsShown() then
                 p:ClearAllPoints()
-                if k == 1 then p:SetPoint("LEFT", ligne.nom, "LEFT", largeurTexte + 8, 0)
-                else p:SetPoint("LEFT", ligne.usages[k - 1], "RIGHT", 3, 0) end
+                if k == 0 then p:SetPoint("LEFT", c.usages, "LEFT", 0, 0)
+                else p:SetPoint("LEFT", ligne.usages[k], "RIGHT", 3, 0) end
+                k = k + 1
             end
         end
 
@@ -5091,7 +5226,7 @@ local function RendreRecettes(contenu)
         y = y + HAUTEUR_LIGNE
 
         if ecran.choixAjout == idRecette then
-            y = PoserChoixDeProjet(contenu, idRecette, recette.nom, y, RETRAIT_PAR_NIVEAU + 22)
+            y = PoserChoixDeProjet(contenu, idRecette, recette.nom, y, X_NOM)
         end
         if not deplie then return end
         -- Dépliée : où l'apprendre (pas apprise), ou ses composants (connue),
@@ -5105,10 +5240,10 @@ local function RendreRecettes(contenu)
                 l:ClearAllPoints()
                 l:SetPoint("TOPLEFT", contenu, "TOPLEFT", 0, -y)
                 l:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", 0, -y)
-                PoserLigne(l, RETRAIT_PAR_NIVEAU * 2 + 22, false, false, nil)
+                PoserLigne(l, X_NOM, false, false, nil)
                 l.icone:Hide()
                 l.nom:ClearAllPoints()
-                l.nom:SetPoint("LEFT", l, "LEFT", RETRAIT_PAR_NIVEAU * 2 + 22, 0)
+                l.nom:SetPoint("LEFT", l, "LEFT", X_NOM, 0)
                 l.nom:SetPoint("RIGHT", l, "RIGHT", -8, 0)
                 l.nom:SetFontObject("GameFontHighlightSmall")
                 l.nom.agrandir = false
@@ -5124,7 +5259,7 @@ local function RendreRecettes(contenu)
                 l:ClearAllPoints()
                 l:SetPoint("TOPLEFT", contenu, "TOPLEFT", 0, -y)
                 l:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", 0, -y)
-                PoserLigne(l, RETRAIT_PAR_NIVEAU * 2 + 22, false, false, nil)
+                PoserLigne(l, X_NOM, false, false, nil)
                 local ic = NS.jeu.iconeObjet and NS.Appeler(NS.jeu.iconeObjet, comp.objet)
                 if ic then l.icone:SetTexture(ic) l.icone:Show() else l.icone:Hide() end
                 l.sacs:SetText("") l.banque:SetText("") l.total:SetText("")
@@ -7168,7 +7303,10 @@ function ecran.Montrer(cle)
             fenetre.contenu.caseConnues.libelle:Hide()
             fenetre.contenu.caseNonConnues:Hide()
             fenetre.contenu.caseNonConnues.libelle:Hide()
+            fenetre.contenu.caseApprenables:Hide()
+            fenetre.contenu.caseApprenables.libelle:Hide()
         end
+        if fenetre.contenu.listeOrigine and ecran.page ~= "recettes" then fenetre.contenu.listeOrigine:Hide() end
         if fenetre.contenu.titreAffichage and ecran.page ~= "reglages" then
             fenetre.contenu.titreAffichage:Hide()
             if fenetre.contenu.titreAffichage.filet then fenetre.contenu.titreAffichage.filet:Hide() end
