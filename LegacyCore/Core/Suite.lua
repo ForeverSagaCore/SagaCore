@@ -8428,6 +8428,8 @@ function Suite.ListeDeroulante(parent, options, lire, poser, apres, focus)
                 it.texte:SetPoint("LEFT", 28, 0)
                 it.texte:SetPoint("RIGHT", -8, 0)
                 it.texte:SetJustifyH("LEFT")
+                -- Une option par ligne : jamais sur deux lignes.
+                it.texte:SetWordWrap(false)
                 it:SetScript("OnClick", function(self) local fct = self.choisir l:Hide() if fct then fct() end end)
                 l.items[i] = it
             end
