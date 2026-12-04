@@ -272,7 +272,7 @@ local function Rendre(page, blocs)
             t.droite:SetText(b.droite or "")
             t.filet:ClearAllPoints()
             t.filet:SetPoint("TOPLEFT", t.fs, "TOPLEFT", 0, -22)
-            t.filet:SetSize(largeur - 10, 1)
+            t.filet:SetSize(largeur, 1)
             if NS.charte and NS.charte.TitreDeSection then pcall(NS.charte.TitreDeSection, t.fs, t.filet)
             else t.filet:SetColorTexture(0.8, 0.65, 0.35, 0.35) end
             t.fs:Show() t.filet:Show() t.droite:Show()
@@ -287,7 +287,7 @@ local function Rendre(page, blocs)
             e.pris = true
             e.ancre:ClearAllPoints()
             e.ancre:SetPoint("TOPLEFT", zone, "TOPLEFT", 0, -y)
-            e.ancre:SetPoint("RIGHT", zone, "RIGHT", -10, 0)
+            e.ancre:SetPoint("RIGHT", zone, "RIGHT", -2, 0)
             e.ancre:SetHeight(16)
             local textes = {}
             for i, c in ipairs(b.colonnes) do Colonne(e, "cols", i) textes[i] = c.titre end
@@ -340,7 +340,9 @@ local function Rendre(page, blocs)
             local x = RETRAIT + (e.retrait or 0)
             l:ClearAllPoints()
             l:SetPoint("TOPLEFT", zone, "TOPLEFT", 0, -y)
-            l:SetPoint("RIGHT", zone, "RIGHT", -10, 0)
+            -- Jusqu'a 2 du bord : le contenu de la ligne (8 de marge) finit
+            -- a 10, comme le texte de droite du titre et les controles.
+            l:SetPoint("RIGHT", zone, "RIGHT", -2, 0)
             l.bord:ClearAllPoints()
             l.bord:SetPoint("LEFT", l, "LEFT", x, 0)
             if l.rond then l.rond:Hide() end
@@ -401,6 +403,9 @@ local function Rendre(page, blocs)
             l:SetScript("OnClick", (e.infobulle or e.clic) and function()
                 if e.clic then pcall(e.clic) if F.w then pcall(F.w.Rendre) end end
             end or nil)
+            -- Sans infobulle ni clic, la ligne ne s'allume plus au survol
+            -- (une ligne reutilisee ne garde rien de son usage precedent).
+            l:EnableMouse((e.infobulle or e.clic) and true or false)
             l:Show()
             y = y + HAUTEUR
         end
@@ -409,7 +414,7 @@ local function Rendre(page, blocs)
             local l = Ligne(page, nL)
             l:ClearAllPoints()
             l:SetPoint("TOPLEFT", zone, "TOPLEFT", 0, -y)
-            l:SetPoint("RIGHT", zone, "RIGHT", -10, 0)
+            l:SetPoint("RIGHT", zone, "RIGHT", -2, 0)
             if l.rond then l.rond:Hide() end
             l.bord:Hide() l.icone:Hide() l.coche:Hide() l.bouton:Hide()
             l.nom:ClearAllPoints()
@@ -421,6 +426,7 @@ local function Rendre(page, blocs)
             l.droite:SetText("")
             l.infobulle = nil
             l:SetScript("OnClick", nil)
+            l:EnableMouse(false)
             l:Show()
             y = y + HAUTEUR
         end
@@ -879,11 +885,11 @@ local function PageReglages()
             page.t1 = O.Section()
             page.rBadge = O.Rangee()
             page.cBadge = O.Case(page.rBadge, function(oui) NS.badge.Reglages().badge = oui and true or false pcall(NS.badge.Actualiser) end)
-            page.cBadge:SetPoint("RIGHT", page.rBadge, "RIGHT", -8, 0)
+            page.cBadge:SetPoint("RIGHT", page.rBadge, "RIGHT", -10, 0)
             page.dBadge = O.Detail(28)
             page.rMarchand = O.Rangee()
             page.cMarchand = O.Case(page.rMarchand, function(oui) NS.base.ReglagesGeneraux().marchand = oui and true or false end)
-            page.cMarchand:SetPoint("RIGHT", page.rMarchand, "RIGHT", -8, 0)
+            page.cMarchand:SetPoint("RIGHT", page.rMarchand, "RIGHT", -10, 0)
             page.dMarchand = O.Detail(28)
         end,
         rendre = function(page)
@@ -908,7 +914,7 @@ local function PageSuite()
             page.rLien = O.Rangee(28)
             local e = CreateFrame("EditBox", nil, page.rLien, "InputBoxTemplate")
             e:SetSize(420, 24)
-            e:SetPoint("LEFT", page.rLien, "LEFT", 6, 0)
+            e:SetPoint("LEFT", page.rLien, "LEFT", (O.RETRAIT or 16) + 5, 0)
             e:SetAutoFocus(false)
             e:SetText(ADRESSE_SUITE)
             e:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)

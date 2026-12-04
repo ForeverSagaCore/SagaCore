@@ -254,7 +254,7 @@ function F.Construire()
                       b.rLien = O.Rangee(24, "GameFontHighlightSmall")
                       b.lien = O.Saisie(b.rLien, 360, function() end)
                       b.lien:ClearAllPoints()
-                      b.lien:SetPoint("LEFT", b.rLien, "LEFT", 16, 0)
+                      b.lien:SetPoint("LEFT", b.rLien, "LEFT", (O.RETRAIT or 16) + 5, 0)
                       b.lien:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
                       -- Le jeu ne laisse pas un add-on ecrire dans le presse-papiers :
                       -- Copier selectionne l'adresse, Cmd+C (ou Ctrl+C) la copie.
@@ -308,6 +308,8 @@ function F.Construire()
                       b.lien:SetCursorPosition(0)
                       b.role:SetText(b.a.role() .. "\n" .. b.a.sert())
                       b.etat:SetText(etat == "actif" and "" or texte)
+                      -- Installe et actif : la coche suffit, pas de ligne vide.
+                      b.etat:SetShown(etat ~= "actif")
                       b.etat:SetTextColor(couleur[1], couleur[2], couleur[3])
                   end
               end },
