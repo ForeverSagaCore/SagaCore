@@ -2052,8 +2052,12 @@ local function DessinerObjectifs(y, objectifs, vue)
                             -- le plan deja en main, sinon qui le vend ou le laisse.
                             local okC, nature, lignes = pcall(NS.recettes.CommentApprendre, a.recette)
                             local ou = okC and nature and L[nature] or nil
-                            if okC and (nature == "RECIPES_HOW_TRAINER" or nature == "RECIPES_HOW_VENDOR") and NS.avisRang and NS.avisRang.TexteFormateur then
-                                ou = NS.avisRang.TexteFormateur(a.recette)
+                            -- L'origine, avec son icone : formateur, vendeur, caisses, butin...
+                            local OR = NS.origineRecette
+                            local orig = OR and OR.De(a.recette)
+                            if orig then
+                                ou = "|T" .. OR.Icone(orig.genre) .. ":14:14:0:0:64:64:5:59:5:59|t " .. orig.texte
+                                lignes = orig.lignes
                             end
                             local okP, _, possede = pcall(NS.recettes.PlanPossede, a.recette)
                             if okP and possede then ou = string.format(L.GOAL_LEARN_HAVE, possede) end
@@ -2363,7 +2367,12 @@ local function DessinerObjectifs(y, objectifs, vue)
                     for _, a in ipairs(o.aApprendre or {}) do
                         local icone = Icone()
                         icone:SetPoint("TOPLEFT", zone, "TOPLEFT", 28, -y)
-                        icone:SetTexture("Interface\\Icons\\INV_Misc_Book_09")
+                        -- L'icone de son origine (formateur, vendeur, caisses,
+                        -- butin...), la meme que dans Mes recettes.
+                        local OR = NS.origineRecette
+                        local orig = OR and a.recette and OR.De(a.recette)
+                        icone:SetTexture(orig and OR.Icone(orig.genre) or "Interface\\Icons\\INV_Misc_Book_09")
+                        icone:SetTexCoord(0.08, 0.92, 0.08, 0.92)
                         icone:SetDesaturated(a.appris)
                         -- La recette en entier sur sa ligne. Ou et comment
                         -- l'apprendre : dans CraftCore (bouton Details).
@@ -2374,10 +2383,12 @@ local function DessinerObjectifs(y, objectifs, vue)
                         t:SetWordWrap(false)
                         -- Pas encore le rang : dit pour plus tard, en gris ; la
                         -- fabrication continue d'ici la.
+                        local mot = orig and L["ORIGIN_SHORT_" .. orig.genre]
+                        local suffixe = (mot and not a.appris) and ("  |cffb3b3b3" .. mot .. "|r") or ""
                         if a.plusTard and not a.appris then
-                            t:SetText(string.format(L.GOAL_LEARN_AT, a.rang, a.nom))
+                            t:SetText(string.format(L.GOAL_LEARN_AT, a.rang, a.nom) .. suffixe)
                         else
-                            t:SetText(string.format(L.GOAL_LEARN, a.nom))
+                            t:SetText(string.format(L.GOAL_LEARN, a.nom) .. suffixe)
                         end
                         if a.plusTard and not a.appris then
                             t:SetTextColor(0.6, 0.6, 0.6)

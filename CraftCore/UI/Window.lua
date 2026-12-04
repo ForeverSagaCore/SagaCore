@@ -223,6 +223,25 @@ local function ListeCraft(S, ...)
     local f = S.ListeDeroulante(...)
     if f then
         f:SetScale(ECHELLE_LISTE)
+        -- Plus petite, mais posee au meme endroit : les decalages donnes a
+        -- SetPoint restent en points de la page, pas de la liste.
+        -- Ancree par le haut ou le bas, elle garde aussi son milieu a la
+        -- hauteur qu'aurait une liste de taille normale (alignee sur son
+        -- libelle comme avant).
+        local poser = f.SetPoint
+        local hauteur = f:GetHeight() or 26
+        local function Corriger(point, dy)
+            dy = dy or 0
+            if type(point) == "string" and point:find("^TOP") then dy = dy - hauteur * (1 - ECHELLE_LISTE) / 2
+            elseif type(point) == "string" and point:find("^BOTTOM") then dy = dy + hauteur * (1 - ECHELLE_LISTE) / 2 end
+            return dy
+        end
+        f.SetPoint = function(self, point, a, b, c, d)
+            if type(a) == "number" or a == nil then
+                return poser(self, point, (a or 0) / ECHELLE_LISTE, Corriger(point, b) / ECHELLE_LISTE)
+            end
+            return poser(self, point, a, b or point, (c or 0) / ECHELLE_LISTE, Corriger(point, d) / ECHELLE_LISTE)
+        end
         local bouton = select(1, f:GetChildren())
         if bouton and bouton.libelle then bouton.libelle:SetFontObject("GameFontHighlightSmall") end
     end
@@ -285,6 +304,22 @@ local function PoserOrigine(l, recette)
     o.texte = (NS.L["ORIGIN_SHORT_" .. o.genre] or "?") .. (o.court and (" : " .. o.court) or "")
     return o
 end
+
+-- Pour le suivi (Mes fabrications) : les memes icones et textes d'origine.
+NS.origineRecette = {
+    Icone = function(genre) return ICONES_ORIGINE[genre] or ICONES_ORIGINE.autre end,
+    -- Garde 30 secondes : le suivi se redessine souvent.
+    De = function(recette)
+        local cle = recette and tostring(recette.id or recette.nom)
+        local m = cle and NS.origineRecette.memo[cle]
+        local t = NS.Appeler(GetTime) or 0
+        if m and t - m.t < 30 then return m.o end
+        local o = PoserOrigine(nil, recette)
+        if cle then NS.origineRecette.memo[cle] = { o = o, t = t } end
+        return o
+    end,
+    memo = {},
+}
 
 local function LigneDeTableau(contenu, index)
     contenu.lignes = contenu.lignes or {}
@@ -4969,7 +5004,7 @@ local function RendreRecettes(contenu)
     if contenu.listeOrigine then
         contenu.listeOrigine:ClearAllPoints()
         -- Sur la ligne des cases, centree sur elles, au bord droit.
-        contenu.listeOrigine:SetPoint("RIGHT", contenu, "TOPRIGHT", -8 / 0.82, -(y + 10) / 0.82)
+        contenu.listeOrigine:SetPoint("RIGHT", contenu, "TOPRIGHT", -8, -(y + 10))
         if contenu.listeOrigine.Rendre then pcall(contenu.listeOrigine.Rendre) end
         contenu.listeOrigine:Show()
     end
