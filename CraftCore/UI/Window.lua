@@ -2387,12 +2387,40 @@ local function LigneCommerce(contenu, index, y, objet, retrait)
         l:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             if GameTooltip.SetItemByID then pcall(GameTooltip.SetItemByID, GameTooltip, objet) end
+            NS.InfobulleMatiere(GameTooltip, objet, 1)
             GameTooltip:Show()
         end)
         l:SetScript("OnLeave", function() GameTooltip:Hide() end)
     end
     l:Show()
     return index, y + HAUTEUR_LIGNE, l
+end
+
+-- Ce qu'une infobulle de matiere ajoute, partout : le prix a l'hotel des
+-- ventes (Auctionator, sinon le releve de CraftCore) pour `n` unites, et ou
+-- la matiere pousse avec le niveau des zones. Signe CraftCore.
+function NS.InfobulleMatiere(tip, objet, n)
+    local E, N = NS.encheres, NS.noeudsJeu
+    local prix, source, age
+    if E and E.PrixUnitaire then prix, source, age = E.PrixUnitaire(objet) end
+    local zones = N and N.ZonesOu and N.ZonesOu(objet) or {}
+    if not prix and #zones == 0 then return end
+    n = math.max(1, tonumber(n) or 1)
+    if prix then
+        tip:AddLine(" ")
+        tip:AddLine(string.format(L.GATHER_AH_TIP, NS.marchands.Monnaie(prix), n, NS.marchands.Monnaie(prix * n)), 1, 1, 1, true)
+        tip:AddLine(string.format(age and age > 0 and L.GATHER_AH_SOURCE_AGE or L.GATHER_AH_SOURCE, source, age or 0), 0.7, 0.7, 0.7, true)
+    end
+    if #zones > 0 then
+        tip:AddLine(" ")
+        tip:AddLine(L.GATHER_WHERE_TITLE, 1, 0.82, 0)
+        for i, z in ipairs(zones) do
+            if i > 8 then break end
+            tip:AddDoubleLine(z.nom, z.min .. "-" .. z.max, 1, 1, 1, 0.8, 0.8, 0.8)
+        end
+    end
+    local Sg = NS.suite or _G.CoreSuite
+    if Sg and Sg.Signe and L.INFO_BY then tip:AddLine(string.format(L.INFO_BY, Sg.Signe("CraftCore")), 0.6, 0.6, 0.6) end
 end
 
 local function BoutonGuiderPNJ(contenu, gardees, y, id, ou)
@@ -4535,8 +4563,37 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
     -- 1. Recolter d'abord ce qui manque encore au compte.
     if next(plan.manques) then
         if Etape(L.GUIDE_GATHER, false) then
+            -- Chaque matiere : son prix a l'hotel des ventes (acheter ou
+            -- recolter ?), et juste en dessous, en retrait, ou elle pousse
+            -- avec le niveau des zones, meme sans lieu encore releve.
+            local E = NS.encheres
+            local N = NS.noeudsJeu
             for _, e in ipairs(Trie(plan.manques)) do
-                index, y = LigneSimple(contenu, index, y, Icone(e.objet), "x" .. e.n .. "  " .. Nom(e.objet), ParRang("manques", e.objet))
+                local prix, source, age
+                if E and E.PrixUnitaire then prix, source, age = E.PrixUnitaire(e.objet) end
+                local droite = ParRang("manques", e.objet)
+                if prix then droite = string.format(L.GATHER_AH_UNIT, NS.marchands.Monnaie(prix)) .. droite end
+                local l
+                index, y, l = LigneSimple(contenu, index, y, Icone(e.objet), "x" .. e.n .. "  " .. Nom(e.objet), droite)
+                local ou = N and N.TexteZones and N.TexteZones(e.objet, 3) or ""
+                if l then
+                    l:EnableMouse(true)
+                    local objet, n = e.objet, e.n
+                    l:SetScript("OnEnter", function(self)
+                        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                        if GameTooltip.SetItemByID then pcall(GameTooltip.SetItemByID, GameTooltip, objet) end
+                        NS.InfobulleMatiere(GameTooltip, objet, n)
+                        GameTooltip:Show()
+                    end)
+                    l:SetScript("OnLeave", function() GameTooltip:Hide() end)
+                end
+                if ou ~= "" then
+                    retraitCourant = retraitCourant + RETRAIT_PAR_NIVEAU
+                    local ls
+                    index, y, ls = LigneSimple(contenu, index, y, nil, string.format(L.GATHER_WHERE, ou), "")
+                    retraitCourant = retraitCourant - RETRAIT_PAR_NIVEAU
+                    if ls then ls.nom:SetTextColor(0.75, 0.75, 0.75) ls.nom.couleurPropre = true end
+                end
             end
             local metierVise = cleObjectif
             BoutonDEtape("progRecolte", L.GUIDE_GATHER_GO, function()

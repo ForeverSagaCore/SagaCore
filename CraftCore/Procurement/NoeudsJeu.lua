@@ -43,6 +43,70 @@ function noeudsJeu.Presence(objet)
 end
 
 -- ---------------------------------------------------------------------------
+-- Ou en trouver : les zones ou la matiere pousse (base du jeu), avec leur
+-- tranche de niveaux, celles du niveau du personnage d'abord. Sert meme
+-- quand rien n'a encore ete releve. Cartes du jeu (uiMapID) ; les villes
+-- et les continents n'y sont pas.
+-- ---------------------------------------------------------------------------
+
+local NIVEAUX_ZONES = {
+    [1411] = { 1, 10 }, [1412] = { 1, 10 }, [1413] = { 10, 25 }, [1416] = { 30, 40 },
+    [1417] = { 30, 40 }, [1418] = { 35, 45 }, [1419] = { 45, 55 }, [1420] = { 1, 10 },
+    [1421] = { 10, 20 }, [1422] = { 51, 58 }, [1423] = { 53, 60 }, [1424] = { 20, 30 },
+    [1425] = { 40, 50 }, [1426] = { 1, 10 }, [1427] = { 43, 50 }, [1428] = { 50, 58 },
+    [1429] = { 1, 10 }, [1430] = { 55, 60 }, [1431] = { 18, 30 }, [1432] = { 10, 20 },
+    [1433] = { 15, 25 }, [1434] = { 30, 45 }, [1435] = { 35, 45 }, [1436] = { 10, 20 },
+    [1437] = { 20, 30 }, [1438] = { 1, 10 }, [1439] = { 10, 20 }, [1440] = { 18, 30 },
+    [1441] = { 25, 35 }, [1442] = { 15, 27 }, [1443] = { 30, 40 }, [1444] = { 40, 50 },
+    [1445] = { 35, 45 }, [1446] = { 40, 50 }, [1447] = { 45, 55 }, [1448] = { 48, 55 },
+    [1449] = { 48, 55 }, [1451] = { 55, 60 }, [1452] = { 55, 60 },
+}
+noeudsJeu.NIVEAUX_ZONES = NIVEAUX_ZONES
+
+local function NomDeCarte(carte)
+    local info = NS.Appeler(NS.Lecture("C_Map.GetMapInfo"), carte)
+    return type(info) == "table" and type(info.name) == "string" and info.name ~= "" and info.name or nil
+end
+
+-- { { zone, nom, min, max } }, les zones a la portee du personnage d'abord
+-- (la plus proche de son niveau), puis les plus hautes.
+function noeudsJeu.ZonesOu(objet, niveau)
+    local zones = noeudsJeu.Presence(objet)
+    if type(zones) ~= "table" then return {} end
+    niveau = tonumber(niveau) or tonumber(NS.Appeler(NS.Lecture("UnitLevel"), "player")) or 60
+    local res = {}
+    for z in pairs(zones) do
+        local n = NIVEAUX_ZONES[z]
+        local nom = n and NomDeCarte(z)
+        if nom then table.insert(res, { zone = z, nom = nom, min = n[1], max = n[2] }) end
+    end
+    local function Ecart(e)
+        if niveau < e.min then return (e.min - niveau) * 2 end
+        if niveau > e.max then return niveau - e.max end
+        return 0
+    end
+    table.sort(res, function(a, b)
+        local ea, eb = Ecart(a), Ecart(b)
+        if ea ~= eb then return ea < eb end
+        return a.min < b.min
+    end)
+    return res
+end
+
+-- Le meme en une ligne : « Strangleronce 30-45, Arathi 30-40 », chaque
+-- tranche a la couleur de difficulte du jeu pour ce niveau. `maxi` zones.
+function noeudsJeu.TexteZones(objet, maxi, niveau)
+    niveau = tonumber(niveau) or tonumber(NS.Appeler(NS.Lecture("UnitLevel"), "player")) or 60
+    local morceaux = {}
+    for i, e in ipairs(noeudsJeu.ZonesOu(objet, niveau)) do
+        if i > (maxi or 3) then break end
+        local c = niveau >= e.max and "40c040" or (niveau >= e.min and "ffd100" or (niveau + 5 >= e.min and "ff8040" or "ff4040"))
+        table.insert(morceaux, e.nom .. " |cff" .. c .. e.min .. "-" .. e.max .. "|r")
+    end
+    return table.concat(morceaux, ", ")
+end
+
+-- ---------------------------------------------------------------------------
 -- Export compagnon : les ressources a recolter (app SagaCore Companion)
 -- ---------------------------------------------------------------------------
 -- Pour l'iPhone, qui propose une session de farming par une liste et non un

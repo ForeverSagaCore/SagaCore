@@ -297,7 +297,17 @@ TYPES.recolte = {
         end
         PrevenirZoneVide(etat, voulus, releveZone, ici.zone)
         -- Aucun lieu connu : le guidage reste, il partira au premier releve.
-        return nil, "inconnu", string.format(L().GUIDE_GATHER_NONE_CONTINENT or "%s", Noms(voulus))
+        -- Ou elles poussent quand meme (base du jeu), avec le niveau des zones.
+        local N = NS.noeudsJeu
+        local ou = {}
+        for objet in pairs(voulus) do
+            local t = N and N.TexteZones and N.TexteZones(objet, 3) or ""
+            if t ~= "" then table.insert(ou, NomDObjet(objet) .. " : " .. t) end
+        end
+        table.sort(ou)
+        local message = string.format(L().GUIDE_GATHER_NONE_CONTINENT or "%s", Noms(voulus))
+        if #ou > 0 then message = message .. " " .. string.format(L().GUIDE_GATHER_WHERE_LIST or "%s", table.concat(ou, " ; ")) end
+        return nil, "inconnu", message
     end,
     Arrivee = function(p, etat, etape)
         etat.visites = type(etat.visites) == "table" and etat.visites or {}

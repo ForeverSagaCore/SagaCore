@@ -605,6 +605,34 @@ function encheres.Prix(objet, n)
     return cout / pris, r.quand, false
 end
 
+-- Le prix d'une unite a l'hotel des ventes, pour savoir s'il vaut mieux
+-- acheter ou recolter : celui d'Auctionator s'il est installe (son dernier
+-- releve), sinon le dernier releve de CraftCore. Rend le prix en cuivre,
+-- la source (« Auctionator » ou « CraftCore ») et l'age en jours, ou nil.
+-- Lecture seule de l'API publique d'Auctionator.
+function encheres.PrixUnitaire(objet)
+    objet = tonumber(objet)
+    if not objet then return nil end
+    local api = _G.Auctionator and _G.Auctionator.API and _G.Auctionator.API.v1
+    if api and api.GetAuctionPriceByItemID then
+        local ok, prix = pcall(api.GetAuctionPriceByItemID, "CraftCore", objet)
+        if ok and tonumber(prix) and prix > 0 then
+            local age
+            if api.GetAuctionAgeByItemID then
+                local okA, a = pcall(api.GetAuctionAgeByItemID, "CraftCore", objet)
+                age = okA and tonumber(a) or nil
+            end
+            return prix, "Auctionator", age
+        end
+    end
+    local prix, quand = encheres.Prix(objet, 1)
+    if prix then
+        local maintenant = NS.Appeler(time) or 0
+        return prix, "CraftCore", quand and math.floor((maintenant - quand) / 86400) or nil
+    end
+    return nil
+end
+
 function encheres.DateDe(quand)
     local ok, t = pcall(date, "%d/%m %H:%M", tonumber(quand) or 0)
     return ok and t or "?"
