@@ -1689,6 +1689,24 @@ function recettes.Progression(ligneDeMetier, rangDepart, rangMax, objectif, deja
     if not ligneDeMetier or not rangDepart then resultat.arret = "inconnu" return resultat end
 
     local candidates, apprise, requis, enMain = {}, {}, {}, {}
+    -- Les patrons du camp (commerce des caisses), achetes avec la faveur
+    -- marchande : toujours dans le plan des que la reputation et le niveau
+    -- du personnage les permettent, meme sans « apprendre » (les caisses
+    -- rapportent la faveur). Le rang requis est celui du patron.
+    local duCamp = {}
+    if NS.commerce and NS.commerce.Patrons and NS.base and NS.base.Personnage then
+        local fiche = NS.base.Personnage()
+        local niveau = tonumber(NS.Appeler(UnitLevel, "player")) or 0
+        if type(fiche) == "table" then
+            local okP, liste = pcall(NS.commerce.Patrons, fiche, tonumber(ligneDeMetier))
+            for _, e in ipairs(okP and liste or {}) do
+                if e.recette and (e.etat == "achetable" or e.etat == "rang" or e.etat == "faveur")
+                    and (tonumber(e.niveau) or 0) <= niveau then
+                    duCamp[tostring(e.recette)] = e
+                end
+            end
+        end
+    end
     for _, recette in ipairs((recettes.Pour(ligneDeMetier))) do
         -- `limite` : seulement les recettes du plan deja choisi (plan fige).
         if type(recette.composants) == "table" and #recette.composants > 0 and recettes.FinDuOrange(recette)
@@ -1702,6 +1720,10 @@ function recettes.Progression(ligneDeMetier, rangDepart, rangMax, objectif, deja
                 -- que soit sa source, des que son rang est atteint.
                 requis[recette.id] = recettes.RangRequis(recette) or rangDepart
                 enMain[recette.id] = true
+                table.insert(candidates, recette)
+            elseif duCamp[tostring(recette.id)] then
+                local e = duCamp[tostring(recette.id)]
+                requis[recette.id] = math.max(tonumber(e.rang) or 0, recettes.RangRequis(recette) or 0)
                 table.insert(candidates, recette)
             elseif apprendre then
                 local rangR = recettes.RangRequis(recette)
