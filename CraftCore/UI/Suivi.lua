@@ -1884,6 +1884,20 @@ local function DessinerObjectifs(y, objectifs, vue)
         icone:Show()
         return icone
     end
+    -- L'icone ronde d'origine (anneau dore), la meme que dans Mes recettes.
+    local function Ronde()
+        cadreSuivi.ronds = cadreSuivi.ronds or {}
+        cadreSuivi.nRonds = (cadreSuivi.nRonds or 0) + 1
+        local r = cadreSuivi.ronds[cadreSuivi.nRonds]
+        if not r then
+            r = NS.origineRecette.Ronde(cadreSuivi, 16)
+            cadreSuivi.ronds[cadreSuivi.nRonds] = r
+        end
+        r:ClearAllPoints()
+        r.t:SetDesaturated(false)
+        r:Show()
+        return r
+    end
     local function Filet(yF)
         nf = nf + 1
         cadreSuivi.filets = cadreSuivi.filets or {}
@@ -2365,15 +2379,16 @@ local function DessinerObjectifs(y, objectifs, vue)
                     -- Comme les matieres : a faire en couleur, fait en gris
                     -- avec la coche verte a droite. Ou l'apprendre : au survol.
                     for _, a in ipairs(o.aApprendre or {}) do
-                        local icone = Icone()
-                        icone:SetPoint("TOPLEFT", zone, "TOPLEFT", 28, -y)
-                        -- L'icone de son origine (formateur, vendeur, caisses,
-                        -- butin...), la meme que dans Mes recettes.
+                        -- L'icone ronde de son origine (formateur, vendeur,
+                        -- caisses, butin...), la meme que dans Mes recettes :
+                        -- rond pour apprendre, carre pour les objets.
                         local OR = NS.origineRecette
                         local orig = OR and a.recette and OR.De(a.recette)
-                        icone:SetTexture(orig and OR.Icone(orig.genre) or "Interface\\Icons\\INV_Misc_Book_09")
-                        icone:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-                        icone:SetDesaturated(a.appris)
+                        local icone = Ronde()
+                        icone:SetPoint("TOPLEFT", zone, "TOPLEFT", 28, -y)
+                        icone.t:SetTexture(orig and OR.Icone(orig.genre) or "Interface\\Icons\\INV_Misc_Book_09")
+                        icone.t:SetDesaturated(a.appris)
+                        icone.SetDesaturated = function(self, v) self.t:SetDesaturated(v) end
                         -- La recette en entier sur sa ligne. Ou et comment
                         -- l'apprendre : dans CraftCore (bouton Details).
                         local t = T(LIGNE, TAILLE_LIGNE)
@@ -2495,6 +2510,8 @@ function suivi.Dessiner()
     local L = NS.L
     for _, t in ipairs(cadreSuivi.textes) do t:Hide() end
     for _, i in ipairs(cadreSuivi.icones) do i:Hide() end
+    for _, r in ipairs(cadreSuivi.ronds or {}) do r:Hide() end
+    cadreSuivi.nRonds = 0
     for _, b in ipairs(cadreSuivi.barres) do b:Hide() end
     for _, b in ipairs(cadreSuivi.boutons) do b:Hide() end
     for _, b in ipairs(cadreSuivi.entetes or {}) do b:Hide() end

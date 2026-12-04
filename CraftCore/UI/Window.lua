@@ -326,6 +326,8 @@ NS.origineRecette = {
         return o
     end,
     memo = {},
+    -- L'icone ronde dans l'anneau dore, pour les autres fenetres (suivi).
+    Ronde = function(parent, taille) return IconeRonde(parent, taille) end,
 }
 
 local function LigneDeTableau(contenu, index)
