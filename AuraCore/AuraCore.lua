@@ -1461,6 +1461,84 @@ do
         b.defs[i] = f
         return f
     end
+    -- La disposition du cycle, choisie par le joueur : l'ordre de haut en
+    -- bas du titre, des recharges defensives, des sorts et de la ligne
+    -- « Prochain », et l'alignement. Les sorts restent le repere : ce qui
+    -- vient avant eux s'empile au-dessus, ce qui vient apres, en dessous.
+    local ORDRE_CYCLE = { "defensifs", "titre", "cycle", "conseil" }
+    local ELEMENTS_CYCLE = { defensifs = true, titre = true, cycle = true, conseil = true }
+    function C.OrdreCycle()
+        local r = C.Reglages()
+        local o, vus = {}, {}
+        for _, e in ipairs(type(r.ordreCycle) == "table" and r.ordreCycle or {}) do
+            if ELEMENTS_CYCLE[e] and not vus[e] then table.insert(o, e) vus[e] = true end
+        end
+        for _, e in ipairs(ORDRE_CYCLE) do if not vus[e] then table.insert(o, e) end end
+        return o
+    end
+    function C.PlaceDansCycle(e)
+        for i, x in ipairs(C.OrdreCycle()) do if x == e then return i end end
+        return 1
+    end
+    function C.PlacerDansCycle(e, place)
+        if not ELEMENTS_CYCLE[e] then return end
+        local o = C.OrdreCycle()
+        for i, x in ipairs(o) do if x == e then table.remove(o, i) break end end
+        table.insert(o, math.max(1, math.min(#o + 1, tonumber(place) or 1)), e)
+        C.Reglages().ordreCycle = o
+    end
+    local function Disposer(b, nDefs)
+        local r = C.Reglages()
+        local al = r.alignementCycle
+        if al ~= "centre" and al ~= "droite" then al = "gauche" end
+        local pt = (al == "centre" and "") or (al == "droite" and "RIGHT") or "LEFT"
+        local dx = (al == "centre" and 0) or (al == "droite" and -4) or 4
+        local justif = (al == "centre" and "CENTER") or (al == "droite" and "RIGHT") or "LEFT"
+        local sDef = (tonumber(r.tailleDefensifs) or TAILLE) / (tonumber(r.tailleCycle) or TAILLE)
+        local largeurDefs = nDefs > 0 and (nDefs * (TAILLE + 8) - 8) * sDef or 0
+        local visible = {
+            titre = r.titreCycle ~= false,
+            conseil = r.explication ~= false and (b.conseil:GetText() or "") ~= "",
+            defensifs = nDefs > 0,
+        }
+        b.titre:SetShown(visible.titre)
+        local function Hauteur(e)
+            if e == "defensifs" then return TAILLE * sDef + 6 end
+            return 14
+        end
+        local function Poser(e, dessus, y)
+            if e == "titre" or e == "conseil" then
+                local fs = b[e]
+                fs:ClearAllPoints()
+                if dessus then fs:SetPoint("BOTTOM" .. pt, b, "TOP" .. pt, dx, y)
+                else fs:SetPoint("TOP" .. pt, b, "BOTTOM" .. pt, dx, -y) end
+                fs:SetJustifyH(justif)
+            elseif e == "defensifs" then
+                local l = b:GetWidth() or 0
+                local x0 = (al == "centre" and (l - largeurDefs) / 2) or (al == "droite" and (l - largeurDefs - 4)) or 4
+                for i = 1, nDefs do
+                    local f = b.defs[i]
+                    f:ClearAllPoints()
+                    local x = x0 / sDef + (i - 1) * (TAILLE + 8)
+                    if dessus then f:SetPoint("BOTTOMLEFT", b, "TOPLEFT", x, y / sDef)
+                    else f:SetPoint("TOPLEFT", b, "BOTTOMLEFT", x, -y / sDef) end
+                end
+            end
+        end
+        local o = C.OrdreCycle()
+        local ic = 1
+        for i, e in ipairs(o) do if e == "cycle" then ic = i end end
+        local y = 2
+        for i = ic - 1, 1, -1 do
+            local e = o[i]
+            if visible[e] then Poser(e, true, y) y = y + Hauteur(e) + 4 end
+        end
+        y = 14
+        for i = ic + 1, #o do
+            local e = o[i]
+            if visible[e] then Poser(e, false, y) y = y + Hauteur(e) + 4 end
+        end
+    end
     function C.DessinerDefensifs()
         local b = barre
         if not (b and b:IsShown()) then return end
@@ -1470,14 +1548,13 @@ do
             -- Leur taille a elles, reglee a part du cycle.
             local rr = C.Reglages()
             f:SetScale((tonumber(rr.tailleDefensifs) or TAILLE) / (tonumber(rr.tailleCycle) or TAILLE))
-            f:ClearAllPoints()
-            f:SetPoint("BOTTOMLEFT", b, "TOPLEFT", (i - 1) * (TAILLE + 8) + 4, 22)
             f.t:SetTexture(d.icone)
             f.nom = d.nom
             PoserRecharge(f, d.nom)
             f:Show()
         end
         for i = #liste + 1, #(b.defs or {}) do b.defs[i]:Hide() end
+        Disposer(b, #liste)
     end
 
     -- Les chiffres des recharges (cycle et defensifs) suivent le temps.
@@ -1513,8 +1590,6 @@ do
             if r.cycleX and r.cycleY then b:SetPoint("CENTER", UIParent, "CENTER", r.cycleX / ech, r.cycleY / ech)
             else b:SetPoint("CENTER", UIParent, "CENTER", 0, r.hauteurCycle / ech) end
             b:SetSize(n * (TAILLE + 8) + 8, TAILLE + 18)
-            b.titre:ClearAllPoints()
-            b.titre:SetPoint("BOTTOMLEFT", b, "TOPLEFT", 4, 2)
             for i = 1, n do
                 local f = Icone(i)
                 f:SetScale(1)

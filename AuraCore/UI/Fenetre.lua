@@ -464,6 +464,26 @@ function F.Construire()
                   page.rHauteur = O.Rangee()
                   O.Curseur(page.rHauteur, -500, 300, 10, function() return C().hauteurCycle end,
                       function(v) C().hauteurCycle = v C().cycleX, C().cycleY = nil, nil Maj() end, nil, true)
+                  -- La disposition : chaque element a sa place, de haut en bas.
+                  page.sDispo = O.Section()
+                  page.dDispo = O.Detail(40)
+                  page.rTitre = O.Rangee()
+                  page.cTitre = O.Case(page.rTitre, function(oui) C().titreCycle = oui and true or false Maj() end)
+                  page.cTitre:SetPoint("RIGHT", page.rTitre, "RIGHT", -8, 0)
+                  page.rAlign = O.Rangee()
+                  O.Liste(page.rAlign, function() return { { "gauche", T("À gauche", "Left") }, { "centre", T("Au centre", "Centered") },
+                      { "droite", T("À droite", "Right") } } end,
+                      function() return C().alignementCycle or "gauche" end, function(v) C().alignementCycle = v Maj() end)
+                  local function Places() return { { 1, T("1, tout en haut", "1, at the top") }, { 2, "2" }, { 3, "3" },
+                      { 4, T("4, tout en bas", "4, at the bottom") } } end
+                  page.places = {}
+                  for _, e in ipairs({ "titre", "defensifs", "cycle", "conseil" }) do
+                      local r = O.Rangee()
+                      r.element = e
+                      O.Liste(r, Places, function() return NS.combat.PlaceDansCycle(e) end,
+                          function(v) NS.combat.PlacerDansCycle(e, v) Maj() end)
+                      table.insert(page.places, r)
+                  end
               end,
               rendre = function(page)
                   page.t1:SetText(T("Le cycle de sorts (bêta)", "The spell cycle (beta)"))
@@ -474,11 +494,24 @@ function F.Construire()
                   page.rCycle.nom:SetText(T("Afficher le cycle", "Show the cycle"))
                   page.cCycle:SetChecked(NS.combat.Reglages().cycle)
                   page.rTaille.nom:SetText(T("Taille des icônes", "Icon size"))
-                  page.rExplication.nom:SetText(T("Ligne « Prochain » sous le cycle", "« Next » line under the cycle"))
+                  page.rExplication.nom:SetText(T("Afficher la ligne « Prochain »", "Show the « Next » line"))
                   page.cExplication:SetChecked(NS.combat.Reglages().explication ~= false)
                   page.rRole.nom:SetText(T("Rôle", "Role"))
                   page.rCibles.nom:SetText(T("Cibles", "Targets"))
                   page.rHauteur.nom:SetText(T("Remettre sous l'anneau, à cette hauteur", "Put back under the ring, at this height"))
+                  page.sDispo:SetText(T("Disposition", "Layout"))
+                  page.dDispo:SetText(T("La place de chaque élément, de haut en bas, et l'alignement des textes et des recharges défensives.",
+                      "Where each element goes, from top to bottom, and how texts and defensive cooldowns are aligned."))
+                  page.rTitre.nom:SetText(T("Afficher le titre du cycle", "Show the cycle title"))
+                  page.cTitre:SetChecked(NS.combat.Reglages().titreCycle ~= false)
+                  page.rAlign.nom:SetText(T("Alignement", "Alignment"))
+                  local NOMS = {
+                      titre = T("Place du titre", "Title position"),
+                      defensifs = T("Place des recharges défensives", "Defensive cooldowns position"),
+                      cycle = T("Place des sorts du cycle", "Cycle spells position"),
+                      conseil = T("Place de la ligne « Prochain »", "« Next » line position"),
+                  }
+                  for _, r in ipairs(page.places) do r.nom:SetText(NOMS[r.element]) end
               end },
             { cle = "moncycle", icone = "Interface\\Icons\\INV_Misc_Note_02",
               libelle = function() return T("Mon cycle", "My cycle") end,
@@ -564,8 +597,8 @@ function F.Construire()
               end,
               rendre = function(page)
                   page.t1:SetText(T("Les recharges défensives", "Defensive cooldowns"))
-                  page.intro:SetText(T("Sur une rangée au-dessus du cycle, avec leur temps de recharge : celles de votre classe, et tout sort de votre grimoire qui vous protège.",
-                      "On a row above the cycle, with their cooldown : your class's, and any spell of your spellbook that protects you."))
+                  page.intro:SetText(T("Sur une rangée près du cycle, avec leur temps de recharge : celles de votre classe, et tout sort de votre grimoire qui vous protège. Leur place se choisit dans Cycle de sorts, Disposition.",
+                      "On a row next to the cycle, with their cooldown : your class's, and any spell of your spellbook that protects you. Their position is chosen in Spell cycle, Layout."))
                   page.rDefensifs.nom:SetText(T("Afficher la rangée", "Show the row"))
                   page.cDefensifs:SetChecked(NS.combat.Reglages().defensifs ~= false)
                   page.rTaille.nom:SetText(T("Taille des icônes", "Icon size"))
@@ -641,10 +674,16 @@ do
             { "section", function() return T("Cycle de sorts", "Spell cycle") end },
             { "case", function() return T("Cycle affiché sous l'anneau", "Cycle shown under the ring") end,
               function() return NS.combat.Reglages().cycle end, function(v) NS.combat.Reglages().cycle = v and true or false pcall(NS.combat.Dessiner) end },
-            { "case", function() return T("Ligne « Prochain » sous le cycle", "« Next » line under the cycle") end,
+            { "case", function() return T("Ligne « Prochain »", "« Next » line") end,
               function() return NS.combat.Reglages().explication ~= false end, function(v) NS.combat.Reglages().explication = v and true or false pcall(NS.combat.Dessiner) end },
-            { "case", function() return T("Recharges défensives au-dessus du cycle", "Defensive cooldowns above the cycle") end,
+            { "case", function() return T("Recharges défensives près du cycle", "Defensive cooldowns next to the cycle") end,
               function() return NS.combat.Reglages().defensifs ~= false end, function(v) NS.combat.Reglages().defensifs = v and true or false pcall(NS.combat.Dessiner) end },
+            { "case", function() return T("Titre du cycle", "Cycle title") end,
+              function() return NS.combat.Reglages().titreCycle ~= false end, function(v) NS.combat.Reglages().titreCycle = v and true or false pcall(NS.combat.Dessiner) end },
+            { "choix", function() return T("Alignement du cycle", "Cycle alignment") end,
+              { { "gauche", function() return T("À gauche", "Left") end }, { "centre", function() return T("Au centre", "Centered") end },
+                { "droite", function() return T("À droite", "Right") end } },
+              function() return NS.combat.Reglages().alignementCycle or "gauche" end, function(v) NS.combat.Reglages().alignementCycle = v pcall(NS.combat.Dessiner) end },
             { "choix", function() return T("Rôle", "Role") end,
               { { "auto", function() return T("Selon la posture ou la forme", "From stance or form") end },
                 { "degats", function() return T("Dégâts", "Damage") end }, { "tank", function() return T("Tank", "Tank") end } },
