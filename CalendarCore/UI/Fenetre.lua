@@ -11,7 +11,6 @@ local T = NS.T
 local A = NS.agenda
 
 local VERT = { 0.35, 0.85, 0.35 }
-local JOURS = 8
 
 local ICONES = {
     craft = "Interface\\Icons\\Trade_BlackSmithing",
@@ -56,115 +55,254 @@ local function LibelleJour(debut, aujourdhui)
 end
 
 -- ---------------------------------------------------------------------------
--- Aujourd'hui
+-- Agenda : le mois en grille (lundi en premier), puis le jour choisi.
 -- ---------------------------------------------------------------------------
+local HAUT_CASE = 40
+local OR = { 1, 0.82, 0 }
+local GRIS = { 0.5, 0.5, 0.5 }
+local function NomDuMois(m)
+    local noms = { T("Janvier", "January"), T("Février", "February"), T("Mars", "March"), T("Avril", "April"),
+        T("Mai", "May"), T("Juin", "June"), T("Juillet", "July"), T("Août", "August"),
+        T("Septembre", "September"), T("Octobre", "October"), T("Novembre", "November"), T("Décembre", "December") }
+    return noms[m] or ""
+end
+local function Midi(annee, mois, jour)
+    return time({ year = annee, month = mois, day = jour, hour = 12 })
+end
+
+-- Une ligne d'activite (icone, heure, titre, duree, case Fait).
+local function Ligne(page, zone, n)
+    local l = page.lignes[n]
+    if l then return l end
+    l = CreateFrame("Frame", nil, zone)
+    l:SetHeight(24)
+    l.icone = l:CreateTexture(nil, "ARTWORK")
+    l.icone:SetSize(20, 20)
+    l.icone:SetPoint("LEFT", l, "LEFT", 16, 0)
+    l.icone:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    l.heure = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    l.heure:SetPoint("LEFT", l.icone, "RIGHT", 8, 0)
+    l.heure:SetWidth(46)
+    l.heure:SetJustifyH("LEFT")
+    l.titre = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    l.titre:SetPoint("LEFT", l.heure, "RIGHT", 6, 0)
+    l.titre:SetJustifyH("LEFT")
+    l.titre:SetWordWrap(false)
+    l.case = CreateFrame("CheckButton", nil, l, "UICheckButtonTemplate")
+    l.case:SetSize(22, 22)
+    l.case:SetPoint("RIGHT", l, "RIGHT", -8, 0)
+    l.fait = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    l.fait:SetPoint("RIGHT", l.case, "LEFT", -2, 0)
+    l.duree = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    l.duree:SetPoint("RIGHT", l.fait, "LEFT", -16, 0)
+    l.duree:SetJustifyH("RIGHT")
+    l.titre:SetPoint("RIGHT", l.duree, "LEFT", -10, 0)
+    l.case:SetScript("OnClick", function(self)
+        if self.id then A.Basculer(self.id) end
+        if F.w then F.w.Rendre() end
+    end)
+    table.insert(page.focus, l.case)
+    page.lignes[n] = l
+    return l
+end
+
 local function PageAujourdhui()
     return { cle = "aujourdhui", icone = "Interface\\Icons\\Spell_Holy_BorrowedTime",
-        libelle = function() return T("Aujourd'hui", "Today") end,
+        libelle = function() return T("Agenda", "Schedule") end,
         construire = function(page, O)
-            page.t1 = O.Section()
-            page.intro = O.Detail(40)
+            local largeur = O.LARGEUR - 10
+            local lc = math.floor(largeur / 7)
+            -- Le mois, avec les fleches du livre du jeu a droite du titre.
+            local yTitre = page.y > 0 and page.y + 8 or page.y
+            page.tMois = O.Section()
+            local function Fleche(sens, x)
+                local b = CreateFrame("Button", nil, page.cadre)
+                b:SetSize(26, 26)
+                local base = sens < 0 and "Interface\\Buttons\\UI-SpellbookIcon-PrevPage-" or "Interface\\Buttons\\UI-SpellbookIcon-NextPage-"
+                b:SetNormalTexture(base .. "Up")
+                b:SetPushedTexture(base .. "Down")
+                b:SetDisabledTexture(base .. "Disabled")
+                b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+                b:SetPoint("TOPRIGHT", page.cadre, "TOPLEFT", x, -(yTitre - 3))
+                b:SetScript("OnClick", function()
+                    local m = F.mois
+                    local mois, annee = m.mois + sens, m.annee
+                    if mois < 1 then mois, annee = 12, annee - 1 elseif mois > 12 then mois, annee = 1, annee + 1 end
+                    F.mois = { annee = annee, mois = mois }
+                    local auj = date("*t")
+                    if auj.year == annee and auj.month == mois then F.jour = A.DebutDuJour(time())
+                    else F.jour = A.DebutDuJour(Midi(annee, mois, 1)) end
+                    if F.w then F.w.Rendre() end
+                end)
+                table.insert(page.focus, b)
+                return b
+            end
+            page.bPrec = Fleche(-1, largeur - 30)
+            page.bSuiv = Fleche(1, largeur)
+            page.intro = O.Detail(28)
+            -- Les jours de la semaine.
+            local entete = CreateFrame("Frame", nil, page.cadre)
+            entete:SetSize(lc * 7, 16)
+            O.Placer(entete, 16, 6)
+            local noms = { T("Lun", "Mon"), T("Mar", "Tue"), T("Mer", "Wed"), T("Jeu", "Thu"), T("Ven", "Fri"), T("Sam", "Sat"), T("Dim", "Sun") }
+            for i = 1, 7 do
+                local f = entete:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+                f:SetPoint("TOPLEFT", entete, "TOPLEFT", (i - 1) * lc, 0)
+                f:SetWidth(lc)
+                f:SetJustifyH("CENTER")
+                f:SetText(noms[i])
+            end
+            -- La grille : 6 semaines de 7 jours, un filet entre les cases.
+            local grille = CreateFrame("Frame", nil, page.cadre)
+            grille:SetSize(lc * 7, HAUT_CASE * 6)
+            O.Placer(grille, HAUT_CASE * 6, 4)
+            local function Filet(x, y, l, h)
+                local t = grille:CreateTexture(nil, "ARTWORK")
+                t:SetColorTexture(0.8, 0.65, 0.35, 0.35)
+                t:SetPoint("TOPLEFT", grille, "TOPLEFT", x, -y)
+                t:SetSize(l, h)
+            end
+            for r = 0, 6 do Filet(0, r * HAUT_CASE, lc * 7, 1) end
+            for c = 0, 7 do Filet(c * lc, 0, 1, HAUT_CASE * 6) end
+            page.cases = {}
+            for r = 1, 6 do
+                for c = 1, 7 do
+                    local b = CreateFrame("Button", nil, grille)
+                    b:SetSize(lc - 1, HAUT_CASE - 1)
+                    b:SetPoint("TOPLEFT", grille, "TOPLEFT", (c - 1) * lc + 1, -((r - 1) * HAUT_CASE + 1))
+                    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+                    b.choix = b:CreateTexture(nil, "BACKGROUND")
+                    b.choix:SetAllPoints()
+                    b.choix:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
+                    b.choix:SetBlendMode("ADD")
+                    b.choix:Hide()
+                    b.num = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                    b.num:SetPoint("TOPLEFT", b, "TOPLEFT", 5, -4)
+                    b.marques = {}
+                    for i = 1, 3 do
+                        local m = b:CreateTexture(nil, "ARTWORK")
+                        m:SetSize(14, 14)
+                        m:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+                        m:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 4 + (i - 1) * 16, 4)
+                        b.marques[i] = m
+                    end
+                    b.plus = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                    b.plus:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -4, 5)
+                    b:SetScript("OnClick", function(self)
+                        if self.debut then F.jour = self.debut end
+                        if F.w then F.w.Rendre() end
+                    end)
+                    table.insert(page.focus, b)
+                    table.insert(page.cases, b)
+                end
+            end
+            -- Le jour choisi.
+            page.tJour = O.Section()
+            page.dJour = O.Detail(28)
             page.zone = O.Rangee(20)
             page.yZone = page.y - 20
-            page.titres, page.lignes = {}, {}
+            page.lignes = {}
         end,
         rendre = function(page)
             local cle = PersoMontre()
             local nom = cle and string.match(cle, "^(.-) %- ") or cle or ""
-            page.t1:SetText(T("La semaine de ", "The week of ") .. nom)
-            local zone = page.zone
-            local largeur = zone:GetWidth() or 500
-            for _, t in ipairs(page.titres) do t.fs:Hide() t.filet:Hide() end
-            for _, l in ipairs(page.lignes) do l:Hide() end
-            local aujourdhui = A.DebutDuJour(NS.Appeler(time) or 0)
-            local y, nT, nL, total, autres = 0, 0, 0, 0, 0
-            local debut = aujourdhui
-            for _ = 1, JOURS do
-                local fin = A.DebutDuJour(debut + 36 * 3600)
-                local liste = {}
-                for _, a in ipairs(A.Entre(debut, fin)) do
-                    if a.perso == cle then table.insert(liste, a) else autres = autres + 1 end
-                end
-                if #liste > 0 then
-                    if nT > 0 then y = y + 8 end
-                    nT = nT + 1
-                    local t = page.titres[nT]
-                    if not t then
-                        t = { fs = zone:CreateFontString(nil, "OVERLAY", "GameFontNormal"), filet = zone:CreateTexture(nil, "ARTWORK") }
-                        t.fs:SetJustifyH("LEFT")
-                        page.titres[nT] = t
-                    end
-                    t.fs:ClearAllPoints()
-                    t.fs:SetPoint("TOPLEFT", zone, "TOPLEFT", 0, -y)
-                    t.fs:SetText(LibelleJour(debut, aujourdhui))
-                    t.filet:ClearAllPoints()
-                    t.filet:SetPoint("TOPLEFT", t.fs, "TOPLEFT", 0, -22)
-                    t.filet:SetSize(largeur, 1)
-                    if NS.charte and NS.charte.TitreDeSection then pcall(NS.charte.TitreDeSection, t.fs, t.filet)
-                    else t.filet:SetColorTexture(0.8, 0.65, 0.35, 0.35) end
-                    t.fs:Show() t.filet:Show()
-                    y = y + 34
-                    for _, a in ipairs(liste) do
-                        nL = nL + 1
-                        total = total + 1
-                        local l = page.lignes[nL]
-                        if not l then
-                            l = CreateFrame("Frame", nil, zone)
-                            l:SetHeight(24)
-                            l.icone = l:CreateTexture(nil, "ARTWORK")
-                            l.icone:SetSize(20, 20)
-                            l.icone:SetPoint("LEFT", l, "LEFT", 16, 0)
-                            l.icone:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-                            l.heure = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-                            l.heure:SetPoint("LEFT", l.icone, "RIGHT", 8, 0)
-                            l.heure:SetWidth(46)
-                            l.heure:SetJustifyH("LEFT")
-                            l.titre = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-                            l.titre:SetPoint("LEFT", l.heure, "RIGHT", 6, 0)
-                            l.titre:SetJustifyH("LEFT")
-                            l.titre:SetWordWrap(false)
-                            l.case = CreateFrame("CheckButton", nil, l, "UICheckButtonTemplate")
-                            l.case:SetSize(22, 22)
-                            l.case:SetPoint("RIGHT", l, "RIGHT", -8, 0)
-                            l.fait = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-                            l.fait:SetPoint("RIGHT", l.case, "LEFT", -2, 0)
-                            l.duree = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-                            l.duree:SetPoint("RIGHT", l.fait, "LEFT", -16, 0)
-                            l.duree:SetJustifyH("RIGHT")
-                            l.titre:SetPoint("RIGHT", l.duree, "LEFT", -10, 0)
-                            l.case:SetScript("OnClick", function(self)
-                                if self.id then A.Basculer(self.id) end
-                                if F.w then F.w.Rendre() end
-                            end)
-                            page.lignes[nL] = l
-                        end
-                        l:ClearAllPoints()
-                        l:SetPoint("TOPLEFT", zone, "TOPLEFT", 0, -y)
-                        l:SetPoint("RIGHT", zone, "RIGHT", 0, 0)
-                        l.icone:SetTexture(ICONES[a.type] or ICONES.quetes)
-                        l.heure:SetText(date("%H:%M", a.date or 0))
-                        local titre = (a.detail and a.detail ~= "") and a.detail or NomDuType(a.type)
-                        l.titre:SetText(titre)
-                        l.duree:SetText(Duree(a.duree))
-                        l.fait:SetText(T("Fait", "Done"))
-                        l.case.id = a.id
-                        l.case:SetChecked(a.faite and true or false)
-                        if a.faite then l.titre:SetTextColor(VERT[1], VERT[2], VERT[3])
-                        else l.titre:SetTextColor(1, 1, 1) end
-                        l:Show()
-                        y = y + 26
-                    end
-                end
-                debut = fin
+            local maintenant = NS.Appeler(time) or 0
+            local aujourdhui = A.DebutDuJour(maintenant)
+            if not F.mois then
+                local d = date("*t", maintenant)
+                F.mois = { annee = d.year, mois = d.month }
             end
-            if total == 0 then
-                page.intro:SetText(T("Rien de prévu pour ce personnage cette semaine. Préparez votre journée dans l'app iPhone ou la page web, puis importez le code (page Importer).",
-                    "Nothing planned for this character this week. Plan your day in the iPhone app or the web page, then import the code (Import page)."))
+            F.jour = F.jour or aujourdhui
+            local m = F.mois
+            page.tMois:SetText(string.format("%s %d", NomDuMois(m.mois), m.annee))
+
+            -- Les activites du personnage, jour par jour, sur les 6 semaines.
+            local premier = Midi(m.annee, m.mois, 1)
+            local decalage = (date("*t", premier).wday + 5) % 7
+            local debutGrille = A.DebutDuJour(premier - decalage * 86400)
+            local finGrille = A.DebutDuJour(debutGrille + 42 * 86400 + 12 * 3600)
+            local parJour, duMois, autres = {}, 0, 0
+            for _, a in ipairs(A.Entre(debutGrille, finGrille)) do
+                local j = A.DebutDuJour(a.date or 0)
+                if a.perso == cle then
+                    parJour[j] = parJour[j] or {}
+                    table.insert(parJour[j], a)
+                    if date("*t", j).month == m.mois then duMois = duMois + 1 end
+                elseif date("*t", j).month == m.mois then
+                    autres = autres + 1
+                end
+            end
+
+            local j = debutGrille
+            for _, b in ipairs(page.cases) do
+                local d = date("*t", j)
+                b.debut = j
+                b.num:SetText(d.day)
+                local liste = parJour[j] or {}
+                local faites = 0
+                for _, a in ipairs(liste) do if a.faite then faites = faites + 1 end end
+                b.num:SetFontObject(j == aujourdhui and "GameFontNormal" or "GameFontHighlightSmall")
+                if d.month ~= m.mois then b.num:SetTextColor(GRIS[1], GRIS[2], GRIS[3])
+                elseif #liste > 0 and faites == #liste then b.num:SetTextColor(VERT[1], VERT[2], VERT[3])
+                elseif j == aujourdhui then b.num:SetTextColor(OR[1], OR[2], OR[3])
+                else b.num:SetTextColor(1, 1, 1) end
+                for i = 1, 3 do
+                    local a = liste[i]
+                    if a then
+                        b.marques[i]:SetTexture(ICONES[a.type] or ICONES.quetes)
+                        b.marques[i]:SetDesaturated(a.faite and true or false)
+                        b.marques[i]:SetAlpha(d.month == m.mois and 1 or 0.4)
+                        b.marques[i]:Show()
+                    else b.marques[i]:Hide() end
+                end
+                b.plus:SetText(#liste > 3 and ("+" .. (#liste - 3)) or "")
+                b.choix:SetShown(j == F.jour)
+                j = A.DebutDuJour(j + 36 * 3600)
+            end
+
+            if duMois == 0 then
+                page.intro:SetText(T("Rien de prévu ce mois-ci pour ", "Nothing planned this month for ") .. nom
+                    .. T(". Préparez vos journées dans l'app ou la page web, puis importez le code.", ". Plan your days in the app or the web page, then import the code."))
             elseif autres > 0 then
-                page.intro:SetText(string.format(T("Cochez « Fait » quand c'est fait : l'app le saura. Vos autres personnages ont %d activité(s) cette semaine (bande du haut).",
-                    "Tick « Done » when it is done : the app will know. Your other characters have %d activity(ies) this week (top band)."), autres))
+                page.intro:SetText(string.format(T("%d activité(s) ce mois-ci pour %s, %d pour vos autres personnages (bande du haut).",
+                    "%d activity(ies) this month for %s, %d for your other characters (top band)."), duMois, nom, autres))
             else
-                page.intro:SetText(T("Cochez « Fait » quand c'est fait : l'app le saura.", "Tick « Done » when it is done : the app will know."))
+                page.intro:SetText(string.format(T("%d activité(s) ce mois-ci pour %s. Choisissez un jour pour le détail.",
+                    "%d activity(ies) this month for %s. Pick a day for the detail."), duMois, nom))
+            end
+
+            -- Le detail du jour choisi.
+            page.tJour:SetText(LibelleJour(F.jour, aujourdhui))
+            local zone = page.zone
+            for _, l in ipairs(page.lignes) do l:Hide() end
+            local liste = parJour[F.jour]
+            if not liste then
+                liste = {}
+                for _, a in ipairs(A.Entre(F.jour, A.DebutDuJour(F.jour + 36 * 3600))) do
+                    if a.perso == cle then table.insert(liste, a) end
+                end
+            end
+            local y = 0
+            for n, a in ipairs(liste) do
+                local l = Ligne(page, zone, n)
+                l:ClearAllPoints()
+                l:SetPoint("TOPLEFT", zone, "TOPLEFT", 0, -y)
+                l:SetPoint("RIGHT", zone, "RIGHT", 0, 0)
+                l.icone:SetTexture(ICONES[a.type] or ICONES.quetes)
+                l.heure:SetText(date("%H:%M", a.date or 0))
+                l.titre:SetText((a.detail and a.detail ~= "") and a.detail or NomDuType(a.type))
+                l.duree:SetText(Duree(a.duree))
+                l.fait:SetText(T("Fait", "Done"))
+                l.case.id = a.id
+                l.case:SetChecked(a.faite and true or false)
+                if a.faite then l.titre:SetTextColor(VERT[1], VERT[2], VERT[3]) else l.titre:SetTextColor(1, 1, 1) end
+                l:Show()
+                y = y + 26
+            end
+            if #liste == 0 then
+                page.dJour:SetText(T("Rien de prévu ce jour-là.", "Nothing planned that day."))
+            else
+                page.dJour:SetText(T("Cochez « Fait » quand c'est fait : l'app le saura.", "Tick « Done » when it is done : the app will know."))
             end
             zone:SetHeight(math.max(y, 20))
             page.hauteur = page.yZone + math.max(y, 20)
