@@ -6,7 +6,7 @@
 -- Par add-on : intro, pages (l'aide de la page ouverte, par sa cle) et
 -- sections (titre et lignes). Chaque texte : { francais, anglais }.
 
-local VERSION = 1
+local VERSION = 2
 if type(_G.CoreSuiteAidesVersion) == "number" and _G.CoreSuiteAidesVersion >= VERSION then return end
 _G.CoreSuiteAidesVersion = VERSION
 
@@ -176,5 +176,19 @@ _G.CoreSuiteAides = {
     FriendsCore = {
         intro = { "Une petite aide : les add-ons d'autres auteurs qui complètent la suite, et les passerelles qui leur confient une tâche (itinéraires détaillés).",
                   "A little help : add-ons by other authors that complete the suite, and the bridges that hand them a task (detailed routes)." },
+    },
+    CalendarCore = {
+        intro = { "L'agenda préparé hors du jeu (app iPhone, page web) ramené dans le jeu : la journée de vos personnages, ce qui est fait, et l'export de vos données pour le téléphone.",
+                  "The schedule prepared outside the game (iPhone app, web page) brought into the game : your characters' day, what is done, and the export of your data for the phone." },
+        sections = {
+            { titre = { "Les pages", "The pages" }, lignes = {
+            { "**Aujourd'hui** : les activités du jour et des sept jours qui viennent. Cochez « Fait » quand c'est fait : le téléphone le saura.",
+              "**Today** : the activities of today and the next seven days. Tick « Done » when it is done : the phone will know." },
+            { "**Importer** : collez le code de l'app ou de la page web (il commence par SCAL1). Rien n'est exécuté, chaque champ est vérifié.",
+              "**Import** : paste the code from the app or the web page (it starts with SCAL1). Nothing is run, every field is checked." },
+            { "Vos données ne quittent jamais votre ordinateur : CalendarCore écrit seulement dans ses sauvegardes, à la déconnexion.",
+              "Your data never leaves your computer : CalendarCore only writes to its saved variables, at logout." },
+            } },
+        },
     },
 }

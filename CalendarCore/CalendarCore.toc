@@ -1,0 +1,23 @@
+## Interface: 16001
+## Title: CalendarCore
+## Notes: The schedule you prepare outside the game (iPhone app, web page) brought into the game : your characters' week, what is done, and your data exported for the phone. Nothing is sent over the Internet.
+## Notes-frFR: L'agenda préparé hors du jeu (app iPhone, page web) ramené dans le jeu : la semaine de vos personnages, ce qui est fait, et vos données préparées pour le téléphone. Rien ne part sur Internet.
+## Author: ForeverSagaCore
+## Version: 0.1.0
+## IconTexture: Interface\Icons\Spell_Holy_BorrowedTime
+## X-Category: Miscellaneous
+## X-Website: https://github.com/ForeverSagaCore/SagaCore
+## OptionalDeps: CalendarCoreInbox, QuestCore, CraftCore, GloryCore, MapCore, LegacyCore
+## SavedVariables: CalendarCoreDB, CoreSuiteDB
+
+Core\Socle.lua
+Core\Langue.lua
+Core\Suite.lua
+Core\Aides.lua
+Core\Nouveautes.lua
+UI\Charte.lua
+Core\Code.lua
+Core\Agenda.lua
+Core\Export.lua
+UI\Fenetre.lua
+CalendarCore.lua

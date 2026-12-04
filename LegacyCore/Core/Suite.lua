@@ -37,7 +37,7 @@ if not _G.SagaCoreRoyaume then
     local PROVISOIRE = "Forever"
     -- Les sauvegardes presentes (sans trou : ipairs s'arreterait au premier absent).
     local NOMS_BASES = { "QuestCoreDB", "CraftCoreDB", "MapCoreDB", "LegacyCoreDB", "TradeCoreDB",
-        "FriendsCoreDB", "GloryCoreDB", "PvPCoreDB", "ClassCoreDB" }
+        "FriendsCoreDB", "GloryCoreDB", "PvPCoreDB", "ClassCoreDB", "CalendarCoreDB" }
     local BASES = function(db)
         local l = {}
         for _, n in ipairs(NOMS_BASES) do if type(_G[n]) == "table" then table.insert(l, _G[n]) end end
@@ -226,7 +226,7 @@ if not _G.SagaCoreUnifieur then
     end)
 end
 
-local VERSION = 167
+local VERSION = 168
 
 local Suite = _G.CoreSuite
 if Suite and (Suite.version or 0) >= VERSION then
@@ -250,6 +250,7 @@ Suite.COULEURS = {
     GloryCore = { "a98ae0", "7c55b8" }, LegacyCore = { "a98ae0", "7c55b8" }, StuffCore = { "6aa6e8", "2f6fb4" },
     AuraCore = { "e06a63", "b23b35" }, ClassCore = { "e06a63", "b23b35" }, PvPCore = { "e06a63", "b23b35" },
     FriendsCore = { "9aa4b3", "6e7887" }, MacroCore = { "9aa4b3", "6e7887" }, SagaCore = { "9aa4b3", "6e7887" },
+    CalendarCore = { "9aa4b3", "6e7887" },
 }
 -- Le nom d'un add-on a sa couleur : qui donne l'information.
 function Suite.Signe(addon, parchemin)
@@ -361,6 +362,8 @@ Suite.ORDRE = {
     -- Ma classe (quetes de classe, sorts, talents, familiers) : en beta,
     -- publie avec la suite.
     { cle = "ClassCore", icone = "Interface\\Icons\\INV_Misc_Book_09", discret = true, complement = true },
+    -- L'agenda prepare sur le telephone ou la page web, ramene dans le jeu.
+    { cle = "CalendarCore", icone = "Interface\\Icons\\Spell_Holy_BorrowedTime", discret = true, complement = true },
 }
 
 -- ---------------------------------------------------------------------------
@@ -391,7 +394,7 @@ function Suite.Complements()
         end)
     end
     if Suite.Prive and Suite.Prive() then Ajouter("Macros", Suite.ICONE_MACROCORE, function() Suite.OuvrirMacros() end) end
-    for _, cle in ipairs({ "ClassCore", "TradeCore", "PvPCore" }) do
+    for _, cle in ipairs({ "ClassCore", "TradeCore", "PvPCore", "CalendarCore" }) do
         if Suite.membres[cle] then
             for _, info in ipairs(Suite.ORDRE) do if info.cle == cle then Ajouter(cle, info.icone) end end
         end
@@ -402,7 +405,7 @@ function Suite.Complements()
     end
     return liste
 end
-local CLES_COMPLEMENTS = { FriendsCore = true, AuraCore = true, Macros = true, TradeCore = true, PvPCore = true, ClassCore = true }
+local CLES_COMPLEMENTS = { FriendsCore = true, AuraCore = true, Macros = true, TradeCore = true, PvPCore = true, ClassCore = true, CalendarCore = true }
 function Suite.EstComplement(cle) return cle ~= nil and CLES_COMPLEMENTS[cle] == true end
 -- Ouvre un complement (et ferme la fenetre de complement d'ou l'on vient).
 function Suite.OuvrirComplement(cle, depuis)
@@ -1898,7 +1901,7 @@ end
 -- copie d'essai (dossiers XDev), ou l'inverse, puis recharge l'interface.
 -- Jamais les deux suites actives a la fois.
 -- ---------------------------------------------------------------------------
-Suite.ADDONS_SUITE = { "CraftCore", "QuestCore", "MapCore", "LegacyCore", "StuffCore", "FriendsCore", "AuraCore", "PvPCore", "GloryCore", "ClassCore" }
+Suite.ADDONS_SUITE = { "CraftCore", "QuestCore", "MapCore", "LegacyCore", "StuffCore", "FriendsCore", "AuraCore", "PvPCore", "GloryCore", "ClassCore", "CalendarCore" }
 -- Trois suites cote a cote, une seule active :
 --   normale  : les dossiers X ;
 --   Dev      : les dossiers XDev, la version d'essai (/sagadev) ;
@@ -2379,6 +2382,7 @@ do
         ClassCore = { { "/classcore", { "Ouvre ClassCore", "Opens ClassCore" } } },
         AuraCore = { { "/auracore", { "Ouvre AuraCore", "Opens AuraCore" } } },
         PvPCore = { { "/pvpcore", { "Ouvre PvPCore", "Opens PvPCore" } } },
+        CalendarCore = { { "/agenda", { "Ouvre CalendarCore (ou /calendarcore)", "Opens CalendarCore (or /calendarcore)" } } },
     }
     local function LignesManette()
         local G = GlyphePad
@@ -5893,7 +5897,7 @@ end
 do
     local NOTRES = { QuestCore = "ffd100", CraftCore = "ff9a2e", ClassCore = "c79c6e", AuraCore = "a335ee",
         GloryCore = "ff4040", LegacyCore = "e6cc80", MapCore = "40c040", PvPCore = "c41f3b",
-        FriendsCore = "4fa3ff", StuffCore = "ff9a2e", SagaCore = "ffd100" }
+        FriendsCore = "4fa3ff", StuffCore = "ff9a2e", SagaCore = "ffd100", CalendarCore = "9aa4b3" }
     local vues, nombre = {}, 0
     local function Source(texte)
         local addon = tostring(texte or ""):match("AddOns[/\\]([%w_]+)[/\\]")
@@ -6108,7 +6112,7 @@ end
 -- explication que le jeu n'execute pas (#), puis la commande.
 local COURTS = {
     pilotefab = "PFa", pilotequetes = "PQu", ouvrir = "Sui", craftcore = "CrC", questcore = "QuC",
-    mapcore = "MaC", legacycore = "LeC", stuffcore = "StC", tradecore = "TrC", pvpcore = "PvP", glorycore = "GlC", fabrications = "SFa", quetes = "SQu", suivis = "PSu",
+    mapcore = "MaC", legacycore = "LeC", stuffcore = "StC", tradecore = "TrC", pvpcore = "PvP", glorycore = "GlC", calendarcore = "Agd", fabrications = "SFa", quetes = "SQu", suivis = "PSu",
     stop = "Stp", rendus = "Ren", recolte = "Rec", metier = "Met", oui = "Oui", non = "Non",
     messages = "Msg", reglages = "Rgl", improve = "IC", raccourcis = "Pan",
 }

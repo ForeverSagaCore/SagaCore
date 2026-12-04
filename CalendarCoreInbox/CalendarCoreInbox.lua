@@ -1,0 +1,4 @@
+-- La boite aux lettres de CalendarCore : ce fichier ne fait rien. Seule sa
+-- sauvegarde compte (CalendarCoreInboxDB = { code = "SCAL1:..." }), ecrite
+-- par l'app Mac ou la page web pendant que le jeu est ferme, lue puis
+-- videe par CalendarCore a la connexion.
