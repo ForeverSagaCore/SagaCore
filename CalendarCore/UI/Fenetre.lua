@@ -57,7 +57,62 @@ end
 -- ---------------------------------------------------------------------------
 -- Agenda : le mois en grille (lundi en premier), puis le jour choisi.
 -- ---------------------------------------------------------------------------
-local HAUT_CASE = 40
+local HAUT_CASE = 46
+local ECART_CASE = 6
+
+-- Les tuiles de la suite (comme les cartes de GloryCore).
+local BORD = { 0.55, 0.42, 0.2 }
+local function SurParchemin() return NS.charte and NS.charte.Fond and NS.charte.Fond() == "parchemin" end
+local function Teinter(f)
+    if not f.SetBackdropBorderColor then return end
+    local p = SurParchemin()
+    local a
+    if f.allumee or f.actif then a = p and 0.85 or 1
+    elseif f.tuile then a = 0.35
+    else a = p and 0.6 or 0.8 end
+    if f.roche then f.roche:SetAlpha(a) end
+    if f.stries then f.stries:SetAlpha(a) end
+    if f.lueur then f.lueur:SetShown(f.allumee == true) end
+    if f.allumee or f.actif then f:SetBackdropBorderColor(1, 0.82, 0, 1)
+    else f:SetBackdropBorderColor(BORD[1], BORD[2], BORD[3], p and 0.7 or 1) end
+end
+local function Allumer(f) f.allumee = true Teinter(f) end
+local function Eteindre(f) f.allumee = false Teinter(f) end
+local function Tuile(parent)
+    local ok, f = pcall(CreateFrame, "Button", nil, parent, "BackdropTemplate")
+    if not ok or not f then f = CreateFrame("Button", nil, parent) end
+    if f.SetBackdrop then f:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 }) end
+    f.roche = f:CreateTexture(nil, "BACKGROUND", nil, -7)
+    f.roche:SetPoint("TOPLEFT", 3, -3)
+    f.roche:SetPoint("BOTTOMRIGHT", -3, 3)
+    if not pcall(f.roche.SetTexture, f.roche, "Interface\\FrameGeneral\\UI-Background-Rock", "REPEAT", "REPEAT") then
+        f.roche:SetTexture("Interface\\FrameGeneral\\UI-Background-Rock")
+    end
+    if f.roche.SetHorizTile then f.roche:SetHorizTile(true) f.roche:SetVertTile(true) end
+    f.roche:SetVertexColor(0.42, 0.38, 0.34)
+    f.stries = f:CreateTexture(nil, "BACKGROUND", nil, -6)
+    f.stries:SetPoint("TOPLEFT", 3, -3)
+    f.stries:SetPoint("BOTTOMRIGHT", -3, 3)
+    local okA = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("_UI-Frame-TopTileStreaks")
+        and pcall(f.stries.SetAtlas, f.stries, "_UI-Frame-TopTileStreaks")
+    if not okA then f.stries:SetColorTexture(0, 0, 0, 0.2) end
+    f.lueur = f:CreateTexture(nil, "BORDER", nil, 1)
+    f.lueur:SetPoint("TOPLEFT", 4, -4)
+    f.lueur:SetPoint("BOTTOMRIGHT", -4, 4)
+    f.lueur:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+    f.lueur:SetBlendMode("ADD")
+    f.lueur:SetAlpha(0.45)
+    f.lueur:Hide()
+    pcall(f.RegisterForClicks, f, "LeftButtonUp")
+    if hooksecurefunc then
+        hooksecurefunc(f, "LockHighlight", Allumer)
+        hooksecurefunc(f, "UnlockHighlight", Eteindre)
+    end
+    f:SetScript("OnEnter", Allumer)
+    f:SetScript("OnLeave", Eteindre)
+    Teinter(f)
+    return f
+end
 local OR = { 1, 0.82, 0 }
 local GRIS = { 0.5, 0.5, 0.5 }
 local function NomDuMois(m)
@@ -152,42 +207,31 @@ local function PageAujourdhui()
                 f:SetJustifyH("CENTER")
                 f:SetText(noms[i])
             end
-            -- La grille : 6 semaines de 7 jours, un filet entre les cases.
+            -- La grille : 6 semaines de 7 jours, en tuiles de la suite (les
+            -- cartes de GloryCore : roche du jeu, liseré, lueur d'or).
             local grille = CreateFrame("Frame", nil, page.cadre)
-            grille:SetSize(lc * 7, HAUT_CASE * 6)
-            O.Placer(grille, HAUT_CASE * 6, 4)
-            local function Filet(x, y, l, h)
-                local t = grille:CreateTexture(nil, "ARTWORK")
-                t:SetColorTexture(0.8, 0.65, 0.35, 0.35)
-                t:SetPoint("TOPLEFT", grille, "TOPLEFT", x, -y)
-                t:SetSize(l, h)
-            end
-            for r = 0, 6 do Filet(0, r * HAUT_CASE, lc * 7, 1) end
-            for c = 0, 7 do Filet(c * lc, 0, 1, HAUT_CASE * 6) end
+            grille:SetSize(lc * 7, (HAUT_CASE + ECART_CASE) * 6)
+            O.Placer(grille, (HAUT_CASE + ECART_CASE) * 6, 4)
             page.cases = {}
             for r = 1, 6 do
                 for c = 1, 7 do
-                    local b = CreateFrame("Button", nil, grille)
-                    b:SetSize(lc - 1, HAUT_CASE - 1)
-                    b:SetPoint("TOPLEFT", grille, "TOPLEFT", (c - 1) * lc + 1, -((r - 1) * HAUT_CASE + 1))
-                    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-                    b.choix = b:CreateTexture(nil, "BACKGROUND")
-                    b.choix:SetAllPoints()
-                    b.choix:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
-                    b.choix:SetBlendMode("ADD")
-                    b.choix:Hide()
-                    b.num = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-                    b.num:SetPoint("TOPLEFT", b, "TOPLEFT", 5, -4)
+                    local b = Tuile(grille)
+                    b:SetSize(lc - ECART_CASE, HAUT_CASE)
+                    b:SetPoint("TOPLEFT", grille, "TOPLEFT", (c - 1) * lc, -((r - 1) * (HAUT_CASE + ECART_CASE)))
+                    b.num = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+                    b.num:SetPoint("TOPLEFT", b, "TOPLEFT", 8, -7)
+                    b.num.couleurPropre = true
                     b.marques = {}
                     for i = 1, 3 do
                         local m = b:CreateTexture(nil, "ARTWORK")
-                        m:SetSize(14, 14)
+                        m:SetSize(16, 16)
                         m:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-                        m:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 4 + (i - 1) * 16, 4)
+                        m:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -6 - (i - 1) * 18, 6)
                         b.marques[i] = m
                     end
                     b.plus = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-                    b.plus:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -4, 5)
+                    b.plus:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 8, 7)
+                    b.plus.couleurPropre = true
                     b:SetScript("OnClick", function(self)
                         if self.debut then F.jour = self.debut end
                         if F.w then F.w.Rendre() end
@@ -237,26 +281,32 @@ local function PageAujourdhui()
             for _, b in ipairs(page.cases) do
                 local d = date("*t", j)
                 b.debut = j
-                b.num:SetText(d.day)
-                local liste = parJour[j] or {}
-                local faites = 0
-                for _, a in ipairs(liste) do if a.faite then faites = faites + 1 end end
-                b.num:SetFontObject(j == aujourdhui and "GameFontNormal" or "GameFontHighlightSmall")
-                if d.month ~= m.mois then b.num:SetTextColor(GRIS[1], GRIS[2], GRIS[3])
-                elseif #liste > 0 and faites == #liste then b.num:SetTextColor(VERT[1], VERT[2], VERT[3])
-                elseif j == aujourdhui then b.num:SetTextColor(OR[1], OR[2], OR[3])
-                else b.num:SetTextColor(1, 1, 1) end
-                for i = 1, 3 do
-                    local a = liste[i]
-                    if a then
-                        b.marques[i]:SetTexture(ICONES[a.type] or ICONES.quetes)
-                        b.marques[i]:SetDesaturated(a.faite and true or false)
-                        b.marques[i]:SetAlpha(d.month == m.mois and 1 or 0.4)
-                        b.marques[i]:Show()
-                    else b.marques[i]:Hide() end
+                local duMoisCourant = d.month == m.mois
+                -- Les jours des mois voisins ne s'affichent pas.
+                b:SetShown(duMoisCourant)
+                if duMoisCourant then
+                    local liste = parJour[j] or {}
+                    local faites = 0
+                    for _, a in ipairs(liste) do if a.faite then faites = faites + 1 end end
+                    b.num:SetText(d.day)
+                    if #liste > 0 and faites == #liste then b.num:SetTextColor(VERT[1], VERT[2], VERT[3])
+                    elseif j == aujourdhui then b.num:SetTextColor(OR[1], OR[2], OR[3])
+                    elseif #liste > 0 then b.num:SetTextColor(1, 1, 1)
+                    else b.num:SetTextColor(GRIS[1], GRIS[2], GRIS[3]) end
+                    for i = 1, 3 do
+                        local a = liste[i]
+                        if a then
+                            b.marques[i]:SetTexture(ICONES[a.type] or ICONES.quetes)
+                            b.marques[i]:SetDesaturated(a.faite and true or false)
+                            b.marques[i]:Show()
+                        else b.marques[i]:Hide() end
+                    end
+                    b.plus:SetText(#liste > 3 and ("+" .. (#liste - 3)) or "")
+                    -- Vide : tuile legere ; le jour choisi : liseré d'or.
+                    b.tuile = #liste == 0
+                    b.actif = (j == F.jour) or nil
+                    Teinter(b)
                 end
-                b.plus:SetText(#liste > 3 and ("+" .. (#liste - 3)) or "")
-                b.choix:SetShown(j == F.jour)
                 j = A.DebutDuJour(j + 36 * 3600)
             end
 
