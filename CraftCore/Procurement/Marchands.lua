@@ -579,10 +579,17 @@ end
 -- (jamais en pilotant sa fenetre : la remplir ou changer d'onglet depuis un
 -- add-on la souille, et le jeu bloque ensuite ses propres actions a la
 -- fermeture). Les offres s'affichent dans l'onglet Acheter du jeu.
+-- Avec Auctionator : sa recherche exacte, par son API publique faite pour
+-- les autres add-ons (onglet Achats d'Auctionator). Elle montre l'objet
+-- cherche a chaque fois, meme si l'hotel des ventes du jeu affichait le
+-- detail d'un autre objet (la recherche du jeu demandait alors « Retour »).
 function encheres.Chercher(objet)
     local ah = _G.C_AuctionHouse
     local nom = NS.inventaire and NS.inventaire.NomDObjet and NS.inventaire.NomDObjet(objet)
-    if not (ah and ah.SendBrowseQuery and nom) then return false end
+    if not nom then return false end
+    local api = _G.Auctionator and _G.Auctionator.API and _G.Auctionator.API.v1
+    if api and api.MultiSearchExact and pcall(api.MultiSearchExact, "CraftCore", { nom }) then return true end
+    if not (ah and ah.SendBrowseQuery) then return false end
     local requete = { searchString = nom, sorts = { { sortOrder = 0, reverseSort = false } }, filters = {}, itemClassFilters = {} }
     return pcall(ah.SendBrowseQuery, requete)
 end
