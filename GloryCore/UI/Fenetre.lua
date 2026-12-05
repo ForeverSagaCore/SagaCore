@@ -1297,6 +1297,8 @@ local function RendreCategorie(page, cat)
                 local nomRang = rang > 0 and ref.NomDeRang and ref.NomDeRang(rang) or ""
                 local couleurs = _G.FACTION_BAR_COLORS
                 local fc = type(couleurs) == "table" and couleurs[math.max(1, math.min(8, rang))]
+                -- Le rang dans la couleur du jeu pour ce niveau de reputation.
+                if fc and nomRang ~= "" then nomRang = string.format("|cff%02x%02x%02x%s|r", fc.r * 255, fc.g * 255, fc.b * 255, nomRang) end
                 local o = { icone = cat.icone, nom = e.nom, sous = nomRang, couleurBarre = fc and { fc.r, fc.g, fc.b } or C.OR }
                 if e.valeur and e.mini and e.maxi and e.maxi > e.mini and rang < 8 then
                     local dans, taille = math.max(0, e.valeur - e.mini), e.maxi - e.mini
