@@ -917,6 +917,13 @@ function recettes.CommentApprendre(recette)
         donnee = info and SOURCES[Cle(info.nom) or ""]
     end
     if not donnee then
+        -- Le formateur du palier a ete releve et ne l'enseigne pas : ce
+        -- n'est pas une recette de formateur (quete, butin, marchand).
+        local A = NS.avisRang
+        if A and A.PasChezLeFormateur then
+            local okP, pas = pcall(A.PasChezLeFormateur, recette)
+            if okP and pas then return "RECIPES_HOW_ELSEWHERE", { L.RECIPES_HOW_ELSEWHERE_TIP } end
+        end
         return "RECIPES_HOW_TRAINER", { L.RECIPES_HOW_TRAINER_GUESS }
     end
     local lignes, nature = {}, nil

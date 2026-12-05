@@ -880,6 +880,7 @@ NS.donnees.SOURCES = {
     ["potion de soins décolorée"] = {q={"Cœurs sauvages","Yeux sauvages","Ma première vraie potion"}},
     ["potion de soins majeure"] = {v={{"Evie Whirlbrew",618}}},
     ["potion de soins majeure décolorée"] = {},
+    ["potion de restauration"] = {q={"Badlands Reagent Run II (Terres ingrates)"}},
     ["potion de soins supérieure"] = {d={{"Mercenaire du Syndicat",45}}},
     ["potion de vive action"] = {v={{"Rin'wosho le marchand",33}}},
     ["potion magesang"] = {v={{"Rin'wosho le marchand",33}}},

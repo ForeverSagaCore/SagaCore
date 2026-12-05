@@ -1587,6 +1587,27 @@ function avisRang.Enseigne(id, recette)
     return t[PlierNom(recette.nom)] == true
 end
 
+-- Un maitre du bon palier a ete releve, et aucun maitre releve ne
+-- l'enseigne : la recette ne s'apprend pas chez le formateur (quete, butin,
+-- marchand). Sert a ne plus jamais la supposer « chez le formateur ».
+function avisRang.PasChezLeFormateur(recette)
+    if type(recette) ~= "table" or not recette.nom then return false end
+    local R = NS.recettes
+    local ligne = R and R.MetierDe and R.MetierDe(recette)
+    if not ligne then return false end
+    local requis = tonumber(R.RangRequis and R.RangRequis(recette)) or 0
+    local palier = (requis > 225 and 225) or (requis > 150 and 150) or 75
+    if not maitres then LireMaitres() end
+    local nom = PlierNom(recette.nom)
+    for _, t in pairs(Enseignements()) do
+        if type(t) == "table" and t[nom] then return false end
+    end
+    for _, id in ipairs(MaitresDuPalier(ligne, palier) or (maitres and maitres[ligne]) or {}) do
+        if type(Enseignements()[tonumber(id)]) == "table" then return true end
+    end
+    return false
+end
+
 function avisRang.FormateurPour(recette)
     if type(recette) ~= "table" then return nil end
     local R = NS.recettes
