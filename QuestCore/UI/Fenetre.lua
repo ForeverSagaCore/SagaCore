@@ -2336,34 +2336,26 @@ function fen.Rendre()
             index = index + 1
             y = Poser(contenu, index, y, { texte = L.NOT_READ, couleur = { 0.6, 0.6, 0.6 } })
         else
-            cadre.titre:SetText(L.TITLE .. " : " .. NS.NomCourt(p.cle)
-                .. (p.releve and ("  |cff8c8c8c" .. string.format(L.LAST_READ, p.releve) .. "|r") or ""))
+            -- Le titre : le nom de l'add-on seul. Les onglets disent la page.
+            cadre.titre:SetText(L.TITLE)
             if etat.page == "disponibles" then
-                cadre.titre:SetText(L.TITLE .. " : " .. L.NAV_AVAILABLE .. " (" .. NS.NomCourt(p.cle) .. ")")
                 index, y = RendreDisponibles(contenu, p, index, y)
             elseif etat.page == "histoire" then
-                cadre.titre:SetText(L.TITLE .. " : " .. L.NAV_STORY .. " (" .. NS.NomCourt(p.cle) .. ")")
                 index, y = RendreHistoire(contenu, p, index, y)
             elseif etat.page == "donjons" then
-                cadre.titre:SetText(L.TITLE .. " : " .. L.NAV_DUNGEONS .. " (" .. NS.NomCourt(p.cle) .. ")")
                 -- Les trajets de donjon d'abord (comme l'onglet Donjons du
                 -- suivi), puis les donjons.
                 index, y = RendreParcours(contenu, p, index, y, "kit")
                 index, y = RendreDonjons(contenu, p, index, y)
             elseif etat.page == "parcours" then
-                cadre.titre:SetText(L.TITLE .. " : " .. L.NAV_ROUTES .. " (" .. NS.NomCourt(p.cle) .. ")")
                 index, y = RendreParcours(contenu, p, index, y, "autres")
             elseif etat.page == "niveau" then
-                cadre.titre:SetText(L.TITLE .. " : " .. L.NAV_NEXT_LEVEL .. " (" .. NS.NomCourt(p.cle) .. ")")
                 index, y = RendreNiveauSuivant(contenu, p, index, y)
             elseif etat.page == "objectif" then
-                cadre.titre:SetText(L.TITLE .. " : " .. L.NAV_LEVEL_GOAL .. " (" .. NS.NomCourt(p.cle) .. ")")
                 index, y = RendreObjectifNiveau(contenu, p, index, y)
             elseif etat.page == "classe" or etat.page == "metiers" or etat.page == "remarquables" then
-                cadre.titre:SetText(L.TITLE .. " : " .. NomDesSuites(etat.page) .. " (" .. NS.NomCourt(p.cle) .. ")")
                 index, y = RendreSuites(contenu, p, index, y, etat.page)
             elseif etat.page == "communes" then
-                cadre.titre:SetText(L.TITLE .. " : " .. L.NAV_COMMON)
                 index, y = RendreCommunes(contenu, index, y)
             elseif p.nonReleve then
                 if contenu.rechercheObjet then

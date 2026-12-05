@@ -7661,7 +7661,10 @@ function ecran.Montrer(cle)
     do
         local stuff = ecran.EstStuff(ecran.page)
         -- Le commerce entre joueurs est en beta : son titre le dit.
-        if fenetre.titre then fenetre.titre:SetText(stuff and "StuffCore" or (ecran.page == "groupe" and L.WINDOW_TITLE_GROUP) or L.WINDOW_TITLE) end
+        -- Le cercle et le titre : l'add-on seul (StuffCore pour ses pages).
+        local S = NS.suite or _G.CoreSuite
+        if S and S.Identite then S.Identite(fenetre, stuff and "StuffCore" or "CraftCore")
+        elseif fenetre.titre then fenetre.titre:SetText(stuff and "StuffCore" or L.WINDOW_TITLE) end
         -- Les caisses sont seules : pas de menu de CraftCore a cote.
         local seul = stuff or ecran.page == "caisses"
         for _, b in pairs(fenetre.boutons) do b:SetShown(not seul) end

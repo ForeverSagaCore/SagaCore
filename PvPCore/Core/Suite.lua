@@ -366,6 +366,9 @@ end
 
 Suite.ICONE_MACROCORE = "Interface\\MacroFrame\\MacroFrame-Icon"
 Suite.ORDRE = {
+    -- L'agenda, la partie commune au jeu, a la page web et a l'app : la
+    -- premiere fenetre de la suite, celle qui s'ouvre quand on ouvre la suite.
+    { cle = "CalendarCore", icone = "Interface\\Icons\\Spell_Holy_BorrowedTime", discret = true },
     { cle = "CraftCore", icone = "Interface\\Icons\\INV_Misc_Gear_01" },
     { cle = "QuestCore", icone = "Interface\\Icons\\INV_Misc_Book_08" },
     { cle = "MapCore", icone = "Interface\\Icons\\INV_Misc_Map_01" },
@@ -383,11 +386,11 @@ Suite.ORDRE = {
     -- Le JcJ (carte de champ de bataille, honneur) : discret tant qu'il n'est
     -- pas publie (montre seulement s'il est installe).
     { cle = "PvPCore", icone = "Interface\\Icons\\INV_BannerPVP_02", discret = true, complement = true },
+    -- Les auras et le cycle de combat : un complement.
+    { cle = "AuraCore", icone = "Interface\\Icons\\Spell_Holy_AuraOfLight", discret = true, complement = true },
     -- Ma classe (quetes de classe, sorts, talents, familiers) : en beta,
     -- publie avec la suite.
     { cle = "ClassCore", icone = "Interface\\Icons\\INV_Misc_Book_09", discret = true, complement = true },
-    -- L'agenda prepare sur le telephone ou la page web, ramene dans le jeu.
-    { cle = "CalendarCore", icone = "Interface\\Icons\\Spell_Holy_BorrowedTime", discret = true, complement = true },
 }
 
 -- ---------------------------------------------------------------------------
@@ -418,7 +421,7 @@ function Suite.Complements()
         end)
     end
     if Suite.Prive and Suite.Prive() then Ajouter("Macros", Suite.ICONE_MACROCORE, function() Suite.OuvrirMacros() end) end
-    for _, cle in ipairs({ "ClassCore", "TradeCore", "PvPCore", "CalendarCore" }) do
+    for _, cle in ipairs({ "ClassCore", "TradeCore", "PvPCore" }) do
         if Suite.membres[cle] then
             for _, info in ipairs(Suite.ORDRE) do if info.cle == cle then Ajouter(cle, info.icone) end end
         end
@@ -429,7 +432,7 @@ function Suite.Complements()
     end
     return liste
 end
-local CLES_COMPLEMENTS = { FriendsCore = true, AuraCore = true, Macros = true, TradeCore = true, PvPCore = true, ClassCore = true, CalendarCore = true }
+local CLES_COMPLEMENTS = { FriendsCore = true, AuraCore = true, Macros = true, TradeCore = true, PvPCore = true, ClassCore = true }
 function Suite.EstComplement(cle) return cle ~= nil and CLES_COMPLEMENTS[cle] == true end
 -- Ouvre un complement (et ferme la fenetre de complement d'ou l'on vient).
 function Suite.OuvrirComplement(cle, depuis)
@@ -1685,6 +1688,23 @@ function Suite.PrendrePlace(cle, cadre)
     Reglages().dernier = cle
 end
 
+-- L'identite d'une fenetre de la suite : le cercle en haut a gauche porte
+-- l'illustration de l'add-on, le titre son seul nom. Les onglets disent
+-- ensuite ou l'on est : rien d'autre dans le titre.
+function Suite.IconeAddon(cle)
+    for _, info in ipairs(Suite.ORDRE or {}) do if info.cle == cle then return info.icone end end
+    return nil
+end
+function Suite.Identite(cadre, cle)
+    if not cadre then return end
+    local icone = Suite.IconeAddon(cle)
+    local portrait = cadre.portrait or (cadre.PortraitContainer and cadre.PortraitContainer.portrait)
+    if portrait and icone then portrait:SetTexture(icone) end
+    local nom = Suite.NomAffiche and Suite.NomAffiche(cle) or cle
+    if cadre.titre then cadre.titre:SetText(nom) end
+    if cadre.TitleText then cadre.TitleText:SetText(nom) end
+end
+
 -- Raccourci de la suite : ferme la fenetre ouverte, sinon rouvre le dernier
 -- add-on utilise (la ou on l'avait laisse), a defaut `defaut`.
 function Suite.BasculerDernier(defaut)
@@ -1692,8 +1712,10 @@ function Suite.BasculerDernier(defaut)
         local f = m.fenetre and m.fenetre()
         if f and f:IsShown() then f:Hide() return end
     end
+    -- La suite s'ouvre toujours sur sa premiere fenetre (l'agenda quand il est
+    -- installe) ; chaque add-on garde son propre raccourci.
     local d = Reglages()
-    local cible = (d.dernier and Suite.Installe(d.dernier)) and d.dernier or defaut
+    local cible = defaut or ((d.dernier and Suite.Installe(d.dernier)) and d.dernier)
     if cible then Suite.Ouvrir(cible) end
 end
 
@@ -6030,7 +6052,7 @@ local function Messages(fonction, ...)
 end
 
 Suite.RACCOURCIS = {
-    { cle = "ouvrir", desc = "Ouvre ou ferme la dernière fenêtre de la suite que tu as utilisée.", descEn = "Opens or closes the last suite window you used.",
+    { cle = "ouvrir", desc = "Ouvre ou ferme la suite, sur l'agenda.", descEn = "Opens or closes the suite, on the agenda.",
       fr = "Ouvrir la suite", en = "Open the suite", icone = "INV_Misc_Book_11",
       action = function()
           local premier
@@ -8644,7 +8666,7 @@ function Suite.FenetreAPages(o)
     table.insert(UISpecialFrames, o.nom)
     w.cadre = cadre
     local portrait = cadre.portrait or (cadre.PortraitContainer and cadre.PortraitContainer.portrait)
-    if portrait then portrait:SetTexture(o.icone) end
+    if portrait then portrait:SetTexture(Suite.IconeAddon(o.cle) or o.icone) end
     -- La bande des personnages en haut, la meme dans toutes les fenetres de
     -- la suite (o.sansBande : la fenetre pose la sienne).
     if not o.sansBande then
@@ -9031,7 +9053,8 @@ function Suite.FenetreAPages(o)
             end)
         end
         local page = PageCourante()
-        if cadre.titre then cadre.titre:SetText(o.titre()) end
+        if o.cle and Suite.IconeAddon(o.cle) then Suite.Identite(cadre, o.cle)
+        elseif cadre.titre then cadre.titre:SetText(o.titre()) end
         for cle, b in pairs(w.boutonsMenu) do
             local choisi = cle == w.page
             for _, p in ipairs(o.pages) do if p.cle == cle and b.texte then b.texte:SetText(p.libelle()) end end

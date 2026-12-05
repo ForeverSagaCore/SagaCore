@@ -1180,7 +1180,7 @@ function fen.Rendre()
         local p = etat.cle and NS.base.Personnage(etat.cle)
         local index, y = 0, 0
         if cadre.titre then
-            cadre.titre:SetText(L.TITLE .. (p and (" : " .. NS.NomCourt(p.cle)) or ""))
+            cadre.titre:SetText(L.TITLE)
         end
         if etat.page == "defis" then
             index, y = RendreDefis(contenu, index, y)
