@@ -249,6 +249,15 @@ local function ObjectifsDeProgression(liste)
                         if ok and segs and segs[1] then source = segs[1].plan end
                     end
                     local rangsRequis = {}
+                    -- Une recette a apprendre apres des fabrications encore a
+                    -- faire : plus tard. On progresse d'abord avec ce qu'on
+                    -- sait faire, la recette vient quand on en a besoin.
+                    local apresFabs, fabsAFaire = {}, false
+                    for _, etape in ipairs(source.etapes or {}) do
+                        if not etape.apprendre and not etape.faite and (etape.fois or 0) > 0 then fabsAFaire = true end
+                        local rA = etape.apprendre and etape.recette
+                        if rA and rA.id and fabsAFaire then apresFabs[rA.id] = true end
+                    end
                     for _, etape in ipairs(source.etapes or {}) do
                         local r = etape.apprendre and etape.recette
                         if r and r.id and not vus[r.id] then
@@ -286,8 +295,9 @@ local function ObjectifsDeProgression(liste)
                         -- jete) : il se rachete ou se retrouve.
                         local enMain = type(m) == "table" and m.enMain
                         local perdu = enMain and not appris and r and catalogue.EnMain and not catalogue.EnMain(r) or false
-                        table.insert(t, { id = id, nom = nom, recette = r, appris = appris,
-                            rang = rang, plusTard = rang and sien.rang < rang or false, perdu = perdu })
+                        local apres = (apresFabs[id] or apresFabs[tonumber(id) or id]) and not appris or false
+                        table.insert(t, { id = id, nom = nom, recette = r, appris = appris, apres = apres,
+                            rang = rang, plusTard = (rang and sien.rang < rang) or apres or false, perdu = perdu })
                     end
                     table.sort(t, function(x, y2)
                         if x.appris ~= y2.appris then return not x.appris end
@@ -2446,7 +2456,9 @@ local function DessinerObjectifs(y, objectifs, vue)
                         -- fabrication continue d'ici la.
                         local mot = orig and L["ORIGIN_SHORT_" .. orig.genre]
                         local suffixe = (mot and not a.appris) and ("  |cffb3b3b3" .. mot .. "|r") or ""
-                        if a.plusTard and not a.appris then
+                        if a.apres and not a.appris then
+                            t:SetText(string.format(L.GOAL_LEARN_AFTER, a.nom) .. suffixe)
+                        elseif a.plusTard and not a.appris then
                             t:SetText(string.format(L.GOAL_LEARN_AT, a.rang, a.nom) .. suffixe)
                         else
                             t:SetText(string.format(L.GOAL_LEARN, a.nom) .. suffixe)

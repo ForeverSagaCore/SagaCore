@@ -2074,19 +2074,26 @@ function recettes.Progression(ligneDeMetier, rangDepart, rangMax, objectif, deja
     -- d'un coup, et ne croit pas avoir oublie une etape. Les rangs des
     -- etapes suivantes sont recalcules, chacune garde son gain par fabrication.
     do
+        -- Sur des copies : si une etape deplacee cessait d'etre orange
+        -- (decalee plus haut), rien n'est change.
+        local copies = {}
+        for i, e in ipairs(resultat.etapes) do
+            local c = {}
+            for k2, v2 in pairs(e) do c[k2] = v2 end
+            copies[i] = c
+        end
         local fabs = {}
-        for _, e in ipairs(resultat.etapes) do if not e.apprendre then table.insert(fabs, e) end end
+        for _, e in ipairs(copies) do if not e.apprendre then table.insert(fabs, e) end end
         local fusion = false
         for k = #fabs, 2, -1 do
             local ek = fabs[k]
-            if not ek.probable then
+            if not ek.probable and not ek.fusionnee then
                 for i = 1, k - 1 do
                     local ei = fabs[i]
-                    if ei.recette == ek.recette and not ei.probable then
+                    if ei.recette == ek.recette and not ei.probable and not ei.fusionnee then
                         local entre = true
                         for j = i + 1, k - 1 do if fabs[j].probable then entre = false end end
-                        local finale = (tonumber(ei.a) or 0) + (tonumber(ek.a) or 0) - (tonumber(ek.de) or 0) - 1
-                        if entre and recettes.ChanceDePoint(ek.recette, finale) >= 1 then
+                        if entre then
                             ei.fois = ei.fois + ek.fois
                             ei.a = (tonumber(ei.a) or 0) + ((tonumber(ek.a) or 0) - (tonumber(ek.de) or 0))
                             ek.fusionnee = true
@@ -2098,8 +2105,8 @@ function recettes.Progression(ligneDeMetier, rangDepart, rangMax, objectif, deja
             end
         end
         if fusion then
-            local gardees, rang = {}, rangDepart
-            for _, e in ipairs(resultat.etapes) do
+            local gardees, rang, valide = {}, rangDepart, true
+            for _, e in ipairs(copies) do
                 if not e.fusionnee then
                     if e.apprendre then
                         e.de, e.a = rang, rang
@@ -2108,11 +2115,17 @@ function recettes.Progression(ligneDeMetier, rangDepart, rangMax, objectif, deja
                         e.de = rang
                         e.a = rang + gain
                         rang = e.a
+                        -- Chaque etape sure doit le rester jusqu'a sa derniere fabrication.
+                        if not e.probable and gain > 0 and recettes.ChanceDePoint(e.recette, e.a - 1) < 1 then valide = false end
                     end
                     table.insert(gardees, e)
                 end
             end
-            resultat.etapes = gardees
+            if valide then
+                resultat.etapes = gardees
+                resultat.aApprendre = {}
+                for _, e in ipairs(gardees) do if e.apprendre then table.insert(resultat.aApprendre, e) end end
+            end
         end
     end
     -- Rang vise : une etape jaune (point au hasard) prevoit assez de

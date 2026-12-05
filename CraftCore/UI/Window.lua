@@ -4402,11 +4402,16 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
     -- des maintenant (rang deja atteint), toutes ensemble, avant de partir
     -- recolter ou fabriquer. Un seul passage chez le formateur.
     do
+        -- Seulement celles dont on a besoin maintenant : une recette qui vient
+        -- apres des fabrications encore a faire attend. On progresse d'abord
+        -- avec ce qu'on sait faire.
         local maintenant, vus = {}, {}
+        local fabsAFaire = false
         for _, seg in ipairs(segments) do
             for _, etape in ipairs(seg.plan.etapes or {}) do
+                if not etape.apprendre and not etape.faite and (etape.fois or 0) > 0 then fabsAFaire = true end
                 local id = etape.apprendre and etape.recette and etape.recette.id
-                if id and not vus[id] and (etape.rangRequis or etape.de or 0) <= rang then
+                if id and not vus[id] and not fabsAFaire and (etape.rangRequis or etape.de or 0) <= rang then
                     vus[id] = true
                     table.insert(maintenant, etape)
                 end
