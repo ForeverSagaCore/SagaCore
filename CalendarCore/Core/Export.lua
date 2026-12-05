@@ -6,7 +6,8 @@ local _, NS = ...
 -- (liste blanche) : jamais le nom d'un autre joueur, jamais de reglage ni
 -- de journal technique, jamais le nom du compte.
 --
---   CalendarCoreDB.instantane = { format = 1, date, persos = { [cle] = {...} } }
+--   SagaCoreTelephoneDB = { instantane = { format = 1, date, persos = { [cle] = {...} } }, agenda }
+--   (fichier 00_Saga.lua ; sans l'add-on 00_Saga : CalendarCoreDB.instantane)
 
 NS.export = {}
 local E = NS.export
@@ -187,10 +188,22 @@ function E.Construire()
     return { format = E.FORMAT, date = NS.Appeler(time), persos = persos, gloire = Gloire(resume.compte) }
 end
 
+-- Le fichier du telephone : celui de l'add-on 00_Saga quand il est la
+-- (nom court, en tete du dossier), sinon CalendarCore.lua comme avant.
 function E.Ecrire()
     local d = NS.agenda.Base()
-    if d.reglages.export == false then d.instantane = nil return end
+    local tel = type(_G.SagaCoreTelephoneDB) == "table" and _G.SagaCoreTelephoneDB or nil
+    if d.reglages.export == false then
+        d.instantane = nil
+        if tel then tel.instantane, tel.agenda = nil, nil end
+        return
+    end
     local ok, i = pcall(E.Construire)
-    if ok and type(i) == "table" then d.instantane = i
-    else NS.base.NoterIncident("export", i) end
+    if not (ok and type(i) == "table") then NS.base.NoterIncident("export", i) return end
+    if tel then
+        tel.instantane, tel.agenda = i, d.agenda
+        d.instantane = nil
+    else
+        d.instantane = i
+    end
 end

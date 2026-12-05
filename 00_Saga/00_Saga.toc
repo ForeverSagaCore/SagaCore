@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: CalendarCore |cffaaaaaa(téléphone)|r
+## Notes: What the iPhone app and the web page read, in a short file listed first : 00_Saga.lua. Written by CalendarCore at logout and at each /reload. Nothing is sent over the Internet.
+## Notes-frFR: Ce que lisent l'app iPhone et la page web, dans un fichier court rangé en premier : 00_Saga.lua. Écrit par CalendarCore à la déconnexion et à chaque /reload. Rien ne part sur Internet.
+## Author: ForeverSagaCore
+## Version: 0.1.0
+## IconTexture: Interface\Icons\INV_Misc_Note_02
+## SavedVariables: SagaCoreTelephoneDB
+
+00_Saga.lua

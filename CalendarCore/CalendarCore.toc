@@ -7,7 +7,7 @@
 ## IconTexture: Interface\Icons\Spell_Holy_BorrowedTime
 ## X-Category: Miscellaneous
 ## X-Website: https://github.com/ForeverSagaCore/SagaCore
-## OptionalDeps: CalendarCoreInbox, QuestCore, CraftCore, GloryCore, MapCore, LegacyCore
+## OptionalDeps: 00_Saga, CalendarCoreInbox, QuestCore, CraftCore, GloryCore, MapCore, LegacyCore
 ## SavedVariables: CalendarCoreDB, CoreSuiteDB
 
 Core\Socle.lua
