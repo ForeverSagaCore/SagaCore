@@ -4117,6 +4117,14 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
         return l
     end
 
+    -- Une case cochee reste toujours decochable, meme quand ce rang n'est
+    -- plus possible (objectif d'une ancienne version, rang deja depasse) :
+    -- un objectif ne doit jamais rester coince.
+    local function Decocher(nom)
+        if not emp[nom] then return nil end
+        return function() Basculer(nom, nil) end
+    end
+
     y = y + 4
     local assure, atteignable, probable = catalogue.Cibles(fiche, cleObjectif)
     assure, atteignable, probable = assure or rang, atteignable or rang, probable or rang
@@ -4128,16 +4136,16 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
     elseif probable > rang then
         -- Pas de point sur, mais des points probables : le dire, comme le
         -- resume de la ligne du metier.
-        LigneAViser(1, string.format(L.GUIDE_ALREADY_PROBABLE, probable), GRIS, false, nil)
+        LigneAViser(1, string.format(L.GUIDE_ALREADY_PROBABLE, probable), GRIS, emp.sur, Decocher("sur"))
     else
-        LigneAViser(1, L.GUIDE_ALREADY_NONE, GRIS, false, nil)
+        LigneAViser(1, L.GUIDE_ALREADY_NONE, GRIS, emp.sur, Decocher("sur"))
     end
     -- 2. Ce que les recettes connues permettent, composants a reunir.
     if atteignable > rang then
         LigneAViser(2, string.format(L.GUIDE_RECIPES, atteignable), OR, emp.recettes,
             function() Basculer("recettes", not emp.recettes) end)
     else
-        LigneAViser(2, L.GUIDE_RECIPES_NONE, GRIS, false, nil)
+        LigneAViser(2, L.GUIDE_RECIPES_NONE, GRIS, emp.recettes, Decocher("recettes"))
     end
     -- 3. Un rang de son choix, juste avant sa case. Coche, il suit les
     -- fleches sans avoir a recocher.
@@ -4902,21 +4910,50 @@ end
 local RECOLTE = { [182] = true, [356] = true, [393] = true }
 
 -- Les anciens projets de progression deviennent des rangs vises : la page
--- Monter un metier les reprend, sans projet a part.
+-- Monter un metier les reprend, sans projet a part. Ceux des toutes premieres
+-- versions n'ont pas de marque, seulement leur nom (« Progression Couture
+-- 85 ») : le metier et le rang se relisent dans ce nom. Un nom qu'on ne sait
+-- pas relire laisse un projet ordinaire, visible et supprimable dans Mes
+-- projets : rien ne reste coince nulle part.
+local function MetierDuNom(fiche, nom)
+    local modele = L.PROG_PROJECT_NAME
+    if type(nom) ~= "string" or type(modele) ~= "string" or type(fiche) ~= "table" then return nil end
+    for ligne, m in pairs(type(fiche.metiers) == "table" and fiche.metiers or {}) do
+        local nomM = type(m) == "table" and m.nom
+            or (NS.recettes.NomDuMetier and NS.recettes.NomDuMetier(tonumber(ligne)))
+        if type(nomM) == "string" and nomM ~= "" then
+            local motif = "^" .. modele:gsub("([%%%(%)%.%+%-%*%?%[%]%^%$])", "%%%1")
+                :gsub("%%%%s", (nomM:gsub("([%%%(%)%.%+%-%*%?%[%]%^%$])", "%%%1"))):gsub("%%%%d", "(%%d+)") .. "$"
+            local rang = string.match(nom, motif)
+            if rang then return tonumber(ligne), tonumber(rang) end
+        end
+    end
+    return nil
+end
+
 local function MigrerProjetsDeProgression()
     if not (NS.projets and NS.projets.Tous) then return end
+    local fiche = NS.base.Personnage and NS.base.Personnage()
     for _, projet in ipairs(NS.projets.Tous(true)) do
+        if projet.progression == nil and NS.projets.EstDeProgression(projet) then
+            local ligne, rang = MetierDuNom(fiche, projet.nom)
+            if ligne then
+                projet.progression, projet.rangVise = ligne, projet.rangVise or rang
+            else
+                projet.progression = false
+            end
+        end
         if projet.progression then
-            local fiche = NS.base.Personnage and NS.base.Personnage()
             local cle = tostring(projet.progression)
             if fiche and tonumber(projet.rangVise) then
                 fiche.objectifsProgression = type(fiche.objectifsProgression) == "table" and fiche.objectifsProgression or {}
-                fiche.objectifsProgression[cle] = fiche.objectifsProgression[cle] or tonumber(projet.rangVise)
+                fiche.objectifsProgression[cle] = fiche.objectifsProgression[cle] or { choix = tonumber(projet.rangVise) }
             end
             NS.projets.Supprimer(projet.id)
         end
     end
 end
+NS.MigrerProjetsDeProgression = MigrerProjetsDeProgression
 
 local function RendreProgression(contenu, seulLigne)
     CacherLignesAuDela(contenu, 1)

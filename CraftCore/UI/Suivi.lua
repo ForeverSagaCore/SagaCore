@@ -554,6 +554,13 @@ end
 function suivi.Objectifs()
     -- Onglet Fabrications : fabrications rapides et projets nommes. Onglet
     -- Progressions : rangs vises, puis projets tires d'un plan.
+    -- Les donnees des anciennes versions sont reprises une fois, juste apres
+    -- ce dessin (la reprise redessine le suivi).
+    if not suivi.repris and NS.MigrerProjetsDeProgression then
+        suivi.repris = true
+        local plusTard = NS.Lecture("C_Timer.After")
+        if plusTard then plusTard(0, function() pcall(NS.MigrerProjetsDeProgression) end) end
+    end
     local liste = {}
     local cle = NS.ClePersonnage and NS.ClePersonnage()
     local ok, souci = pcall(NS.base.AvecPersonnage, cle, function()

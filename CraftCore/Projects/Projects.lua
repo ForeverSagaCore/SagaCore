@@ -98,6 +98,8 @@ end
 function projets.EstDeProgression(projet)
     if type(projet) ~= "table" then return false end
     if projet.progression then return true end
+    -- Ancien nom qu'on n'a pas su relire : un projet ordinaire.
+    if projet.progression == false then return false end
     local modele = NS.L and NS.L.PROG_PROJECT_NAME
     if type(projet.nom) ~= "string" or type(modele) ~= "string" then return false end
     local motif = "^" .. modele:gsub("([%%%(%)%.%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%%%s", ".+"):gsub("%%%%d", "%%d+") .. "$"
