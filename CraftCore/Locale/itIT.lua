@@ -354,6 +354,7 @@ L.TUTO_MANETTE_4 = "Il pulsante Visualizza (due rettangoli) entra nella pagina, 
 L.PROF_LEVEL = "%s  %d / %d"
 L.PROF_LEVEL_NOMAX = "%s  %d"
 L.TIP_LINE = "%d borse, %d banca, %d altri personaggi"
+L.TIP_LINE_MAIL = "%d borse, %d banca, %d posta, %d altri personaggi"
 L.TIP_USEFUL = "Utile per %s"
 L.TIP_USEFUL_MISSING = "Utile per %s, ne mancano %d"
 L.TIP_USED_FOR = "Usato per:"

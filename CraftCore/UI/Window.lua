@@ -4573,6 +4573,10 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
     -- 1. Recolter d'abord ce qui manque encore au compte.
     if next(plan.manques) then
         if Etape(L.GUIDE_GATHER, false) then
+            local cachees = NS.inventaire.LettresCachees and NS.inventaire.LettresCachees(fiche and fiche.cle) or 0
+            if cachees > 0 and L.MAIL_HIDDEN_LETTERS then
+                y = Paragraphe(contenu, y, string.format(L.MAIL_HIDDEN_LETTERS, cachees), "GameFontDisableSmall", nil, aligne)
+            end
             -- Chaque matiere : son prix a l'hotel des ventes (acheter ou
             -- recolter ?), et juste en dessous, en retrait, ou elle pousse
             -- avec le niveau des zones, meme sans lieu encore releve.

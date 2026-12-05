@@ -354,6 +354,7 @@ L.TUTO_MANETTE_4 = "El botón Vista (dos rectángulos) entra en la página, enma
 L.PROF_LEVEL = "%s  %d / %d"
 L.PROF_LEVEL_NOMAX = "%s  %d"
 L.TIP_LINE = "%d bolsas, %d banco, %d otros personajes"
+L.TIP_LINE_MAIL = "%d bolsas, %d banco, %d correo, %d otros personajes"
 L.TIP_USEFUL = "Útil para %s"
 L.TIP_USEFUL_MISSING = "Útil para %s, faltan %d"
 L.TIP_USED_FOR = "Se usa para:"

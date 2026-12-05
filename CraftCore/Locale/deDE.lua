@@ -354,6 +354,7 @@ L.TUTO_MANETTE_4 = "Die Ansicht-Taste (zwei Rechtecke) betritt die Seite, golden
 L.PROF_LEVEL = "%s  %d / %d"
 L.PROF_LEVEL_NOMAX = "%s  %d"
 L.TIP_LINE = "%d Taschen, %d Bank, %d andere Charaktere"
+L.TIP_LINE_MAIL = "%d Taschen, %d Bank, %d Post, %d andere Charaktere"
 L.TIP_USEFUL = "Nützlich für %s"
 L.TIP_USEFUL_MISSING = "Nützlich für %s, %d fehlen"
 L.TIP_USED_FOR = "Verwendet für:"

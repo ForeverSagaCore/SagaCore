@@ -58,7 +58,8 @@ function inventaire.ReleverBoite()
     local cle = NS.ClePersonnage()
     local nombre, objetJoint = NS.Lecture("GetInboxNumItems"), NS.Lecture("GetInboxItem")
     if not (cle and nombre and objetJoint) then return end
-    local n = tonumber((NS.Appeler(nombre))) or 0
+    local montrees, toutes = NS.Appeler(nombre)
+    local n = tonumber(montrees) or 0
     local objets = {}
     for i = 1, n do
         for j = 1, tonumber(_G.ATTACHMENTS_MAX_RECEIVE) or 16 do
@@ -88,6 +89,9 @@ function inventaire.ReleverBoite()
         if m > 0 then b.arrives[id] = m end
     end
     b.objets = objets
+    -- Au-dela des 50 premieres, le jeu ne montre pas les lettres : on retient
+    -- combien attendent encore, sans pouvoir savoir ce qu'elles contiennent.
+    b.cachees = math.max(0, (tonumber(toutes) or n) - n)
     b.releve = NS.Appeler(_G.time) or 0
     b.envois = {}
 end
@@ -126,6 +130,12 @@ function inventaire.BoiteConnue(cle)
         if reste > 0 then restes[tonumber(id) or id] = reste end
     end
     return envoyes, restes, b.releve
+end
+
+-- Lettres de la boite que le jeu ne montrait pas encore au dernier releve.
+function inventaire.LettresCachees(cle)
+    local b = cle and Boites()[cle]
+    return type(b) == "table" and tonumber(b.cachees) or 0
 end
 
 -- Quantite d'un objet qui attend dans la boite d'un personnage.

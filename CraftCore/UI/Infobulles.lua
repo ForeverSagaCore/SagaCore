@@ -197,15 +197,17 @@ local function Ajouter(tooltip, donnees)
     local L = NS.L
     local fiche = NS.base.Personnage()
     if not fiche then return end
-    local sacs, banque = NS.inventaire.SacsEtBanque(fiche, objet)
+    local sacs, banque, courrier = NS.inventaire.SacsEtBanque(fiche, objet)
+    courrier = tonumber(courrier) or 0
     local autres = NS.inventaire.DetailChezLesAutres(fiche, objet)
     local projets = Index()[objet]
     local sertA = #RecettesQuiUtilisent(objet) > 0 or EstDArtisanat(objet)
-    if sacs + banque + autres == 0 and not projets and not sertA then return end
+    if sacs + banque + courrier + autres == 0 and not projets and not sertA then return end
 
     dejaMis[tooltip] = objet
     local S = NS.suite or _G.CoreSuite
-    tooltip:AddDoubleLine((S and S.Signe) and S.Signe("CraftCore") or "CraftCore", string.format(L.TIP_LINE, sacs, banque, autres),
+    tooltip:AddDoubleLine((S and S.Signe) and S.Signe("CraftCore") or "CraftCore", courrier > 0 and string.format(L.TIP_LINE_MAIL or L.TIP_LINE, sacs, banque, courrier, autres)
+        or string.format(L.TIP_LINE, sacs, banque, autres),
         1, 0.82, 0, 1, 1, 1)
     if projets then
         local noms = {}

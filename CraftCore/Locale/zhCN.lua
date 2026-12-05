@@ -354,6 +354,7 @@ L.TUTO_MANETTE_4 = "视图键（两个矩形）进入页面，页面会有金色
 L.PROF_LEVEL = "%s  %d / %d"
 L.PROF_LEVEL_NOMAX = "%s  %d"
 L.TIP_LINE = "背包 %d，银行 %d，其他角色 %d"
+L.TIP_LINE_MAIL = "背包 %d，银行 %d，邮件 %d，其他角色 %d"
 L.TIP_USEFUL = "可用于 %s"
 L.TIP_USEFUL_MISSING = "可用于 %s，缺 %d"
 L.TIP_USED_FOR = "用于："

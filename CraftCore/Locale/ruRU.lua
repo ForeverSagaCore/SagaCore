@@ -354,6 +354,7 @@ L.TUTO_MANETTE_4 = "Кнопка «Вид» (два прямоугольника
 L.PROF_LEVEL = "%s  %d / %d"
 L.PROF_LEVEL_NOMAX = "%s  %d"
 L.TIP_LINE = "сумки %d, банк %d, другие персонажи %d"
+L.TIP_LINE_MAIL = "сумки %d, банк %d, почта %d, другие персонажи %d"
 L.TIP_USEFUL = "Полезно для %s"
 L.TIP_USEFUL_MISSING = "Полезно для %s, не хватает %d"
 L.TIP_USED_FOR = "Используется для:"
