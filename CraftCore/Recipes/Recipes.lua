@@ -1461,48 +1461,73 @@ recettes.EtatDuPlan = Etat
 -- Un meilleur plan, seulement propose (recette apprise depuis) : cherche une
 -- fois par session et par plan, puis apres chaque recette apprise.
 local autres, autresVus, recetteApprise = {}, {}, false
+-- Le plan fige demande-t-il d'aller chercher une recette (marchand, quete) ?
+local function AvecVoyage(V)
+    local cat = recettes.Toutes()
+    for i, e in ipairs(V.etapes or {}) do
+        if e.genre == "apprendre" and not e.enMain and not (V.finies and V.finies[i]) and not recettes.EstApprise(e.recette) then
+            local r = cat[e.recette] or cat[tostring(e.recette)]
+            local ok, nature = pcall(recettes.CommentApprendre, r)
+            if type(r) == "table" and ok and nature and nature ~= "RECIPES_HOW_TRAINER" and not recettes.EnMain(r) then
+                return true
+            end
+        end
+    end
+    return false
+end
+recettes.PlanAvecVoyage = AvecVoyage
+-- Les autres plans possibles, seulement proposes : { plan, nom }. Cherches
+-- apres une recette apprise, quand les plans en main changent, ou quand le
+-- plan fige demande d'aller chercher une recette loin (marchand, quete) :
+-- alors le meme rang sans voyage, et le meilleur plan en comptant le voyage.
 local function Autre(fiche, cle, V, rang, rangMax)
-    -- Cherche apres une recette apprise pendant la session, ou des que les
-    -- plans en main pour ce metier ne sont plus ceux du plan fige (un plan
-    -- arrive dans les sacs, ou part : vendu, jete).
     local sigMain = recettes.SignatureEnMain(cle)
     local mainChangee = sigMain ~= (V.enMain or "")
-    if not recetteApprise and not mainChangee then return nil end
+    local voyageFige = AvecVoyage(V)
+    if not recetteApprise and not mainChangee and not voyageFige then return nil end
     local k = tostring(fiche.cle) .. ":" .. tostring(cle) .. ":" .. CleVisee(V.vise, V.apprendre) .. ":" .. sigMain
+        .. ":" .. tostring(voyageFige)
     if autresVus[k] then return autres[k] end
     autresVus[k] = true
     autres[k] = nil
     if fiche ~= (NS.base.Personnage and NS.base.Personnage()) then return nil end
-    local ok, libre = pcall(recettes.Progression, tonumber(cle), rang, rangMax, V.vise, nil, V.apprendre, nil,
-        recettes.PhotoDuStock(cle))
-    if not (ok and type(libre) == "table") then return nil end
-    local ids = {}
-    for _, e in ipairs(V.etapes) do ids[tostring(e.recette)] = true end
-    local nouvelle = false
-    for id in pairs(recettes.IdsDuPlan(libre)) do if not ids[id] then nouvelle = true break end end
-    local perduAvant = false
-    for i, e in ipairs(V.etapes) do
-        if e.genre == "apprendre" and e.enMain and not V.finies[i] and not recettes.EstApprise(e.recette) then
-            local cat = recettes.Toutes()
-            local r = cat[e.recette] or cat[tostring(e.recette)]
-            if type(r) == "table" and not recettes.EnMain(r) then perduAvant = true end
-        end
-    end
-    if (not nouvelle and not perduAvant) or (libre.atteint or 0) < math.min(V.vise, V.atteint or V.vise) then return nil end
-    -- Seulement s'il est vraiment meilleur : moins a reunir, ou autant avec
-    -- moins de fabrications, ou plus de points surs.
     local actuel = Etat(V, rang)
     local function Somme(t) local n = 0 for _, q in pairs(t or {}) do n = n + q end return n end
     local function Fois(etapes) local n = 0 for _, e in ipairs(etapes or {}) do if not e.apprendre then n = n + (e.fois or 0) end end return n end
-    local mA, mL = Somme(actuel.manques), Somme(libre.manques)
-    -- Une recette du plan dont le plan en main a disparu : le plan actuel ne
-    -- tient plus, l'autre est propose quoi qu'il arrive.
+    local mA = Somme(actuel.manques)
     local perdu = false
     for _, e in ipairs(actuel.etapes or {}) do if e.perdu then perdu = true break end end
-    if perdu or mL < mA or (mL == mA and Fois(libre.etapes) < Fois(actuel.etapes)) or (libre.pointsSurs or 0) > (actuel.pointsSurs or 0) then
-        autres[k] = libre
+    local ids = {}
+    for _, e in ipairs(V.etapes) do ids[tostring(e.recette)] = true end
+    local photo = recettes.PhotoDuStock(cle)
+    local liste, vues = {}, { [recettes.SignatureDuPlan(actuel)] = true }
+    local function Garder(plan, nom)
+        if type(plan) ~= "table" or (plan.atteint or 0) < math.min(V.vise, V.atteint or V.vise) then return end
+        local sig = recettes.SignatureDuPlan(plan)
+        if vues[sig] then return end
+        vues[sig] = true
+        table.insert(liste, { plan = plan, nom = nom })
     end
-    return autres[k]
+    -- Le meilleur plan, voyage compte.
+    local ok, libre = pcall(recettes.Progression, tonumber(cle), rang, rangMax, V.vise, nil, V.apprendre, nil, photo)
+    if ok and type(libre) == "table" then
+        local nouvelle = false
+        for id in pairs(recettes.IdsDuPlan(libre)) do if not ids[id] then nouvelle = true break end end
+        local mL = Somme(libre.manques)
+        if perdu or voyageFige or (nouvelle and (mL < mA or (mL == mA and Fois(libre.etapes) < Fois(actuel.etapes))
+            or (libre.pointsSurs or 0) > (actuel.pointsSurs or 0))) then
+            Garder(libre, (libre.voyages or 0) == 0 and "SANS_VOYAGE" or "MEILLEUR")
+        end
+    end
+    -- Le meme rang sans aucun voyage (formateur et recettes connues).
+    if voyageFige then
+        local okS, sans = pcall(recettes.Progression, tonumber(cle), rang, rangMax, V.vise, nil, V.apprendre, nil, photo,
+            { sansVoyage = true })
+        if okS then Garder(sans, "SANS_VOYAGE") end
+    end
+    if #liste == 0 then return nil end
+    autres[k] = liste
+    return liste
 end
 
 -- Les plans des rangs vises d'un metier. Rend { { vise, de, plan, autre } }.
@@ -1550,7 +1575,9 @@ PlansVisesDe = function(fiche, cle, rang, rangMax, liste, apprendreTout)
             if V then
                 gardes[cv] = true
                 local plan = Etat(V, rang)
-                table.insert(res, { vise = vise, de = rang, plan = plan, autre = (not apercu) and Autre(fiche, cle, V, rang, rangMax) or nil })
+                local autresP = (not apercu) and Autre(fiche, cle, V, rang, rangMax) or nil
+                table.insert(res, { vise = vise, de = rang, plan = plan, autres = autresP,
+                    autre = autresP and autresP[1] and autresP[1].plan or nil })
             end
         end
     end
@@ -1777,9 +1804,16 @@ local APPRENABLES = { RECIPES_HOW_TRAINER = true, RECIPES_HOW_VENDOR = true, REC
 -- Il decide seul quelles recettes passent en premier (ce qu'on avait deja) ;
 -- le stock du moment ne fait que reduire ce qui manque. Sans lui, chaque
 -- achat changeait le plan et le besoin grandissait (8 sur 11, puis 11 sur 14).
-function recettes.Progression(ligneDeMetier, rangDepart, rangMax, objectif, dejaPris, apprendre, limite, stockDeChoix)
+-- options.sansVoyage : seulement les recettes connues, en main, du camp ou
+-- du formateur (aucune recette a aller chercher chez un marchand ou par une
+-- quete). Sans cette option, une telle recette compte le voyage comme un vrai
+-- cout : VOYAGE composants de plus a reunir, tant qu'elle n'est pas apprise.
+local VOYAGE = 12
+function recettes.Progression(ligneDeMetier, rangDepart, rangMax, objectif, dejaPris, apprendre, limite, stockDeChoix, options)
+    options = options or {}
     local resultat = { depart = rangDepart, atteint = rangDepart, etapes = {}, achats = {}, manques = {},
-        estime = false, arret = nil, aApprendre = {} }
+        estime = false, arret = nil, aApprendre = {}, voyages = 0 }
+    local voyage = {}
     if not ligneDeMetier or not rangDepart then resultat.arret = "inconnu" return resultat end
 
     local candidates, apprise, requis, enMain = {}, {}, {}, {}
@@ -1822,8 +1856,10 @@ function recettes.Progression(ligneDeMetier, rangDepart, rangMax, objectif, deja
             elseif apprendre then
                 local rangR = recettes.RangRequis(recette)
                 local nature = rangR and recettes.CommentApprendre and recettes.CommentApprendre(recette)
-                if rangR and APPRENABLES[nature or ""] then
+                if rangR and APPRENABLES[nature or ""]
+                    and not (options.sansVoyage and nature ~= "RECIPES_HOW_TRAINER") then
                     requis[recette.id] = rangR
+                    if nature ~= "RECIPES_HOW_TRAINER" then voyage[recette.id] = true end
                     table.insert(candidates, recette)
                 end
             end
@@ -1950,6 +1986,11 @@ function recettes.Progression(ligneDeMetier, rangDepart, rangMax, objectif, deja
                         manque = manque + math.max(0, comp.quantite - DisponibleChoix(comp.objet))
                     end
                 end
+                -- Une recette a aller chercher (marchand, quete) : le voyage
+                -- compte comme des composants a reunir, tant qu'elle n'est pas
+                -- apprise. Une recette du formateur passe donc devant, sauf si
+                -- l'autre fait vraiment gagner beaucoup.
+                if voyage[recette.id] and not apprise[recette.id] then manque = manque + VOYAGE end
                 if objectif or manque == 0 then
                     -- Les oranges d'abord, toujours : un point sur vaut mieux
                     -- qu'un point espere, meme s'il coute plus de composants.
@@ -1988,7 +2029,8 @@ function recettes.Progression(ligneDeMetier, rangDepart, rangMax, objectif, deja
         if not apprise[meilleur.id] then
             apprise[meilleur.id] = true
             local etapeA = { apprendre = true, recette = meilleur, fois = 0, de = rang, a = rang, rangRequis = requis[meilleur.id],
-                enMain = enMain[meilleur.id] or nil }
+                enMain = enMain[meilleur.id] or nil, voyage = voyage[meilleur.id] or nil }
+            if voyage[meilleur.id] then resultat.voyages = resultat.voyages + 1 end
             table.insert(resultat.etapes, etapeA)
             table.insert(resultat.aApprendre, etapeA)
             derniere = nil

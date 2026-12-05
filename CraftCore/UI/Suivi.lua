@@ -166,8 +166,8 @@ local function ObjectifsDeProgression(liste)
             local vise, plan = seg.vise, seg.plan
             -- Un meilleur plan existe (recette apprise entre-temps) : il est
             -- seulement propose ; rien ne change sans l'accord du joueur.
-            if seg.autre and suivi.ProposerPlan then
-                pcall(suivi.ProposerPlan, fiche, cle, nom, vise, plan, seg.autre)
+            if seg.autres and suivi.ProposerPlan then
+                pcall(suivi.ProposerPlan, fiche, cle, nom, vise, plan, seg.autres)
             end
             local requis = {}
             for _, etape in ipairs(plan.etapes or {}) do
@@ -332,66 +332,112 @@ local function ResumeDuPlan(plan)
     for _, n in pairs(plan and plan.manques or {}) do manque = manque + n end
     return fois, manque
 end
-function suivi.ProposerPlan(fiche, cle, nomMetier, vise, actuel, autre)
+-- `autres` : { { plan, nom } }, le plan actuel en premier dans la fenetre,
+-- puis chaque autre plan avec son bouton Choisir.
+local MAX_PLANS = 3
+function suivi.ProposerPlan(fiche, cle, nomMetier, vise, actuel, autres)
     local L = NS.L
     if InCombatLockdown and InCombatLockdown() then return end
-    local sig = NS.recettes.SignatureDuPlan(autre)
+    if type(autres) ~= "table" or #autres == 0 then return end
     local fige = NS.recettes.PlanFige(fiche, cle, vise)
-    if not fige or (fige.refus and fige.refus[sig]) then return end
-    local k = tostring(fiche.cle) .. ":" .. tostring(cle) .. ":" .. tostring(vise) .. ":" .. sig
+    if not fige then return end
+    local refus = type(fige.refus) == "table" and fige.refus or {}
+    local liste, sigs = {}, {}
+    for _, a in ipairs(autres) do
+        local sig = NS.recettes.SignatureDuPlan(a.plan)
+        if not refus[sig] and #liste < MAX_PLANS then table.insert(liste, a) table.insert(sigs, sig) end
+    end
+    if #liste == 0 then return end
+    local k = tostring(fiche.cle) .. ":" .. tostring(cle) .. ":" .. tostring(vise) .. ":" .. table.concat(sigs, "|")
     if proposes[k] then return end
     proposes[k] = true
+    local LARGEUR_P = 480
     if not fenetrePlan then
-        local f = NS.charte.Fenetre("CraftCoreNouveauPlan", 400, 200, { portrait = false, strate = "DIALOG" })
+        local f = NS.charte.Fenetre("CraftCoreNouveauPlan", LARGEUR_P, 200, { portrait = false, strate = "DIALOG" })
         f:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
         if f.titre then f.titre:SetText("CraftCore") end
-        f.textes = {}
-        for i = 1, 5 do
-            local t = f:CreateFontString(nil, "OVERLAY", i == 1 and "GameFontNormal" or "GameFontHighlightSmall")
-            t:SetJustifyH("LEFT")
-            t:SetWordWrap(false)
-            t:SetWidth(364)
-            t:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -40 - (i - 1) * 20 - (i > 1 and 4 or 0))
-            f.textes[i] = t
+        f.entete = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        f.entete:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -40)
+        f.metier = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        f.metier:SetPoint("TOPLEFT", f.entete, "BOTTOMLEFT", 0, -6)
+        f.lignes = {}
+        for i = 1, MAX_PLANS + 1 do
+            local l = {}
+            l.nom = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+            l.nom:SetJustifyH("LEFT")
+            l.nom:SetWordWrap(false)
+            l.detail = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            l.detail:SetJustifyH("LEFT")
+            l.detail:SetWordWrap(false)
+            l.bouton = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+            l.bouton:SetSize(96, 22)
+            f.lignes[i] = l
         end
-        f.garder = NS.charte.BoutonDePied(f, L.PLAN_KEEP, 150)
-        f.changer = NS.charte.BoutonDePied(f, L.PLAN_SWITCH, 150, f.garder)
-        f:SetHeight(40 + 5 * 20 + 48)
+        f.note = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        f.note:SetJustifyH("LEFT")
         table.insert(UISpecialFrames, "CraftCoreNouveauPlan")
         do local S = NS.suite or _G.CoreSuite if S and S.ToucheDEntree then S.ToucheDEntree(f, "CraftCoreNouveauPlan") end end
         fenetrePlan = f
     end
     local f = fenetrePlan
-    local foisA, manqueA = ResumeDuPlan(actuel)
-    local foisN, manqueN = ResumeDuPlan(autre)
-    local function Detail(fois, manque, plan)
+    local function Detail(plan, voyages)
+        local fois, manque = ResumeDuPlan(plan)
         local t = string.format(L.PLAN_CRAFTS, fois)
-        t = t .. "  |cffb3b3b3" .. (manque > 0 and string.format(L.PLAN_TO_GATHER, manque) or L.PLAN_ALL_THERE) .. "|r"
-        if plan and plan.estime then t = t .. "  |cffb3b3b3" .. L.PLAN_LUCK .. "|r" end
+        t = t .. "   " .. (manque > 0 and string.format(L.PLAN_TO_GATHER, manque) or L.PLAN_ALL_THERE)
+        t = t .. "   " .. ((voyages or 0) > 0 and string.format(L.PLAN_TRIPS, voyages) or L.PLAN_NO_TRIP)
+        if plan and plan.estime then t = t .. "   " .. L.PLAN_LUCK end
         return t
     end
-    f.textes[1]:SetText(L.PLAN_OTHER_TITLE)
-    f.textes[2]:SetText(string.format(L.GOAL_PROG, nomMetier or "?", vise))
-    f.textes[3]:SetText(L.PLAN_CURRENT .. " : " .. Detail(foisA, manqueA, actuel))
-    f.textes[4]:SetText(L.PLAN_NEW .. " : " .. Detail(foisN, manqueN, autre))
-    f.textes[5]:SetText("|cffb3b3b3" .. L.PLAN_CHOICE_NOTE .. "|r")
-    -- Deux boutons, au milieu du pied.
-    local total = f.garder:GetWidth() + 8 + f.changer:GetWidth()
-    f.changer:ClearAllPoints()
-    f.changer:SetPoint("LEFT", f.pied, "CENTER", -total / 2, 0)
-    f.garder:ClearAllPoints()
-    f.garder:SetPoint("LEFT", f.changer, "RIGHT", 8, 0)
-    f.changer:SetScript("OnClick", function()
-        NS.recettes.FigerPlan(fiche, cle, vise, autre, (NS.recettes.PlanFige(fiche, cle, vise) or {}).stock)
-        f:Hide()
-        if suivi.Dessiner then pcall(suivi.Dessiner) end
-        if NS.ecran and NS.ecran.Actualiser then pcall(NS.ecran.Actualiser) end
-    end)
-    f.garder:SetScript("OnClick", function()
-        local p = NS.recettes.PlanFige(fiche, cle, vise)
-        if p then p.refus = type(p.refus) == "table" and p.refus or {} p.refus[sig] = true end
-        f:Hide()
-    end)
+    f.entete:SetText(#liste > 1 and L.PLAN_OTHERS_TITLE or L.PLAN_OTHER_TITLE)
+    f.metier:SetText(string.format(L.GOAL_PROG, nomMetier or "?", vise))
+    -- Le plan actuel, puis chaque autre plan.
+    local options = { { plan = actuel, nom = "ACTUEL", voyages = NS.recettes.PlanAvecVoyage(fige) and 1 or 0 } }
+    for _, a in ipairs(liste) do table.insert(options, { plan = a.plan, nom = a.nom, voyages = a.plan.voyages or 0 }) end
+    local y = -40 - 16 - 18
+    for i, l in ipairs(f.lignes) do
+        local o = options[i]
+        l.nom:SetShown(o ~= nil) l.detail:SetShown(o ~= nil) l.bouton:SetShown(o ~= nil)
+        if o then
+            l.nom:ClearAllPoints()
+            l.nom:SetPoint("TOPLEFT", f, "TOPLEFT", 18, y)
+            l.nom:SetPoint("RIGHT", f, "RIGHT", -124, 0)
+            l.nom:SetText(L["PLAN_NAME_" .. o.nom] or o.nom)
+            l.detail:ClearAllPoints()
+            l.detail:SetPoint("TOPLEFT", l.nom, "BOTTOMLEFT", 0, -4)
+            l.detail:SetPoint("RIGHT", f, "RIGHT", -124, 0)
+            l.detail:SetText(Detail(o.plan, o.voyages))
+            l.bouton:ClearAllPoints()
+            l.bouton:SetPoint("RIGHT", f, "TOPRIGHT", -18, y - 14)
+            if o.nom == "ACTUEL" then
+                l.bouton:SetText(L.PLAN_KEEP_SHORT)
+                l.bouton:SetScript("OnClick", function()
+                    local p = NS.recettes.PlanFige(fiche, cle, vise)
+                    if p then
+                        p.refus = type(p.refus) == "table" and p.refus or {}
+                        for _, sig in ipairs(sigs) do p.refus[sig] = true end
+                    end
+                    f:Hide()
+                end)
+            else
+                l.bouton:SetText(L.PLAN_CHOOSE)
+                local plan = o.plan
+                l.bouton:SetScript("OnClick", function()
+                    NS.recettes.FigerPlan(fiche, cle, vise, plan, (NS.recettes.PlanFige(fiche, cle, vise) or {}).stock)
+                    f:Hide()
+                    if suivi.Dessiner then pcall(suivi.Dessiner) end
+                    if NS.ecran and NS.ecran.Actualiser then pcall(NS.ecran.Actualiser) end
+                end)
+            end
+            y = y - 46
+        end
+    end
+    f.note:ClearAllPoints()
+    f.note:SetPoint("TOPLEFT", f, "TOPLEFT", 18, y - 4)
+    f.note:SetText(L.PLAN_CHOICE_NOTE)
+    if NS.Explication then NS.Explication(f.note) end
+    f:SetHeight(-y + 4 + 16 + 48)
+    if f.garder then f.garder:Hide() end
+    if f.changer then f.changer:Hide() end
     f:Show()
 end
 
