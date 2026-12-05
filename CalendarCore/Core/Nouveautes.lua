@@ -2,12 +2,67 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 4000011
+local VERSION = 5000000
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
-    { cle = "s4.0", titre = "4.0 : AuraCore 2 et le centre à la manette", periode = "03/12 au 04/12/2026", resume = "AuraCore devient un compagnon de combat : cycle de sorts en bêta, recharges défensives, consommables autour du portrait, pastille de la cible, tout réglable. Dans toute la suite, la manette contrôle le centre de la fenêtre et rien d'autre.", versions = {
+    { cle = "s5.0", titre = "5.0 : la suite sort du jeu", periode = "05/12/2026", resume = "CalendarCore rejoint la suite : un agenda en jeu, préparé hors du jeu. Le site Forever SagaCore ouvre, avec Connecter mon jeu et Mes personnages, la web app qui montre vos personnages hors du jeu. L'app iPhone SagaCore Companion arrive bientôt.", versions = {
+        { v = "5.0.0", date = "05/12/2026", titre = "CalendarCore, le site et la web app compagnon", blocs = {
+            { "p", "La plus grosse mise à jour depuis le début : la suite sort du jeu. Un nouvel add-on, CalendarCore, un site, une web app pour retrouver vos personnages hors du jeu, et bientôt l'app iPhone. Et ce n'est que le début." },
+            { "h", "Nouveau : CalendarCore (agenda)" },
+            { "li", "**Votre agenda dans le jeu** (/agenda) : le calendrier du mois, les activités de chaque personnage en pastilles rondes, et le détail du jour choisi, avec une case « Fait » à cocher." },
+            { "li", "**Préparé hors du jeu** : les activités créées sur le site ou dans l'app iPhone arrivent dans le jeu au prochain /reload ou à la connexion (monter un métier, farmer une ressource, vider une zone, suivre une suite de quêtes)." },
+            { "li", "**Vos personnages, hors du jeu** : à chaque déconnexion, CalendarCore prépare un résumé de vos personnages (quêtes, métiers, réputations, Hall de la gloire), dans un seul petit fichier, 00_Saga.lua. Rien n'est envoyé sur Internet." },
+            { "h", "Le site Forever SagaCore" },
+            { "li", "**foreversagacore.pages.dev** : chaque add-on expliqué, en 7 langues, thème clair ou sombre, et toutes les nouveautés." },
+            { "li", "**Connecter mon jeu** (bêta) : une commande à coller une seule fois, sur Mac ou Windows. Vos sauvegardes sont rangées dans votre iCloud Drive ou votre OneDrive, et le jeu ne voit aucune différence." },
+            { "li", "**Mes personnages** (web app, bêta) : le Hall de la gloire, l'agenda, les quêtes, les métiers, les réputations aux couleurs du jeu et ce qu'il faut récolter, pour tous vos personnages, dans votre navigateur. Tout reste chez vous : rien n'est stocké sur le site." },
+            { "h", "Bientôt : SagaCore Companion sur iPhone" },
+            { "li", "**L'app iPhone gratuite** arrive très bientôt sur l'App Store, en 7 langues : vos personnages et votre agenda dans la poche, synchronisés tout seuls." },
+            { "h", "Fabrications (CraftCore)" },
+            { "li", "**Monter un métier refondu** : un seul plan partout, une recette par étape, l'origine de chaque recette vérifiée, et le meilleur coût par point gagné." },
+            { "li", "**Plusieurs plans proposés** (sans voyage, le plus court), toujours au choix, et un bouton Refaire le plan." },
+            { "li", "**Plus juste** : on progresse d'abord avec ce qu'on sait déjà faire, une recette jaune déjà en sac passe avant une orange à récolter, et une matière hors de portée pèse bien plus lourd." },
+            { "li", "**Chercher** passe par la recherche exacte d'Auctionator quand il est installé." },
+            { "h", "Combat (AuraCore)" },
+            { "li", "**Paladin dégâts** : le Sceau du croisé et son Jugement ouvrent le combat, puis le sceau de dégâts : Piété contre une seule cible, Consécration contre plusieurs." },
+            { "h", "Gloire (GloryCore)" },
+            { "li", "**Réputations aux couleurs du jeu** : chaque rang a sa couleur, comme dans le jeu." },
+            { "p", "Un bug ? Signalez-le : github.com/ForeverSagaCore/SagaCore/issues" },
+        } },
+    } },
+    { cle = "s4.0", titre = "4.0 : AuraCore 2 et le centre à la manette", periode = "03/12 au 05/12/2026", resume = "AuraCore devient un compagnon de combat : cycle de sorts en bêta, recharges défensives, consommables autour du portrait, pastille de la cible, tout réglable. Dans toute la suite, la manette contrôle le centre de la fenêtre et rien d'autre.", versions = {
+        { v = "4.0.13", date = "05/12/2026", titre = "Fin des actions interdites en boucle, prix et zones des matières", blocs = {
+            { "p", "Un correctif important : la suite ne se fait plus accuser d'une « action interdite » quand un add-on, quel qu'il soit, fait une erreur. Et CraftCore aide à choisir entre récolter et acheter." },
+            { "h", "Correctif" },
+            { "li", "**Plus d'« action interdite » en boucle** : la suite n'intercepte plus les erreurs du jeu. Avant, la moindre erreur d'un add-on (par exemple à l'ouverture d'une boîte aux lettres) faisait bloquer une action de la manette au nom de CraftCore." },
+            { "h", "Fabrications (CraftCore)" },
+            { "li", "**Monter un métier** : une seule ligne par recette. Une recette encore à apprendre le dit sur sa ligne, et juste en dessous on voit où l'apprendre, avec « Me guider »." },
+            { "li", "**Prix à l'hôtel des ventes** sur chaque matière à récolter : le dernier relevé d'Auctionator s'il est installé, sinon celui de CraftCore. Au survol, le prix pour toute la quantité." },
+            { "li", "**Où la trouver** : sous chaque matière, les zones où elle pousse avec leur tranche de niveaux, les zones de votre niveau d'abord, même sans aucun lieu encore relevé." },
+            { "li", "**Le suivi Mes fabrications** montre les recettes à apprendre avec l'icône ronde de leur origine, comme dans Mes recettes." },
+            { "p", "Un bug ? Signalez-le : github.com/ForeverSagaCore/SagaCore/issues" },
+        } },
+        { v = "4.0.12", date = "05/12/2026", titre = "Mes recettes refondue, fenêtres propres dans toute la suite", blocs = {
+            { "p", "Mes recettes refondue dans CraftCore, et des fenêtres propres dans toute la suite : plus rien d'une page ne reste affiché sur une autre." },
+            { "h", "Fabrications (CraftCore)" },
+            { "li", "**Mes recettes** en deux tableaux : les recettes connues, puis celles à apprendre (maintenant ou plus tard). Filtres Connues, Apprenables et Non apprises." },
+            { "li", "**D'où vient chaque recette** : formateur (avec son nom), marchand, caisses du camp (avec leur prix), quête ou butin, avec une icône ronde par origine et un filtre." },
+            { "li", "**Les points** : sûrs, probables ou peu probables, avec les couleurs du jeu." },
+            { "li", "**Monter un métier** : une ligne par recette à fabriquer. Une recette encore à apprendre le dit sur sa ligne, et juste en dessous on voit où l'apprendre, avec « Me guider »." },
+            { "li", "**Les patrons des caisses du camp** entrent dans les plans de métier." },
+            { "li", "**La tournée de récolte** passe par les zones où les matières voulues sont réunies." },
+            { "li", "**Toutes les listes déroulantes** ont la même taille et sont alignées." },
+            { "h", "Combat (AuraCore)" },
+            { "li", "**Le cycle de sorts se dispose comme vous voulez** : place de chaque élément, titre au-dessus ou en dessous, alignement à gauche, au centre ou à droite." },
+            { "h", "Toute la suite" },
+            { "li", "**Plus aucun élément d'une page ne reste sur une autre**, dans CraftCore, QuestCore, MapCore, LegacyCore et GloryCore." },
+            { "li", "**Mêmes retraits, mêmes bords et mêmes espaces** partout, y compris dans AuraCore, ClassCore, PvPCore et FriendsCore." },
+            { "li", "**MapCore** : un plan de donjon ne garde plus les repères de la carte précédente." },
+            { "li", "**FriendsCore** : Auctionator rejoint la liste des add-ons amis." },
+            { "p", "Un bug ? Signalez-le : github.com/ForeverSagaCore/SagaCore/issues" },
+        } },
         { v = "4.0.11", date = "04/12/2026", titre = "Recettes apprises suivies, hôtel des ventes sans blocage", blocs = {
             { "p", "Des corrections : CraftCore suit enfin vos recettes apprises, ne bloque plus l'hôtel des ventes, et LegacyCore arrête de répéter son message de bienvenue." },
             { "h", "Fabrications (CraftCore)" },

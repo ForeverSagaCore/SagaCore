@@ -12,11 +12,16 @@ import re
 import subprocess
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PORTEURS = ["CraftCore", "QuestCore", "MapCore", "LegacyCore", "AuraCore", "PvPCore", "GloryCore", "ClassCore"]
+PORTEURS = ["CraftCore", "QuestCore", "MapCore", "LegacyCore", "AuraCore", "PvPCore", "GloryCore", "ClassCore", "CalendarCore"]
 
 # Les series, de la plus recente a la plus ancienne : un titre, un resume qui
 # explique la serie apres coup, et les versions qui en font partie.
 SERIES = [
+    ("5.0", "5.0 : la suite sort du jeu",
+     "CalendarCore rejoint la suite : un agenda en jeu, préparé hors du jeu. Le site Forever SagaCore ouvre, avec "
+     "Connecter mon jeu et Mes personnages, la web app qui montre vos personnages hors du jeu. L'app iPhone "
+     "SagaCore Companion arrive bientôt.",
+     lambda v: v.startswith("5.0.")),
     ("4.0", "4.0 : AuraCore 2 et le centre à la manette",
      "AuraCore devient un compagnon de combat : cycle de sorts en bêta, recharges défensives, consommables autour "
      "du portrait, pastille de la cible, tout réglable. Dans toute la suite, la manette contrôle le centre de la "
@@ -129,6 +134,7 @@ TITRES = {
     "4.0.11": "Recettes apprises suivies, hôtel des ventes sans blocage",
     "4.0.12": "Mes recettes refondue, fenêtres propres dans toute la suite",
     "4.0.13": "Fin des actions interdites en boucle, prix et zones des matières",
+    "5.0.0": "CalendarCore, le site et la web app compagnon",
 }
 
 # Versions sans fichier de notes : ce qu'elles ont apporte.

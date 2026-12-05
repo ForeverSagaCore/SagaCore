@@ -95,4 +95,4 @@ deplacer "$BOITE" "$CIBLE/CalendarCoreInbox" || fin "$(t "Échec pour la boîte 
 # 7. Garder le dossier sur ce Mac (sinon le jeu ne trouverait plus ses fichiers).
 brctl download "$CIBLE" >/dev/null 2>&1 || true
 open -R "$CIBLE"
-fin "$(t "C'est connecté. Dernière étape, importante : dans le Finder qui vient de s'ouvrir, clic droit sur le dossier SagaCore, puis Garder téléchargé. Sur l'iPhone, dans SagaCore Companion, choisissez ce dossier SagaCore une fois." "Connected. Last step, important : in the Finder window that just opened, right-click the SagaCore folder, then Keep Downloaded. On the iPhone, in SagaCore Companion, choose this SagaCore folder once.")"
+fin "$(t "C'est connecté. Dernière étape, importante : dans le Finder qui vient de s'ouvrir, clic droit sur le dossier SagaCore, puis Conserver le téléchargement. Sur l'iPhone, dans SagaCore Companion, choisissez ce dossier SagaCore une fois." "Connected. Last step, important : in the Finder window that just opened, right-click the SagaCore folder, then Keep Downloaded. On the iPhone, in SagaCore Companion, choose this SagaCore folder once.")"

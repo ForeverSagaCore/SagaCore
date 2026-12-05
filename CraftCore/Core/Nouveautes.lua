@@ -2,11 +2,36 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 4000013
+local VERSION = 5000000
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
+    { cle = "s5.0", titre = "5.0 : la suite sort du jeu", periode = "05/12/2026", resume = "CalendarCore rejoint la suite : un agenda en jeu, préparé hors du jeu. Le site Forever SagaCore ouvre, avec Connecter mon jeu et Mes personnages, la web app qui montre vos personnages hors du jeu. L'app iPhone SagaCore Companion arrive bientôt.", versions = {
+        { v = "5.0.0", date = "05/12/2026", titre = "CalendarCore, le site et la web app compagnon", blocs = {
+            { "p", "La plus grosse mise à jour depuis le début : la suite sort du jeu. Un nouvel add-on, CalendarCore, un site, une web app pour retrouver vos personnages hors du jeu, et bientôt l'app iPhone. Et ce n'est que le début." },
+            { "h", "Nouveau : CalendarCore (agenda)" },
+            { "li", "**Votre agenda dans le jeu** (/agenda) : le calendrier du mois, les activités de chaque personnage en pastilles rondes, et le détail du jour choisi, avec une case « Fait » à cocher." },
+            { "li", "**Préparé hors du jeu** : les activités créées sur le site ou dans l'app iPhone arrivent dans le jeu au prochain /reload ou à la connexion (monter un métier, farmer une ressource, vider une zone, suivre une suite de quêtes)." },
+            { "li", "**Vos personnages, hors du jeu** : à chaque déconnexion, CalendarCore prépare un résumé de vos personnages (quêtes, métiers, réputations, Hall de la gloire), dans un seul petit fichier, 00_Saga.lua. Rien n'est envoyé sur Internet." },
+            { "h", "Le site Forever SagaCore" },
+            { "li", "**foreversagacore.pages.dev** : chaque add-on expliqué, en 7 langues, thème clair ou sombre, et toutes les nouveautés." },
+            { "li", "**Connecter mon jeu** (bêta) : une commande à coller une seule fois, sur Mac ou Windows. Vos sauvegardes sont rangées dans votre iCloud Drive ou votre OneDrive, et le jeu ne voit aucune différence." },
+            { "li", "**Mes personnages** (web app, bêta) : le Hall de la gloire, l'agenda, les quêtes, les métiers, les réputations aux couleurs du jeu et ce qu'il faut récolter, pour tous vos personnages, dans votre navigateur. Tout reste chez vous : rien n'est stocké sur le site." },
+            { "h", "Bientôt : SagaCore Companion sur iPhone" },
+            { "li", "**L'app iPhone gratuite** arrive très bientôt sur l'App Store, en 7 langues : vos personnages et votre agenda dans la poche, synchronisés tout seuls." },
+            { "h", "Fabrications (CraftCore)" },
+            { "li", "**Monter un métier refondu** : un seul plan partout, une recette par étape, l'origine de chaque recette vérifiée, et le meilleur coût par point gagné." },
+            { "li", "**Plusieurs plans proposés** (sans voyage, le plus court), toujours au choix, et un bouton Refaire le plan." },
+            { "li", "**Plus juste** : on progresse d'abord avec ce qu'on sait déjà faire, une recette jaune déjà en sac passe avant une orange à récolter, et une matière hors de portée pèse bien plus lourd." },
+            { "li", "**Chercher** passe par la recherche exacte d'Auctionator quand il est installé." },
+            { "h", "Combat (AuraCore)" },
+            { "li", "**Paladin dégâts** : le Sceau du croisé et son Jugement ouvrent le combat, puis le sceau de dégâts : Piété contre une seule cible, Consécration contre plusieurs." },
+            { "h", "Gloire (GloryCore)" },
+            { "li", "**Réputations aux couleurs du jeu** : chaque rang a sa couleur, comme dans le jeu." },
+            { "p", "Un bug ? Signalez-le : github.com/ForeverSagaCore/SagaCore/issues" },
+        } },
+    } },
     { cle = "s4.0", titre = "4.0 : AuraCore 2 et le centre à la manette", periode = "03/12 au 05/12/2026", resume = "AuraCore devient un compagnon de combat : cycle de sorts en bêta, recharges défensives, consommables autour du portrait, pastille de la cible, tout réglable. Dans toute la suite, la manette contrôle le centre de la fenêtre et rien d'autre.", versions = {
         { v = "4.0.13", date = "05/12/2026", titre = "Fin des actions interdites en boucle, prix et zones des matières", blocs = {
             { "p", "Un correctif important : la suite ne se fait plus accuser d'une « action interdite » quand un add-on, quel qu'il soit, fait une erreur. Et CraftCore aide à choisir entre récolter et acheter." },
