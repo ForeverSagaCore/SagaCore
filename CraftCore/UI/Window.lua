@@ -4965,6 +4965,31 @@ local function RendreProgression(contenu, seulLigne)
         b:Show()
         y = y + 4
     end
+    -- Monter ce metier : « Refaire le plan » recalcule les rangs vises a
+    -- partir d'aujourd'hui (sacs, recettes connues, regles du moment). Seul
+    -- le joueur le decide.
+    if seulLigne ~= nil and titreP and catalogue.RangsVises and catalogue.RefaireLePlan
+        and fichePerso and fiche and fichePerso.cle == fiche.cle then
+        local b = BoutonAction(contenu, "refairePlan", L.PROG_REDO_PLAN)
+        b:ClearAllPoints()
+        b:SetPoint("RIGHT", titreP, "RIGHT", -4, 2)
+        local ligneR = seulLigne
+        b:SetScript("OnClick", function()
+            for _, vise in ipairs(catalogue.RangsVises(fichePerso, ligneR) or {}) do
+                pcall(catalogue.RefaireLePlan, fichePerso, ligneR, vise)
+            end
+            ecran.Montrer(ecran.page)
+        end)
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(L.PROG_REDO_PLAN, 1, 0.82, 0)
+            GameTooltip:AddLine(L.PROG_REDO_PLAN_TIP, 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        b:Show()
+        y = y + 4
+    end
     for _, m in ipairs(metiers) do
         local sien = fiche.metiers[tostring(m.ligne)]
         local ouvert = seulLigne ~= nil or ecran.progOuvert == m.ligne
