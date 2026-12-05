@@ -2,12 +2,23 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 4000012
+local VERSION = 4000013
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
     { cle = "s4.0", titre = "4.0 : AuraCore 2 et le centre à la manette", periode = "03/12 au 05/12/2026", resume = "AuraCore devient un compagnon de combat : cycle de sorts en bêta, recharges défensives, consommables autour du portrait, pastille de la cible, tout réglable. Dans toute la suite, la manette contrôle le centre de la fenêtre et rien d'autre.", versions = {
+        { v = "4.0.13", date = "05/12/2026", titre = "Fin des actions interdites en boucle, prix et zones des matières", blocs = {
+            { "p", "Un correctif important : la suite ne se fait plus accuser d'une « action interdite » quand un add-on, quel qu'il soit, fait une erreur. Et CraftCore aide à choisir entre récolter et acheter." },
+            { "h", "Correctif" },
+            { "li", "**Plus d'« action interdite » en boucle** : la suite n'intercepte plus les erreurs du jeu. Avant, la moindre erreur d'un add-on (par exemple à l'ouverture d'une boîte aux lettres) faisait bloquer une action de la manette au nom de CraftCore." },
+            { "h", "Fabrications (CraftCore)" },
+            { "li", "**Monter un métier** : une seule ligne par recette. Une recette encore à apprendre le dit sur sa ligne, et juste en dessous on voit où l'apprendre, avec « Me guider »." },
+            { "li", "**Prix à l'hôtel des ventes** sur chaque matière à récolter : le dernier relevé d'Auctionator s'il est installé, sinon celui de CraftCore. Au survol, le prix pour toute la quantité." },
+            { "li", "**Où la trouver** : sous chaque matière, les zones où elle pousse avec leur tranche de niveaux, les zones de votre niveau d'abord, même sans aucun lieu encore relevé." },
+            { "li", "**Le suivi Mes fabrications** montre les recettes à apprendre avec l'icône ronde de leur origine, comme dans Mes recettes." },
+            { "p", "Un bug ? Signalez-le : github.com/ForeverSagaCore/SagaCore/issues" },
+        } },
         { v = "4.0.12", date = "05/12/2026", titre = "Mes recettes refondue, fenêtres propres dans toute la suite", blocs = {
             { "p", "Mes recettes refondue dans CraftCore, et des fenêtres propres dans toute la suite : plus rien d'une page ne reste affiché sur une autre." },
             { "h", "Fabrications (CraftCore)" },
