@@ -1577,6 +1577,15 @@ function avisRang.ReleverMaitre()
     end
     if next(t) then
         t.vuLe = NS.Appeler(time)
+        -- Le rang de chaque metier ce jour-la : la fenetre du maitre ne
+        -- montre que ce qu'on peut apprendre a ce rang.
+        local fiche = NS.base and NS.base.Personnage and NS.base.Personnage()
+        if type(fiche) == "table" and type(fiche.metiers) == "table" then
+            t.rangs = {}
+            for cle, m in pairs(fiche.metiers) do
+                if type(m) == "table" and tonumber(m.rang) then t.rangs[tostring(cle)] = tonumber(m.rang) end
+            end
+        end
         Enseignements()[id] = t
     end
 end
@@ -1598,12 +1607,18 @@ function avisRang.PasChezLeFormateur(recette)
     local requis = tonumber(R.RangRequis and R.RangRequis(recette)) or 0
     local palier = (requis > 225 and 225) or (requis > 150 and 150) or 75
     if not maitres then LireMaitres() end
+    -- La fenetre du maitre ne montre que ce qu'on peut apprendre tout de
+    -- suite : une recette deja apprise, ou d'un rang pas encore atteint ce
+    -- jour-la, n'y figure pas sans que ce soit une preuve.
+    if R.EstApprise and R.EstApprise(recette.id) then return false end
     local nom = PlierNom(recette.nom)
     for _, t in pairs(Enseignements()) do
         if type(t) == "table" and t[nom] then return false end
     end
     for _, id in ipairs(MaitresDuPalier(ligne, palier) or (maitres and maitres[ligne]) or {}) do
-        if type(Enseignements()[tonumber(id)]) == "table" then return true end
+        local t = Enseignements()[tonumber(id)]
+        local rangCeJour = type(t) == "table" and type(t.rangs) == "table" and tonumber(t.rangs[tostring(ligne)])
+        if rangCeJour and rangCeJour >= requis then return true end
     end
     return false
 end
