@@ -6467,6 +6467,14 @@ local function RendreGroupe(contenu)
                     l.nom:SetText(o.nom)
                     l.sacs:SetText("") l.banque:SetText("") l.total:SetText("")
                     local cible, rid, objet = membre, o.rid, o.objet
+                    l:EnableMouse(true)
+                    l:SetScript("OnEnter", function(self)
+                        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                        if GameTooltip.SetItemByID then pcall(GameTooltip.SetItemByID, GameTooltip, objet) end
+                        NS.InfobulleMatiere(GameTooltip, objet, 1)
+                        GameTooltip:Show()
+                    end)
+                    l:SetScript("OnLeave", function() GameTooltip:Hide() end)
                     if commander then PoserBoutonLigne(l, L.GROUP_ORDER_BUTTON, function()
                         ecran.commandeGroupe = { membre = cible, classe = v.classe, rid = rid, objet = objet, nombre = 1 }
                         ecran.Montrer(ecran.page)
@@ -8078,4 +8086,39 @@ function ecran.Actualiser()
     if fenetre and fenetre:IsShown() then
         ecran.Montrer(ecran.page)
     end
+end
+
+-- ---------------------------------------------------------------------------
+-- Comparer avec ce que le personnage porte. Quand une fenetre de CraftCore
+-- montre l'infobulle d'un objet qui s'equipe, les infobulles de comparaison du
+-- jeu (les memes que Maj enfoncee) s'ouvrent a cote : l'objet porte a cette
+-- place, et ce qui change. Rien pour les infobulles des autres add-ons.
+-- ---------------------------------------------------------------------------
+local function DeCraftCore(f)
+    local n = 0
+    while f and n < 30 do
+        local ok, nom = pcall(f.GetName, f)
+        if ok and type(nom) == "string" and string.find(nom, "^CraftCore") then return true end
+        local ok2, parent = pcall(f.GetParent, f)
+        f = ok2 and parent or nil
+        n = n + 1
+    end
+    return false
+end
+
+local function Comparer(tt)
+    if not (tt and tt:IsShown()) then return end
+    if not DeCraftCore(tt:GetOwner()) then return end
+    local okL, _, lien = pcall(tt.GetItem, tt)
+    if not (okL and lien) then return end
+    local equipable = (C_Item and C_Item.IsEquippableItem) or _G.IsEquippableItem
+    local okE, oui = pcall(equipable or function() end, lien)
+    if not (okE and oui) then return end
+    if _G.GameTooltip_ShowCompareItem then pcall(_G.GameTooltip_ShowCompareItem, tt) end
+end
+
+if GameTooltip and hooksecurefunc and GameTooltip.SetItemByID then
+    hooksecurefunc(GameTooltip, "SetItemByID", function(tt)
+        if C_Timer and C_Timer.After then C_Timer.After(0, function() Comparer(tt) end) end
+    end)
 end
