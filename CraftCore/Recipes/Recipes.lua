@@ -1131,8 +1131,7 @@ end
 --   recettes : ce que les recettes connues permettent (suit les recettes)
 --   choix    : un rang fixe, choisi aux fleches
 -- Les anciens formats (un nombre, ou une liste de rangs) sont oublies.
--- Rien de regle : le rang assure est vise d'office, pour qu'il y ait
--- toujours un objectif a portee.
+-- Rien de regle : rien n'est vise, c'est le joueur qui choisit.
 local function Emplacements(fiche, cle)
     local v = type(fiche) == "table" and type(fiche.objectifsProgression) == "table"
         and fiche.objectifsProgression[tostring(cle)]
@@ -1144,8 +1143,9 @@ local function Emplacements(fiche, cle)
         return { sur = (not choix) and (not recettesV) and v.sur == true, recettes = recettesV, choix = choix,
             valeur = tonumber(v.valeur) }
     end
-    -- Rien de regle, ou un ancien format (rangs empiles) : on repart propre.
-    return { sur = true }
+    -- Rien de regle, ou un ancien format (rangs empiles) : rien n'est vise
+    -- tant que le joueur n'a rien coche.
+    return { sur = false, recettes = false }
 end
 recettes.Emplacements = Emplacements
 

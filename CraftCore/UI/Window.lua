@@ -4235,14 +4235,9 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
     -- Rien de vise : pas d'etapes. Elles suivent tous les rangs vises.
     local vises = {}
     for _, v in ipairs(catalogue.RangsVises(fiche, cleObjectif)) do if v > rang then table.insert(vises, v) end end
-    -- Rien de coche : le guide propose quand meme le chemin vers le rang au
-    -- choix (10 rangs plus haut par defaut), recettes a apprendre et achats
-    -- compris. Cocher le rang le suit dans « Mes fabrications ».
+    -- Rien de coche : rien n'est vise, aucune etape. On le dit, sans rien
+    -- proposer a la place.
     local propose = false
-    if #vises == 0 and choix > rang then
-        vises = { choix }
-        propose = true
-    end
     -- Rang maximum du palier atteint : le palier suivant, ou l'apprendre
     -- (le maitre le plus proche, le niveau du personnage requis) et le guidage.
     if rangMax and rang >= rangMax and NS.avisRang and NS.avisRang.PalierSuivant then
@@ -4299,7 +4294,10 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
         end
     end
 
-    if #vises == 0 then return index, y + 6 end
+    if #vises == 0 then
+        y = Paragraphe(contenu, y + 6, L.GUIDE_NOTHING_TARGETED, "GameFontDisableSmall", nil, aligne)
+        return index, y + 6
+    end
     if propose then
         y = Paragraphe(contenu, y + 6, string.format(L.GUIDE_PROPOSED, choix), POLICE, OR, aligne)
     end
@@ -7915,7 +7913,7 @@ function ecran.Montrer(cle)
                 and region:GetFontObject() == _G.GameFontHighlightSmall then region.agrandir = true end
         end
         for _, zone in ipairs({ fenetre.contenu, fenetre.zoneFixe, fenetre.bandeau }) do
-            NS.charte.Encrer(zone, parchemin)
+            NS.charte.Encrer(zone, parchemin, zone == fenetre.contenu)
         end
         for _, ligne in ipairs(fenetre.contenu.lignes or {}) do
             local s = ligne.GetHighlightTexture and ligne:GetHighlightTexture()

@@ -276,7 +276,7 @@ end
 -- L'ombre portee des textes sur le parchemin : legere.
 local OMBRE_PARCHEMIN = 0.22
 
-local function EncrerTexte(fs, parchemin)
+local function EncrerTexte(fs, parchemin, corps)
     -- Une couleur propre (nom a la couleur de sa classe) n'est pas encree,
     -- mais garde la meme ombre douce que les autres textes du parchemin :
     -- meme police, meme taille, meme relief que tout le reste.
@@ -337,7 +337,10 @@ local function EncrerTexte(fs, parchemin)
         if fs.SetShadowColor then fs:SetShadowColor(0, 0, 0, OMBRE_PARCHEMIN) end
         if fs.SetShadowOffset then fs:SetShadowOffset(1, -1) end
         -- Le nom d'une ligne gagne un point : plus lisible sur le papier.
-        if fs.agrandir and fs.GetFont then
+        -- Dans le corps d'une page, tous les textes courants ont cette meme
+        -- taille : une seule taille pour les lignes, leurs colonnes et les
+        -- explications (les titres gardent la leur, plus grande).
+        if (fs.agrandir or corps) and fs.GetFont then
             local fichier, taille, options = fs:GetFont()
             if fichier and taille and taille < 12 then fs:SetFont(NS.Police(fichier), 12, options) end
         end
@@ -354,7 +357,7 @@ local function EncrerTexte(fs, parchemin)
 end
 
 -- Passe sur tous les textes d'un cadre et de ses enfants.
-function charte.Encrer(racine, parchemin)
+function charte.Encrer(racine, parchemin, corps)
     if not racine or not racine.GetRegions then return end
     if parchemin == nil then parchemin = charte.Fond() == "parchemin" end
     local texteDuBouton
@@ -364,13 +367,13 @@ function charte.Encrer(racine, parchemin)
     end
     for _, region in ipairs({ racine:GetRegions() }) do
         if region.GetObjectType and region:GetObjectType() == "FontString" and region ~= texteDuBouton then
-            EncrerTexte(region, parchemin)
+            EncrerTexte(region, parchemin, corps)
         end
     end
     if racine.GetChildren then
         for _, enfant in ipairs({ racine:GetChildren() }) do
             local saisie = enfant.IsObjectType and enfant:IsObjectType("EditBox")
-            if not saisie and not enfant.sansEncre then charte.Encrer(enfant, parchemin) end
+            if not saisie and not enfant.sansEncre then charte.Encrer(enfant, parchemin, corps) end
         end
     end
 end
