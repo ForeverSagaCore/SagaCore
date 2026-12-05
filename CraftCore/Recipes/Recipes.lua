@@ -2014,9 +2014,15 @@ function recettes.Progression(ligneDeMetier, rangDepart, rangMax, objectif, deja
                     --    d'abord : une recette a faible chance demande plus de
                     --    fabrications, donc plus de composants. Ce qu'on a deja
                     --    ne passe devant qu'a chance voisine.
+                    -- Ce qui est deja dans les sacs passe devant ce qu'il faut
+                    -- aller recolter : une recette jaune dont tout est la (au
+                    -- moins une chance sur deux) vient juste apres les oranges
+                    -- completes, avant une orange qu'il faut reunir.
                     local palier
                     if chance >= 1 then
                         palier = (manque == 0) and 0 or 1e10
+                    elseif manque == 0 and chance >= 0.5 then
+                        palier = 5e9 + math.floor((1 - chance) * 20) * 1e8
                     else
                         palier = 1e12 + math.floor((1 - chance) * 20) * 1e11 + ((manque == 0) and 0 or 1e10)
                     end
