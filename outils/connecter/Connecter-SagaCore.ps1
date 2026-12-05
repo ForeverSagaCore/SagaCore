@@ -10,13 +10,15 @@
 
 Add-Type -AssemblyName System.Windows.Forms
 $ErrorActionPreference = "Stop"
+$FR = (Get-Culture).TwoLetterISOLanguageName -eq "fr"
+function T($f, $e) { if ($FR) { $f } else { $e } }
 function Dire($t) { [System.Windows.Forms.MessageBox]::Show($t, "Forever SagaCore") | Out-Null }
 function Demander($t) { [System.Windows.Forms.MessageBox]::Show($t, "Forever SagaCore", "YesNo") -eq "Yes" }
 function Fin($t) { Dire $t; exit }
 
 # 1. Le jeu doit etre ferme.
 if (Get-Process | Where-Object { $_.Path -like "*World of Warcraft*" -and $_.Name -notlike "Battle.net*" }) {
-    Fin "Fermez d'abord le jeu, puis relancez ce fichier."
+    Fin (T "Fermez d'abord le jeu, puis relancez ce fichier." "Close the game first, then run this file again.")
 }
 
 # 2. Le cloud : OneDrive d'abord, sinon Google Drive.
@@ -24,7 +26,7 @@ $cloud = $env:OneDrive
 if (-not $cloud -or -not (Test-Path $cloud)) {
     foreach ($g in @("G:\Mon Drive", "G:\My Drive")) { if (Test-Path $g) { $cloud = $g; break } }
 }
-if (-not $cloud -or -not (Test-Path $cloud)) { Fin "Aucun OneDrive ni Google Drive trouvé sur ce PC. Installez-en un, connectez-vous, puis relancez ce fichier." }
+if (-not $cloud -or -not (Test-Path $cloud)) { Fin (T "Aucun OneDrive ni Google Drive trouvé sur ce PC. Installez-en un, connectez-vous, puis relancez ce fichier." "No OneDrive or Google Drive found on this PC. Install one, sign in, then run this file again.") }
 $cible = Join-Path $cloud "SagaCore"
 
 # 3. Le dossier du jeu (celui qui contient WTF et Interface).
@@ -34,17 +36,17 @@ foreach ($d in @("C:\Program Files (x86)\World of Warcraft\_forever_", "C:\Progr
 }
 if (-not $jeu) {
     $f = New-Object System.Windows.Forms.FolderBrowserDialog
-    $f.Description = "Choisissez le dossier _forever_ du jeu (il contient WTF et Interface)."
+    $f.Description = (T "Choisissez le dossier _forever_ du jeu (il contient WTF et Interface)." "Choose the game's _forever_ folder (it holds WTF and Interface).")
     if ($f.ShowDialog() -ne "OK") { exit }
     $jeu = $f.SelectedPath
 }
-if (-not (Test-Path (Join-Path $jeu "WTF\Account"))) { Fin "Ce dossier ne contient pas WTF\Account. Choisissez le dossier _forever_ du jeu." }
+if (-not (Test-Path (Join-Path $jeu "WTF\Account"))) { Fin (T "Ce dossier ne contient pas WTF\Account. Choisissez le dossier _forever_ du jeu." "This folder has no WTF\Account. Choose the game's _forever_ folder.") }
 $boite = Join-Path $jeu "Interface\AddOns\CalendarCoreInbox"
 function EstLien($p) { (Test-Path $p) -and ((Get-Item $p -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) }
 
 # 4. Deja connecte : proposer de tout remettre.
 if (EstLien $boite) {
-    if (-not (Demander "Le jeu est déjà connecté à SagaCore Companion. Tout remettre comme avant ?")) { exit }
+    if (-not (Demander (T "Le jeu est déjà connecté à SagaCore Companion. Tout remettre comme avant ?" "The game is already connected to SagaCore Companion. Put everything back as before ?"))) { exit }
     foreach ($sv in Get-ChildItem (Join-Path $jeu "WTF\Account") -Directory | ForEach-Object { Join-Path $_.FullName "SavedVariables" }) {
         if (EstLien $sv) {
             $vrai = (Get-Item $sv -Force).Target
@@ -55,10 +57,10 @@ if (EstLien $boite) {
     $vrai = (Get-Item $boite -Force).Target
     cmd /c rmdir "$boite" | Out-Null
     Copy-Item $vrai $boite -Recurse
-    Fin "C'est remis comme avant. Le dossier SagaCore de votre cloud reste là : supprimez-le si vous n'en voulez plus."
+    Fin (T "C'est remis comme avant. Le dossier SagaCore de votre cloud reste là : supprimez-le si vous n'en voulez plus." "Everything is back as before. The SagaCore folder stays in your cloud : delete it if you no longer want it.")
 }
-if (-not (Test-Path $boite)) { Fin "L'add-on CalendarCoreInbox n'est pas installé : installez Forever SagaCore avec CalendarCore, puis relancez ce fichier." }
-if (-not (Demander "Les sauvegardes de la suite vont être rangées dans $cible. Le jeu ne verra aucune différence. Une copie complète est gardée à côté du jeu. Connecter ?")) { exit }
+if (-not (Test-Path $boite)) { Fin (T "L'add-on CalendarCoreInbox n'est pas installé : installez Forever SagaCore avec CalendarCore, puis relancez ce fichier." "The CalendarCoreInbox add-on is not installed : install Forever SagaCore with CalendarCore, then run this file again.") }
+if (-not (Demander (T "Les sauvegardes de la suite vont être rangées dans $cible. Le jeu ne verra aucune différence. Une copie complète est gardée à côté du jeu. Connecter ?" "The suite's saved variables will be moved to $cible. The game will see no difference. A full copy is kept next to the game. Connect ?"))) { exit }
 
 # 5. Copie complete avant tout.
 $copie = Join-Path $jeu ("_SagaCore_copie_" + (Get-Date -Format "yyyyMMdd_HHmmss"))
@@ -91,6 +93,6 @@ try {
     }
     Deplacer $boite (Join-Path $cible "CalendarCoreInbox")
 } catch {
-    Fin "Échec : $($_.Exception.Message). Vos sauvegardes sont intactes, copie dans $copie."
+    Fin ((T "Échec : " "Failed : ") + $_.Exception.Message + (T ". Vos sauvegardes sont intactes, copie dans " ". Your saved variables are intact, copy in ") + $copie)
 }
-Fin "C'est connecté. Ouvrez la page web SagaCore Companion et choisissez une fois le dossier SagaCore de votre cloud."
+Fin (T "C'est connecté. Ouvrez la page web SagaCore Companion et choisissez une fois le dossier SagaCore de votre cloud." "Connected. Open the SagaCore Companion web page and choose the SagaCore folder of your cloud once.")
