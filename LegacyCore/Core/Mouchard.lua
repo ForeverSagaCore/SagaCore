@@ -92,25 +92,44 @@ function mouchard.Noter(genre, message, pile)
     if pret then pcall(Ecrire, e) else table.insert(enAttente, e) end
 end
 
--- Erreurs Lua : on note celles de cet add-on, puis le gestionnaire d'avant
--- (celui du jeu, ou d'un autre add-on) fait son travail habituel.
-local avant = _G.geterrorhandler and _G.geterrorhandler()
-if _G.seterrorhandler then
-    _G.seterrorhandler(function(message, ...)
-        local ok = pcall(function()
-            local pile = _G.debugstack and _G.debugstack(2, 20, 10) or ""
-            -- La pile contient aussi les mouchards des autres add-ons (ils
-            -- s'enchainent) : on les retire avant de chercher le nom.
-            local sansMouchards = string.gsub(pile, "[^\n]*Mouchard%.lua[^\n]*", "")
-            local msg = tostring(message)
-            local autreAddon = string.find(msg, "AddOns[/\\]") and not string.find(msg, CHEMIN)
-            if string.find(msg, CHEMIN) or (not autreAddon and string.find(sansMouchards, CHEMIN)) then
-                mouchard.Noter("erreur", message, pile)
-            end
+-- Ecouter les erreurs Lua sans remplacer le gestionnaire du jeu : un
+-- gestionnaire d'add-on rend toute la suite de l'affichage des erreurs
+-- « souillee », et le jeu bloque alors une action protegee en accusant
+-- l'add-on (« action interdite »). On se branche apres coup sur la fenetre
+-- des erreurs du jeu (hooksecurefunc), qui garde son propre fonctionnement.
+local function SurErreurDuJeu(fn)
+    local branche = false
+    local function Brancher()
+        local f = _G.ScriptErrorsFrame
+        if branche or not (f and _G.hooksecurefunc) then return end
+        local nom = (type(f.OnError) == "function" and "OnError")
+            or (type(f.DisplayMessageInternal) == "function" and "DisplayMessageInternal")
+        if not nom then return end
+        branche = true
+        _G.hooksecurefunc(f, nom, function(_, message) pcall(fn, message) end)
+    end
+    Brancher()
+    if not branche and _G.CreateFrame then
+        local c = _G.CreateFrame("Frame")
+        c:RegisterEvent("ADDON_LOADED")
+        c:RegisterEvent("PLAYER_LOGIN")
+        c:SetScript("OnEvent", function()
+            Brancher()
+            if branche then c:UnregisterAllEvents() end
         end)
-        if avant then return avant(message, ...) end
-    end)
+    end
 end
+
+-- Erreurs Lua : on note celles de cet add-on.
+SurErreurDuJeu(function(message)
+    local pile = _G.debugstack and _G.debugstack(2, 20, 10) or ""
+    local sansMouchards = string.gsub(pile, "[^\n]*Mouchard%.lua[^\n]*", "")
+    local msg = tostring(message)
+    local autreAddon = string.find(msg, "AddOns[/\\]") and not string.find(msg, CHEMIN)
+    if string.find(msg, CHEMIN) or (not autreAddon and string.find(sansMouchards, CHEMIN)) then
+        mouchard.Noter("erreur", message, pile)
+    end
+end)
 
 local cadre = CreateFrame("Frame")
 for _, e in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_LOGOUT", "LUA_WARNING",

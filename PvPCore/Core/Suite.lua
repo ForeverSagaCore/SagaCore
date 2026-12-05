@@ -226,7 +226,7 @@ if not _G.SagaCoreUnifieur then
     end)
 end
 
-local VERSION = 169
+local VERSION = 170
 
 local Suite = _G.CoreSuite
 if Suite and (Suite.version or 0) >= VERSION then
@@ -5928,14 +5928,35 @@ do
     function Suite.Signaler(addon, cause, erreur)
         pcall(Montrer, tostring(cause or "?") .. " :", (tostring(erreur or ""):gsub("|", "||")), nil, addon)
     end
-    if not _G.CoreSuiteErreursBranchees and geterrorhandler and seterrorhandler then
+    if not _G.CoreSuiteErreursBranchees then
         _G.CoreSuiteErreursBranchees = true
-        local avant = geterrorhandler()
-        seterrorhandler(function(message, ...)
-            local pile = debugstack and debugstack(2, 6, 0) or ""
-            pcall(Montrer, "", (tostring(message):gsub("|", "||")), pile)
-            if avant then return avant(message, ...) end
-        end)
+        -- Jamais de gestionnaire d'erreurs a nous (seterrorhandler) : il
+        -- souille l'affichage des erreurs du jeu, qui bloque alors une action
+        -- protegee en accusant la suite. On ecoute la fenetre des erreurs du
+        -- jeu apres coup, sans rien changer a son fonctionnement.
+        local branche = false
+        local function Brancher()
+            local fe = _G.ScriptErrorsFrame
+            if branche or not (fe and hooksecurefunc) then return end
+            local nom = (type(fe.OnError) == "function" and "OnError")
+                or (type(fe.DisplayMessageInternal) == "function" and "DisplayMessageInternal")
+            if not nom then return end
+            branche = true
+            hooksecurefunc(fe, nom, function(_, message)
+                local pile = debugstack and debugstack(2, 8, 0) or ""
+                pcall(Montrer, "", (tostring(message):gsub("|", "||")), pile)
+            end)
+        end
+        Brancher()
+        if not branche then
+            local ec = CreateFrame("Frame")
+            ec:RegisterEvent("ADDON_LOADED")
+            ec:RegisterEvent("PLAYER_LOGIN")
+            ec:SetScript("OnEvent", function()
+                Brancher()
+                if branche then ec:UnregisterAllEvents() end
+            end)
+        end
         local f = CreateFrame("Frame")
         f:RegisterEvent("ADDON_ACTION_BLOCKED")
         f:RegisterEvent("ADDON_ACTION_FORBIDDEN")
