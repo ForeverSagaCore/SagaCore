@@ -340,7 +340,14 @@ local function EncrerTexte(fs, parchemin, corps)
         -- Dans le corps d'une page, tous les textes courants ont cette meme
         -- taille : une seule taille pour les lignes, leurs colonnes et les
         -- explications (les titres gardent la leur, plus grande).
-        if (fs.agrandir or corps) and fs.GetFont then
+        if corps and fs.GetFont then
+            -- Corps de page : tout texte courant (moins de 14 points, les
+            -- titres sont plus grands) prend exactement la meme police et la
+            -- meme taille, d'ou qu'il vienne.
+            local _, taille, options = fs:GetFont()
+            local base = _G.GameFontHighlightSmall and _G.GameFontHighlightSmall:GetFont()
+            if base and taille and taille < 14 then fs:SetFont(NS.Police(base), 12, options) end
+        elseif fs.agrandir and fs.GetFont then
             local fichier, taille, options = fs:GetFont()
             if fichier and taille and taille < 12 then fs:SetFont(NS.Police(fichier), 12, options) end
         end
