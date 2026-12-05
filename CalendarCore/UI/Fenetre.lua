@@ -68,7 +68,7 @@ end
 -- ---------------------------------------------------------------------------
 -- Agenda : le mois en grille (lundi en premier), puis le jour choisi.
 -- ---------------------------------------------------------------------------
-local HAUT_CASE = 46
+local HAUT_CASE = 54
 local ECART_CASE = 6
 
 -- Les tuiles de la suite (comme les cartes de GloryCore).
@@ -136,18 +136,40 @@ local function Midi(annee, mois, jour)
     return time({ year = annee, month = mois, day = jour, hour = 12 })
 end
 
--- Une ligne d'activite (icone, heure, titre, duree, case Fait).
+-- Une pastille d'activite : l'icone du type en rond, dans l'anneau d'or du
+-- jeu (celui de la minicarte), comme les icones rondes de la suite.
+local function Pastille(parent, taille)
+    local p = CreateFrame("Frame", nil, parent)
+    p:SetSize(taille, taille)
+    p.icone = p:CreateTexture(nil, "ARTWORK")
+    p.icone:SetSize(taille, taille)
+    p.icone:SetPoint("CENTER")
+    -- Le masque rond de la suite (CreateMaskTexture), qui rogne vraiment
+    -- l'icone : rien ne depasse de l'anneau.
+    local S = _G.CoreSuite
+    if S and S.ArrondirSansBord then S.ArrondirSansBord(p.icone)
+    elseif p.icone.SetMask then pcall(p.icone.SetMask, p.icone, "Interface\\CharacterFrame\\TempPortraitAlphaMask") end
+    p.anneau = p:CreateTexture(nil, "OVERLAY")
+    p.anneau:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+    -- Geometrie du bouton de suivi de la minicarte : icone de 20 a (6, -6)
+    -- dans un anneau de 54. L'icone remplit juste le trou de l'anneau.
+    p.anneau:SetSize(taille * 2.7, taille * 2.7)
+    p.anneau:SetPoint("TOPLEFT", p.icone, "TOPLEFT", -taille * 0.3, taille * 0.3)
+    p.SetTexture = function(self, t) self.icone:SetTexture(t) end
+    p.SetDesaturated = function(self, oui) self.icone:SetDesaturated(oui) end
+    return p
+end
+
+-- Une ligne d'activite (pastille, heure, titre, duree, case Fait).
 local function Ligne(page, zone, n)
     local l = page.lignes[n]
     if l then return l end
     l = CreateFrame("Frame", nil, zone)
-    l:SetHeight(24)
-    l.icone = l:CreateTexture(nil, "ARTWORK")
-    l.icone:SetSize(20, 20)
-    l.icone:SetPoint("LEFT", l, "LEFT", 16, 0)
-    l.icone:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    l:SetHeight(28)
+    l.icone = Pastille(l, 18)
+    l.icone:SetPoint("LEFT", l, "LEFT", 20, 0)
     l.heure = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    l.heure:SetPoint("LEFT", l.icone, "RIGHT", 8, 0)
+    l.heure:SetPoint("LEFT", l.icone, "RIGHT", 10, 0)
     l.heure:SetWidth(46)
     l.heure:SetJustifyH("LEFT")
     l.titre = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -253,10 +275,8 @@ local function PageAujourdhui()
                     b.num.couleurPropre = true
                     b.marques = {}
                     for i = 1, 3 do
-                        local m = b:CreateTexture(nil, "ARTWORK")
-                        m:SetSize(16, 16)
-                        m:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-                        m:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -6 - (i - 1) * 18, 6)
+                        local m = Pastille(b, 18)
+                        m:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -12 - (i - 1) * 28, 11)
                         b.marques[i] = m
                     end
                     b.plus = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -378,7 +398,7 @@ local function PageAujourdhui()
                 l.case:SetChecked(a.faite and true or false)
                 if a.faite then l.titre:SetTextColor(VERT[1], VERT[2], VERT[3]) else l.titre:SetTextColor(1, 1, 1) end
                 l:Show()
-                y = y + 26
+                y = y + 30
             end
             if #liste == 0 then
                 page.dJour:SetText(T("Rien de prévu ce jour-là.", "Nothing planned that day."))
