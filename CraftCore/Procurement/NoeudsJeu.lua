@@ -183,7 +183,15 @@ function noeudsJeu.CoutDUneUnite(objet)
     if memoCout[objet] then return memoCout[objet] end
     local def
     for _, r in ipairs(RECOLTES) do if r.objet == objet then def = r break end end
-    if not def then memoCout[objet] = 1 return 1 end
+    if not def then
+        -- Pas une recolte connue (drop, peche, objet d'un autre metier...) :
+        -- a l'hotel des ventes si un prix est connu, sinon une unite dont la
+        -- source n'est pas sure, comptee plus cher qu'une herbe a portee.
+        local E = NS.encheres
+        local prix = E and E.PrixUnitaire and E.PrixUnitaire(objet)
+        memoCout[objet] = prix and 4 or 6
+        return memoCout[objet]
+    end
     local fiche = NS.base and NS.base.Personnage and NS.base.Personnage()
     local m = type(fiche) == "table" and type(fiche.metiers) == "table" and fiche.metiers[tostring(def.ligne)]
     local rang = type(m) == "table" and tonumber(m.rang) or nil

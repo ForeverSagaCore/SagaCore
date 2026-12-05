@@ -1599,6 +1599,16 @@ end
 -- Un maitre du bon palier a ete releve, et aucun maitre releve ne
 -- l'enseigne : la recette ne s'apprend pas chez le formateur (quete, butin,
 -- marchand). Sert a ne plus jamais la supposer « chez le formateur ».
+-- La recette figure dans la liste d'un formateur deja ouverte : une preuve.
+function avisRang.VuChezUnFormateur(recette)
+    if type(recette) ~= "table" or not recette.nom then return false end
+    local nom = PlierNom(recette.nom)
+    for _, t in pairs(Enseignements()) do
+        if type(t) == "table" and t[nom] then return true end
+    end
+    return false
+end
+
 function avisRang.PasChezLeFormateur(recette)
     if type(recette) ~= "table" or not recette.nom then return false end
     local R = NS.recettes

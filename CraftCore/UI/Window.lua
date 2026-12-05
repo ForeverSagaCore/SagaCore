@@ -4196,7 +4196,12 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
             if not catalogue.EstApprise(r.id) then
                 local requis = catalogue.RangRequis(r)
                 local fin = catalogue.FinDuOrange(r)
-                if requis and fin and requis <= rang and fin > rang then table.insert(aApprendre, { r = r, requis = requis }) end
+                -- Seulement ce qu'on sait ou apprendre (formateur, marchand,
+                -- quete, plan en main) : jamais une origine inconnue.
+                local okN, nature = pcall(catalogue.CommentApprendre, r)
+                local sure = (okN and (nature == "RECIPES_HOW_TRAINER" or nature == "RECIPES_HOW_VENDOR"
+                    or nature == "RECIPES_HOW_QUEST")) or (catalogue.EnMain and catalogue.EnMain(r))
+                if sure and requis and fin and requis <= rang and fin > rang then table.insert(aApprendre, { r = r, requis = requis }) end
             end
         end
         table.sort(aApprendre, function(a, b)

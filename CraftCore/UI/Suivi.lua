@@ -234,70 +234,28 @@ local function ObjectifsDeProgression(liste)
                 -- sont retenues pour l'objectif : une fois apprises, elles
                 -- restent affichees, en vert, jusqu'au rang vise.
                 aApprendre = (function()
-                    local trouvees, vus = {}, {}
-                    -- Sans recette nouvelle, le rang vise n'est pas atteint :
-                    -- le meme calcul, recettes a apprendre comprises, dit lesquelles.
-                    local source = plan
-                    -- Le plan suivi dit deja ce qu'il faut apprendre (la fenetre
-                    -- montre ce meme plan) : on s'y tient, jamais un autre calcul.
-                    local dejaDit = false
-                    for _, etape in ipairs(plan.etapes or {}) do if etape.apprendre then dejaDit = true break end end
-                    if not dejaDit and sien.rang < vise and (plan.atteint or sien.rang) < vise then
-                        -- Le meme plan fige, recettes a apprendre comprises
-                        -- (calcule une fois, pas a chaque affichage).
-                        local ok, segs = pcall(catalogue.PlansVises, fiche, cle, sien.rang, sien.rangMax, { vise }, true)
-                        if ok and segs and segs[1] then source = segs[1].plan end
-                    end
-                    local rangsRequis = {}
+                    -- Seulement ce que le plan suivi dit d'apprendre (la fenetre
+                    -- montre ce meme plan) : jamais un autre calcul, jamais un
+                    -- souvenir d'un ancien plan. Une recette apprise depuis
+                    -- reste affichee, en vert, tant que le plan la contient.
+                    local t, vus = {}, {}
+                    if sien.rang >= vise then return t end
                     -- Une recette a apprendre apres des fabrications encore a
                     -- faire : plus tard. On progresse d'abord avec ce qu'on
                     -- sait faire, la recette vient quand on en a besoin.
-                    local apresFabs, fabsAFaire = {}, false
-                    for _, etape in ipairs(source.etapes or {}) do
+                    local fabsAFaire = false
+                    for _, etape in ipairs(plan.etapes or {}) do
                         if not etape.apprendre and not etape.faite and (etape.fois or 0) > 0 then fabsAFaire = true end
-                        local rA = etape.apprendre and etape.recette
-                        if rA and rA.id and fabsAFaire then apresFabs[rA.id] = true end
-                    end
-                    for _, etape in ipairs(source.etapes or {}) do
                         local r = etape.apprendre and etape.recette
                         if r and r.id and not vus[r.id] then
                             vus[r.id] = true
-                            rangsRequis[r.id] = tonumber(etape.rangRequis) or tonumber(etape.de)
-                            if etape.enMain then r.enMainPlan = true end
-                            table.insert(trouvees, r)
+                            local appris = catalogue.EstApprise(r.id) or etape.faite or false
+                            local rang = tonumber(etape.rangRequis) or tonumber(etape.de)
+                            local apres = fabsAFaire and not appris
+                            table.insert(t, { id = r.id, nom = r.nom or tostring(r.id), recette = r, appris = appris,
+                                apres = apres, rang = rang, plusTard = (rang and sien.rang < rang) or apres or false,
+                                perdu = etape.perdu or false })
                         end
-                    end
-                    local g = NS.base.ReglagesGeneraux()
-                    g.aApprendre = type(g.aApprendre) == "table" and g.aApprendre or {}
-                    local cleM = tostring(fiche.cle) .. ":" .. tostring(cle) .. ":" .. tostring(vise)
-                    if sien.rang >= vise then g.aApprendre[cleM] = nil return {} end
-                    local memo = type(g.aApprendre[cleM]) == "table" and g.aApprendre[cleM] or {}
-                    -- Une recette d'un ancien calcul, que le plan actuel ne
-                    -- demande plus et pas apprise : elle n'est plus a apprendre
-                    -- (sinon elle bloquerait Creer pour rien). Les apprises
-                    -- restent, en vert.
-                    for idM in pairs(memo) do
-                        if not vus[tonumber(idM) or idM] and not catalogue.EstApprise(tonumber(idM) or idM) then memo[idM] = nil end
-                    end
-                    for _, r in ipairs(trouvees) do
-                        local ancien = type(memo[tostring(r.id)]) == "table" and memo[tostring(r.id)] or {}
-                        memo[tostring(r.id)] = { nom = r.nom or tostring(r.id), rang = rangsRequis[r.id],
-                            enMain = (ancien.enMain or r.enMainPlan) and true or nil }
-                    end
-                    g.aApprendre[cleM] = next(memo) and memo or nil
-                    local t = {}
-                    for id, m in pairs(memo) do
-                        local r = catalogue.Toutes()[id]
-                        local nom = type(m) == "table" and m.nom or tostring(m)
-                        local rang = type(m) == "table" and tonumber(m.rang) or (r and catalogue.RangRequis and catalogue.RangRequis(r)) or nil
-                        local appris = catalogue.EstApprise(id)
-                        -- Plan en main au moment du choix, et plus la (vendu,
-                        -- jete) : il se rachete ou se retrouve.
-                        local enMain = type(m) == "table" and m.enMain
-                        local perdu = enMain and not appris and r and catalogue.EnMain and not catalogue.EnMain(r) or false
-                        local apres = (apresFabs[id] or apresFabs[tonumber(id) or id]) and not appris or false
-                        table.insert(t, { id = id, nom = nom, recette = r, appris = appris, apres = apres,
-                            rang = rang, plusTard = (rang and sien.rang < rang) or apres or false, perdu = perdu })
                     end
                     table.sort(t, function(x, y2)
                         if x.appris ~= y2.appris then return not x.appris end

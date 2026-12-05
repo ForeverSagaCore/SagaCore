@@ -898,6 +898,22 @@ function recettes.SignatureEnMain(ligneDeMetier)
 end
 
 -- Rend la cle du libelle court et les lignes a montrer au survol.
+-- Rien n'est devine : formateur seulement si la base du jeu d'origine le dit
+-- (avec le rang) ou si la liste d'un formateur l'a montree ; sinon marchand,
+-- quete ou butin d'apres la base ; sinon inconnue.
+local D = NS.donnees
+local function NomPnj(id)
+    local m = NS.marchands
+    local ok, nom = pcall(function() return m and m.Lire and m.Lire("NpcDB", id, "name") end)
+    if ok and type(nom) == "string" and nom ~= "" then return nom end
+    return D.NOMS_PNJ and D.NOMS_PNJ[id] or tostring(id)
+end
+local function NomQuete(id)
+    local m = NS.marchands
+    local ok, nom = pcall(function() return m and m.Lire and m.Lire("QuestDB", id, "name") end)
+    if ok and type(nom) == "string" and nom ~= "" then return nom end
+    return D.NOMS_QUETES and D.NOMS_QUETES[id] or tostring(id)
+end
 function recettes.CommentApprendre(recette)
     local L = NS.L
     if type(recette) ~= "table" then return nil, {} end
@@ -911,20 +927,59 @@ function recettes.CommentApprendre(recette)
         local okV, texte = pcall(NS.commerce.TexteVendeur, recette)
         if okV and texte then return "RECIPES_HOW_VENDOR", { string.format(L.RECIPES_SRC_CAMP or "%s", texte) } end
     end
+    local id = tonumber(recette.id)
+    -- Vue dans la liste d'un formateur, ou formateur d'apres la base du jeu.
+    local A = NS.avisRang
+    local vu = A and A.VuChezUnFormateur and A.VuChezUnFormateur(recette)
+    if vu or (id and D.FORMATEUR and D.FORMATEUR[id]) then
+        return "RECIPES_HOW_TRAINER", { L.RECIPES_HOW_TRAINER_SURE }
+    end
     local donnee = SOURCES[Cle(recette.nom) or ""]
     if not donnee and recette.objetProduit then
         local info = NS.objets.Info(recette.objetProduit)
         donnee = info and SOURCES[Cle(info.nom) or ""]
     end
+    -- Une entree vide (nom connu, sources pas relevees) ne dit rien.
+    if donnee and not (donnee.v or donnee.q or donnee.d or donnee.o) then donnee = nil end
+    if not donnee and id and D.OBJET_RECETTE and D.OBJET_RECETTE[id] then
+        -- La base du jeu d'origine : un objet l'enseigne.
+        local lignes, nature = {}, nil
+        local noms = {}
+        for k, pnj in ipairs(D.VENDEURS and D.VENDEURS[id] or {}) do
+            if k > 4 then break end
+            table.insert(noms, NomPnj(pnj))
+        end
+        if #noms > 0 then
+            table.insert(lignes, string.format(L.RECIPES_SRC_VENDOR, table.concat(noms, ", ")))
+            nature = "RECIPES_HOW_VENDOR"
+        end
+        for k, q in ipairs(D.QUETES and D.QUETES[id] or {}) do
+            if k > 3 then break end
+            table.insert(lignes, string.format(L.RECIPES_SRC_QUEST, NomQuete(q)))
+            nature = nature or "RECIPES_HOW_QUEST"
+        end
+        if not nature then
+            table.insert(lignes, L.RECIPES_SRC_ITEM_DROP)
+            nature = "RECIPES_HOW_DROP"
+        end
+        return nature, lignes
+    end
     if not donnee then
+        if id and D.QUETES and D.QUETES[id] then
+            local lignes = {}
+            for k, q in ipairs(D.QUETES[id]) do
+                if k > 3 then break end
+                table.insert(lignes, string.format(L.RECIPES_SRC_QUEST, NomQuete(q)))
+            end
+            return "RECIPES_HOW_QUEST", lignes
+        end
         -- Le formateur du palier a ete releve et ne l'enseigne pas : ce
         -- n'est pas une recette de formateur (quete, butin, marchand).
-        local A = NS.avisRang
         if A and A.PasChezLeFormateur then
             local okP, pas = pcall(A.PasChezLeFormateur, recette)
             if okP and pas then return "RECIPES_HOW_ELSEWHERE", { L.RECIPES_HOW_ELSEWHERE_TIP } end
         end
-        return "RECIPES_HOW_TRAINER", { L.RECIPES_HOW_TRAINER_GUESS }
+        return "RECIPES_HOW_UNKNOWN_SHORT", { L.RECIPES_HOW_UNKNOWN }
     end
     local lignes, nature = {}, nil
     for _, v in ipairs(donnee.v or {}) do
@@ -1049,7 +1104,9 @@ end
 function recettes.ChanceDePoint(recette, rang)
     local niv = recettes.Niveaux(recette)
     if niv and niv.gris > niv.jaune then
-        -- Couleurs connues : orange sur, puis la chance baisse jusqu'au gris.
+        -- Couleurs connues : rouge sous le rang requis (pas faisable), orange
+        -- sur, puis la chance baisse jusqu'au gris.
+        if niv.orange and rang < niv.orange then return 0 end
         if rang < niv.jaune then return 1 end
         if rang >= niv.gris then return 0 end
         return (niv.gris - rang) / (niv.gris - niv.jaune)
@@ -1220,7 +1277,7 @@ end
 --   faites = { [i] = n }, finies = { [i] = true }, totaux = { [objet] = n } }
 -- ---------------------------------------------------------------------------
 
-local VERSION_VISEE = 2
+local VERSION_VISEE = 3
 local memoPlans, versionPlans = {}, 0
 function recettes.OublierPlans() versionPlans = versionPlans + 1 memoPlans = {} end
 function recettes.VersionDesPlans() return versionPlans end
@@ -1344,7 +1401,17 @@ local function Construire(fiche, cle, vise, apprendre, rang, rangMax, apercu)
     local maintenant = NS.Appeler(_G.GetTime) or 0
     if echecs[k] and maintenant - echecs[k] < 30 then return nil end
     local photo = recettes.PhotoDuStock(cle)
-    local ok, plan = pcall(recettes.Progression, tonumber(cle), rang, rangMax, vise, nil, apprendre, nil, photo)
+    -- D'abord sans aller chercher de recette loin (marchand, quete) : le
+    -- formateur et ce qu'on connait. Le voyage seulement si c'est le seul
+    -- moyen d'atteindre le rang vise (il reste propose a cote sinon).
+    local ok, plan = pcall(recettes.Progression, tonumber(cle), rang, rangMax, vise, nil, apprendre, nil, photo,
+        { sansVoyage = true })
+    if not (ok and type(plan) == "table") or (plan.atteint or 0) < math.min(vise, rangMax or vise) then
+        local okV, avec = pcall(recettes.Progression, tonumber(cle), rang, rangMax, vise, nil, apprendre, nil, photo)
+        if okV and type(avec) == "table" and (avec.atteint or 0) > ((ok and type(plan) == "table" and plan.atteint) or 0) then
+            ok, plan = true, avec
+        end
+    end
     if not (ok and type(plan) == "table") then echecs[k] = maintenant return nil end
     echecs[k] = nil
     return Figer(fiche, cle, vise, apprendre, rang, rangMax, plan, apercu)
@@ -1562,7 +1629,10 @@ PlansVisesDe = function(fiche, cle, rang, rangMax, liste, apprendreTout)
     local res, gardes = {}, {}
     for _, vise in ipairs(vises) do
         if vise > rang then
-            local apprendre = (apprendreTout or (e.choix ~= nil and vise == e.choix)) and true or false
+            -- Un seul plan par rang vise, partout (fenetre, suivi, courrier,
+            -- hotel des ventes) : il peut toujours passer par des recettes a
+            -- apprendre, seulement d'origine sure, et seulement si besoin.
+            local apprendre = true
             -- Un apercu du guide (liste donnee, recettes a apprendre) n'est
             -- jamais enregistre : garde le temps de la session seulement.
             local apercu = liste ~= nil and apprendreTout and true or false
@@ -1975,7 +2045,11 @@ function recettes.Progression(ligneDeMetier, rangDepart, rangMax, objectif, deja
     -- les jaunes, un point probable (la chance du jeu, comptee en moyenne).
     local plafond = objectif and math.min(objectif, rangMax or objectif) or (rangMax or 9999)
     local progres, pas = rangDepart, 0
+    -- 1. Une fabrication a la fois, la moins couteuse par point (voir plus bas).
     local derniere
+    local choix = {}
+    local apprise0 = {}
+    for id in pairs(apprise) do apprise0[id] = true end
     resultat.pointsSurs, resultat.pointsProbables = 0, 0
     while math.floor(progres) < plafond and pas < PAS_MAX do
         pas = pas + 1
@@ -2001,37 +2075,18 @@ function recettes.Progression(ligneDeMetier, rangDepart, rangMax, objectif, deja
                 -- compte comme des composants a reunir, tant qu'elle n'est pas
                 -- apprise. Une recette du formateur passe donc devant, sauf si
                 -- l'autre fait vraiment gagner beaucoup.
-                if voyage[recette.id] and not apprise[recette.id] then manque = manque + VOYAGE end
                 if objectif or manque == 0 then
-                    -- Les oranges d'abord, toujours : un point sur vaut mieux
-                    -- qu'un point espere, meme s'il coute plus de composants.
-                    -- Puis ce qu'on a deja, puis le moins de recolte par point.
-                    -- Une recette a apprendre passe apres celles qu'on connait,
-                    -- mais avant une recette jaune : un point sur d'abord.
-                    -- Ce qu'on a deja passe avant tout : une recette dont tous
-                    -- les composants sont la (meme jaune, a une chance sur deux
-                    -- au moins) vaut mieux qu'une orange qu'il faut aller
-                    -- recolter. Puis les oranges, puis le reste.
-                    -- 1. Les points surs (oranges) d'abord, toujours : ce qu'on a
-                    --    deja, puis ce qu'il faut reunir.
-                    -- 2. Puis les points au hasard (jaunes), la plus forte chance
-                    --    d'abord : une recette a faible chance demande plus de
-                    --    fabrications, donc plus de composants. Ce qu'on a deja
-                    --    ne passe devant qu'a chance voisine.
-                    -- Ce qui est deja dans les sacs passe devant ce qu'il faut
-                    -- aller recolter : une recette jaune dont tout est la (au
-                    -- moins une chance sur deux) vient juste apres les oranges
-                    -- completes, avant une orange qu'il faut reunir.
-                    local palier
-                    if chance >= 1 then
-                        palier = (manque == 0) and 0 or 1e10
-                    elseif manque == 0 and chance >= 0.5 then
-                        palier = 5e9 + math.floor((1 - chance) * 20) * 1e8
-                    else
-                        palier = 1e12 + math.floor((1 - chance) * 20) * 1e11 + ((manque == 0) and 0 or 1e10)
-                    end
-                    local score = palier + (apprise[recette.id] and 0 or 1e9)
-                        + (manque * 100000 + recolte * 1000 + 1) / chance + (1 - chance)
+                    -- Le cout d'un point : ce qu'il reste a reunir pour une
+                    -- fabrication (chaque unite pesee : 0 dans les sacs, 1 a
+                    -- recolter tout pres, plus a l'hotel des ventes, beaucoup
+                    -- hors de portee), plus l'apprentissage, divise par la
+                    -- chance du point. Ce qu'on a deja passe donc devant tout
+                    -- (meme une recette jaune), puis ce qui se recolte a portee.
+                    -- A cout egal : la recette qui use le moins de composants
+                    -- par point, puis la plus sure.
+                    local apprentissage = 0
+                    if not apprise[recette.id] then apprentissage = voyage[recette.id] and VOYAGE or 1 end
+                    local score = (manque + apprentissage) / chance + 0.01 * recolte / chance + 0.001 * (1 - chance)
                     if not meilleurScore or score < meilleurScore then
                         meilleur, meilleurScore, meilleureChance = recette, score, chance
                     end
@@ -2042,142 +2097,163 @@ function recettes.Progression(ligneDeMetier, rangDepart, rangMax, objectif, deja
             resultat.arret = (#candidates == 0) and "aucuneRecette" or "plusRien"
             break
         end
-        -- Premiere fois qu'on s'en sert sans l'avoir : une etape "apprendre".
-        if not apprise[meilleur.id] then
-            apprise[meilleur.id] = true
-            local etapeA = { apprendre = true, recette = meilleur, fois = 0, de = rang, a = rang, rangRequis = requis[meilleur.id],
-                enMain = enMain[meilleur.id] or nil, voyage = voyage[meilleur.id] or nil }
-            if voyage[meilleur.id] then resultat.voyages = resultat.voyages + 1 end
-            table.insert(resultat.etapes, etapeA)
-            table.insert(resultat.aApprendre, etapeA)
-            derniere = nil
-        end
+        -- Le choix est retenu ; les composants pris servent aux choix suivants.
+        apprise[meilleur.id] = true
         for _, comp in ipairs(meilleur.composants) do
-            if recettes.EstVenduPartout(comp.objet) then
-                resultat.achats[comp.objet] = (resultat.achats[comp.objet] or 0) + comp.quantite
-            else
+            if not recettes.EstVenduPartout(comp.objet) then
                 Prendre(comp.objet, comp.quantite)
                 PrendreChoix(comp.objet, comp.quantite)
             end
         end
-        local gain = (meilleur.points or 1) * meilleureChance
-        if meilleureChance >= 1 then
-            resultat.pointsSurs = resultat.pointsSurs + gain
-        else
-            resultat.pointsProbables = resultat.pointsProbables + gain
-        end
-        local avant = rang
-        progres = progres + gain
+        local rangAvant = math.floor(progres)
+        progres = progres + (meilleur.points or 1) * meilleureChance
         if rangMax then progres = math.min(progres, rangMax) end
-        -- Variance du nombre de fabrications (loi geometrique, par point) :
-        -- elle sert a prevoir assez de fabrications pour etre quasi sur.
-        local variance = (meilleureChance < 1) and ((1 - meilleureChance) / meilleureChance) or 0
-        -- Une etape par recette et par couleur : la partie sure (orange) et la
-        -- partie au hasard (jaune) ne se melangent pas.
-        if derniere and derniere.recette == meilleur and derniere.probable == (meilleureChance < 1) then
-            derniere.fois = derniere.fois + 1
-            derniere.a = math.floor(progres)
-            derniere.variance = (derniere.variance or 0) + variance
+        local gagne = math.floor(progres) - rangAvant
+        if derniere and derniere.recette == meilleur then
+            derniere.points = derniere.points + gagne
         else
-            derniere = { recette = meilleur, fois = 1, de = avant, a = math.floor(progres), probable = meilleureChance < 1,
-                variance = variance }
-            table.insert(resultat.etapes, derniere)
+            derniere = { recette = meilleur, points = gagne }
+            table.insert(choix, derniere)
         end
-        if not (meilleur.jauneMin and meilleur.jauneMax) then resultat.estime = true end
     end
-    -- Une meme recette coupee en deux par une autre (œil de chat, puis
-    -- defense, puis encore œil de chat) : la seconde partie rejoint la
-    -- premiere quand la recette reste orange jusque-la. Le joueur fait tout
-    -- d'un coup, et ne croit pas avoir oublie une etape. Les rangs des
-    -- etapes suivantes sont recalcules, chacune garde son gain par fabrication.
-    do
-        -- Sur des copies : si une etape deplacee cessait d'etre orange
-        -- (decalee plus haut), rien n'est change.
-        local copies = {}
-        for i, e in ipairs(resultat.etapes) do
-            local c = {}
-            for k2, v2 in pairs(e) do c[k2] = v2 end
-            copies[i] = c
+    local atteint = math.floor(progres)
+
+    -- 2. Une recette = une seule etape. Une recette coupee en deux par une
+    --    autre (œil de chat, defense, puis encore œil de chat) est regroupee :
+    --    la premiere partie rejoint la seconde, ou l'inverse, si la recette
+    --    garde au moins une chance sur deux a chaque rang (et son rang requis).
+    local function Valide(liste)
+        local rang = rangDepart
+        for _, seg in ipairs(liste) do
+            if seg.points > 0 then
+                local r = seg.recette
+                if not apprise0[r.id] and (requis[r.id] or 0) > rang then return false end
+                for k = rang, rang + seg.points - 1 do
+                    if recettes.ChanceDePoint(r, k) < CHANCE_MINIMUM then return false end
+                end
+                rang = rang + seg.points
+            end
         end
-        local fabs = {}
-        for _, e in ipairs(copies) do if not e.apprendre then table.insert(fabs, e) end end
-        local fusion = false
-        for k = #fabs, 2, -1 do
-            local ek = fabs[k]
-            if not ek.probable and not ek.fusionnee then
-                for i = 1, k - 1 do
-                    local ei = fabs[i]
-                    if ei.recette == ek.recette and not ei.probable and not ei.fusionnee then
-                        local entre = true
-                        for j = i + 1, k - 1 do if fabs[j].probable then entre = false end end
-                        if entre then
-                            ei.fois = ei.fois + ek.fois
-                            ei.a = (tonumber(ei.a) or 0) + ((tonumber(ek.a) or 0) - (tonumber(ek.de) or 0))
-                            ek.fusionnee = true
-                            fusion = true
+        return true
+    end
+    local function Fabrications(r, de, points)
+        local p, n, variance = de, 0, 0
+        local garde = 0
+        while math.floor(p) < de + points and garde < 2000 do
+            garde = garde + 1
+            local c = recettes.ChanceDePoint(r, math.floor(p))
+            if c <= 0 then c = CHANCE_MINIMUM end
+            p = p + (r.points or 1) * c
+            n = n + 1
+            if c < 1 then variance = variance + (1 - c) / c end
+        end
+        return n, variance
+    end
+    local function Total(liste)
+        local rang, n = rangDepart, 0
+        for _, seg in ipairs(liste) do n = n + Fabrications(seg.recette, rang, seg.points) rang = rang + seg.points end
+        return n
+    end
+    local change = true
+    local tours = 0
+    while change and tours < 50 do
+        change, tours = false, tours + 1
+        for i = 1, #choix do
+            for k = i + 2, #choix do
+                if choix[i].recette == choix[k].recette then
+                    local options = {}
+                    -- La premiere partie rejoint la seconde.
+                    local a = {}
+                    for j, seg in ipairs(choix) do
+                        if j == k then table.insert(a, { recette = seg.recette, points = seg.points + choix[i].points })
+                        elseif j ~= i then table.insert(a, seg) end
+                    end
+                    if Valide(a) then table.insert(options, a) end
+                    -- La seconde rejoint la premiere.
+                    local b = {}
+                    for j, seg in ipairs(choix) do
+                        if j == i then table.insert(b, { recette = seg.recette, points = seg.points + choix[k].points })
+                        elseif j ~= k then table.insert(b, seg) end
+                    end
+                    if Valide(b) then table.insert(options, b) end
+                    if #options > 0 then
+                        table.sort(options, function(x, y) return Total(x) < Total(y) end)
+                        choix = options[1]
+                        -- Deux voisines de la meme recette se rejoignent.
+                        local fondu = {}
+                        for _, seg in ipairs(choix) do
+                            local d = fondu[#fondu]
+                            if d and d.recette == seg.recette then d.points = d.points + seg.points
+                            else table.insert(fondu, { recette = seg.recette, points = seg.points }) end
                         end
+                        choix = fondu
+                        change = true
                         break
                     end
                 end
             end
-        end
-        if fusion then
-            local gardees, rang, valide = {}, rangDepart, true
-            for _, e in ipairs(copies) do
-                if not e.fusionnee then
-                    if e.apprendre then
-                        e.de, e.a = rang, rang
-                    else
-                        local gain = (tonumber(e.a) or 0) - (tonumber(e.de) or 0)
-                        e.de = rang
-                        e.a = rang + gain
-                        rang = e.a
-                        -- Chaque etape sure doit le rester jusqu'a sa derniere fabrication.
-                        if not e.probable and gain > 0 and recettes.ChanceDePoint(e.recette, e.a - 1) < 1 then valide = false end
-                    end
-                    table.insert(gardees, e)
-                end
-            end
-            if valide then
-                resultat.etapes = gardees
-                resultat.aApprendre = {}
-                for _, e in ipairs(gardees) do if e.apprendre then table.insert(resultat.aApprendre, e) end end
-            end
+            if change then break end
         end
     end
-    -- Rang vise : une etape jaune (point au hasard) prevoit assez de
-    -- fabrications pour atteindre son rang 19 fois sur 20, pas seulement en
-    -- moyenne. Les composants de ces fabrications en plus sont comptes.
-    -- Le rang sur : celui ou s'arretent les recettes oranges.
-    resultat.rangSur = rangDepart
+
+    -- 3. Les etapes : apprendre juste avant le premier usage, puis fabriquer.
+    --    Une etape jaune prevoit assez de fabrications pour atteindre son rang
+    --    19 fois sur 20, pas seulement en moyenne.
+    local rang = rangDepart
     local encoreSur = true
-    for _, etape in ipairs(resultat.etapes) do
-        if etape.probable then encoreSur = false end
-        if encoreSur and not etape.apprendre then resultat.rangSur = etape.a end
-        if objectif and etape.probable then
-            local prevues = math.ceil(etape.fois + 1.645 * math.sqrt(etape.variance or 0))
-            local enPlus = prevues - etape.fois
-            etape.moyenne = etape.fois
-            if enPlus > 0 then
-                etape.fois = prevues
-                for _, comp in ipairs(etape.recette.composants) do
-                    if recettes.EstVenduPartout(comp.objet) then
-                        resultat.achats[comp.objet] = (resultat.achats[comp.objet] or 0) + comp.quantite * enPlus
-                    else
-                        Prendre(comp.objet, comp.quantite * enPlus)
-                    end
-                end
+    resultat.rangSur = rangDepart
+    for _, seg in ipairs(choix) do
+        local r = seg.recette
+        if seg.points > 0 or #choix == 1 then
+            if not apprise0[r.id] then
+                local etapeA = { apprendre = true, recette = r, fois = 0, de = rang, a = rang, rangRequis = requis[r.id],
+                    enMain = enMain[r.id] or nil, voyage = voyage[r.id] or nil }
+                if voyage[r.id] then resultat.voyages = resultat.voyages + 1 end
+                table.insert(resultat.etapes, etapeA)
+                table.insert(resultat.aApprendre, etapeA)
+                apprise0[r.id] = true
             end
-            resultat.probable = true
+            local n, variance = Fabrications(r, rang, seg.points)
+            local probable = variance > 0
+            local e = { recette = r, fois = n, de = rang, a = rang + seg.points, probable = probable, variance = variance }
+            if probable then
+                encoreSur = false
+                resultat.pointsProbables = resultat.pointsProbables + seg.points
+                if objectif then
+                    e.moyenne = n
+                    e.fois = math.ceil(n + 1.645 * math.sqrt(variance))
+                    resultat.probable = true
+                end
+            else
+                resultat.pointsSurs = resultat.pointsSurs + seg.points
+            end
+            if encoreSur then resultat.rangSur = e.a end
+            if not (r.jauneMin and r.jauneMax) and not recettes.Niveaux(r) then resultat.estime = true end
+            table.insert(resultat.etapes, e)
+            rang = e.a
         end
     end
-    local rang = math.floor(progres)
-    if rang >= plafond and not resultat.arret then
-        resultat.arret = (rangMax and rang >= rangMax and (not objectif or objectif > rangMax)) and "plafond" or "objectif"
+
+    -- 4. Les composants, recomptes sur les etapes finales : ce qui est pris
+    --    dans le stock, ce qui se fabrique avant, ce qui s'achete, ce qui manque.
+    stock = {}
+    resultat.utilises, resultat.manques, resultat.achats, resultat.intermediaires, resultat.profondeurs = {}, {}, {}, {}, {}
+    for _, e in ipairs(resultat.etapes) do
+        if not e.apprendre then
+            for _, comp in ipairs(e.recette.composants) do
+                local n = comp.quantite * e.fois
+                if recettes.EstVenduPartout(comp.objet) then
+                    resultat.achats[comp.objet] = (resultat.achats[comp.objet] or 0) + n
+                else
+                    Prendre(comp.objet, n)
+                end
+            end
+        end
     end
-    resultat.pointsSurs = math.floor(resultat.pointsSurs + 0.5)
-    resultat.pointsProbables = math.floor(resultat.pointsProbables + 0.5)
-    resultat.atteint = rang
+    if atteint >= plafond and not resultat.arret then
+        resultat.arret = (rangMax and atteint >= rangMax and (not objectif or objectif > rangMax)) and "plafond" or "objectif"
+    end
+    resultat.atteint = math.max(rang, rangDepart)
     return resultat
 end
 

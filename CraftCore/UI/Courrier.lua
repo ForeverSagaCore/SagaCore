@@ -2067,12 +2067,8 @@ local function Remplir(plan)
         end)
         local g = NS.base.ReglagesGeneraux()
         for cle in pairs(type(g.plansARelever) == "table" and g.plansARelever or {}) do duPlan["o" .. tostring(cle)] = true end
-        -- Et celles que le suivi retient pour mes rangs vises.
-        for k, memo in pairs(type(g.aApprendre) == "table" and g.aApprendre or {}) do
-            if moiR and type(k) == "string" and k:sub(1, #tostring(moiR.cle) + 1) == tostring(moiR.cle) .. ":" and type(memo) == "table" then
-                for id in pairs(memo) do duPlan["r" .. tostring(id)] = true end
-            end
-        end
+        -- L'ancien souvenir du suivi (remplace par le plan lui-meme).
+        g.aApprendre = nil
         local function EstDuPlan(p)
             return duPlan["o" .. tostring(p.objet)] or (p.recette and duPlan["r" .. tostring(p.recette.id)]) or false
         end
