@@ -2068,6 +2068,53 @@ function recettes.Progression(ligneDeMetier, rangDepart, rangMax, objectif, deja
         end
         if not (meilleur.jauneMin and meilleur.jauneMax) then resultat.estime = true end
     end
+    -- Une meme recette coupee en deux par une autre (œil de chat, puis
+    -- defense, puis encore œil de chat) : la seconde partie rejoint la
+    -- premiere quand la recette reste orange jusque-la. Le joueur fait tout
+    -- d'un coup, et ne croit pas avoir oublie une etape. Les rangs des
+    -- etapes suivantes sont recalcules, chacune garde son gain par fabrication.
+    do
+        local fabs = {}
+        for _, e in ipairs(resultat.etapes) do if not e.apprendre then table.insert(fabs, e) end end
+        local fusion = false
+        for k = #fabs, 2, -1 do
+            local ek = fabs[k]
+            if not ek.probable then
+                for i = 1, k - 1 do
+                    local ei = fabs[i]
+                    if ei.recette == ek.recette and not ei.probable then
+                        local entre = true
+                        for j = i + 1, k - 1 do if fabs[j].probable then entre = false end end
+                        local finale = (tonumber(ei.a) or 0) + (tonumber(ek.a) or 0) - (tonumber(ek.de) or 0) - 1
+                        if entre and recettes.ChanceDePoint(ek.recette, finale) >= 1 then
+                            ei.fois = ei.fois + ek.fois
+                            ei.a = (tonumber(ei.a) or 0) + ((tonumber(ek.a) or 0) - (tonumber(ek.de) or 0))
+                            ek.fusionnee = true
+                            fusion = true
+                        end
+                        break
+                    end
+                end
+            end
+        end
+        if fusion then
+            local gardees, rang = {}, rangDepart
+            for _, e in ipairs(resultat.etapes) do
+                if not e.fusionnee then
+                    if e.apprendre then
+                        e.de, e.a = rang, rang
+                    else
+                        local gain = (tonumber(e.a) or 0) - (tonumber(e.de) or 0)
+                        e.de = rang
+                        e.a = rang + gain
+                        rang = e.a
+                    end
+                    table.insert(gardees, e)
+                end
+            end
+            resultat.etapes = gardees
+        end
+    end
     -- Rang vise : une etape jaune (point au hasard) prevoit assez de
     -- fabrications pour atteindre son rang 19 fois sur 20, pas seulement en
     -- moyenne. Les composants de ces fabrications en plus sont comptes.
