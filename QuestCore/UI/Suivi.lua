@@ -3969,7 +3969,7 @@ suivi.Rendre = function(...)
     if not cadre or not NS.charte.HabillerSuivi then return end
     local ok, souci = pcall(function()
         local parchemin = NS.charte.HabillerSuivi(cadre)
-        NS.charte.Encrer(cadre.corps, parchemin)
+        NS.charte.Encrer(cadre.corps, parchemin, false)
         if cadre.resume then NS.charte.EncrerTextes({ cadre.resume }, parchemin) end
     end)
     if not ok then NS.base.NoterIncident("fond du suivi", souci) end

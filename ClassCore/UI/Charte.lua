@@ -276,7 +276,23 @@ end
 -- L'ombre portee des textes sur le parchemin : legere.
 local OMBRE_PARCHEMIN = 0.22
 
-local function EncrerTexte(fs, parchemin)
+-- La classe « corps » de la charte en objets (noyau commun, Suite.CLASSES) :
+-- tout texte courant d'une page, quel qu'il soit (ligne, colonne, nom
+-- d'objet, explication, valeur), a exactement cette police et cette taille.
+-- Seuls les titres (14 points et plus) gardent la leur.
+local function ClasseCorps(fs)
+    if not (fs and fs.GetFont and fs.SetFont) then return end
+    local S = NS.suite or _G.CoreSuite
+    local c = S and S.CLASSES and S.CLASSES.corps
+    local taille = (c and c.taille) or 12
+    local objet = _G[(c and c.police) or "GameFontHighlightSmall"]
+    local base = objet and objet.GetFont and objet:GetFont()
+    local _, actuelle, options = fs:GetFont()
+    if base and actuelle and actuelle < 14 then fs:SetFont(NS.Police(base), taille, options) end
+end
+charte.ClasseCorps = ClasseCorps
+
+local function EncrerTexte(fs, parchemin, corps)
     -- Une couleur propre (nom a la couleur de sa classe) n'est pas encree,
     -- mais garde la meme ombre douce que les autres textes du parchemin :
     -- meme police, meme taille, meme relief que tout le reste.
@@ -285,7 +301,9 @@ local function EncrerTexte(fs, parchemin)
         -- police du jeu, la meme taille, quelle que soit la fenetre.
         local r0, g0, b0 = fs:GetTextColor()
         local deClasse = r0 and CouleurDeClasse(r0, g0, b0)
-        if fs.nomDePerso or deClasse then charte.PoliceDeNom(fs) end
+        -- Un nom de personnage se reconnait a sa marque, jamais a sa couleur :
+        -- le bleu des objets rares est exactement celui du chaman.
+        if fs.nomDePerso then charte.PoliceDeNom(fs) elseif corps then ClasseCorps(fs) end
         -- Sur le parchemin clair, la couleur de classe est approfondie (meme
         -- teinte, plus sombre) : un nom rose ou vert pale s'y lit enfin.
         if parchemin and deClasse then
@@ -305,7 +323,7 @@ local function EncrerTexte(fs, parchemin)
     -- parchemin, blanc a 40 % sur fond sombre, dans toute la suite. Ses mots
     -- colores (legendes) gardent leur couleur.
     if fs.GetFontObject and fs:GetFontObject() == _G.GameFontDisableSmall and not fs.pasExplication then
-        if parchemin then fs:SetTextColor(0, 0, 0, 0.4) else fs:SetTextColor(1, 1, 1, 0.4) end
+        if parchemin then fs:SetTextColor(0, 0, 0, 0.5) else fs:SetTextColor(1, 1, 1, 0.5) end
         fs.encre, fs.couleurOrigine = nil, nil
         r, g, b, a = fs:GetTextColor()
         fs.encre = parchemin and { r, g, b } or nil
@@ -336,8 +354,7 @@ local function EncrerTexte(fs, parchemin)
         -- papier, et tous du meme relief.
         if fs.SetShadowColor then fs:SetShadowColor(0, 0, 0, OMBRE_PARCHEMIN) end
         if fs.SetShadowOffset then fs:SetShadowOffset(1, -1) end
-        -- Le nom d'une ligne gagne un point : plus lisible sur le papier.
-        if fs.agrandir and fs.GetFont then
+        if not corps and fs.agrandir and fs.GetFont then
             local fichier, taille, options = fs:GetFont()
             if fichier and taille and taille < 12 then fs:SetFont(NS.Police(fichier), 12, options) end
         end
@@ -351,12 +368,17 @@ local function EncrerTexte(fs, parchemin)
         fs.texteEncre = nil
         if fs.SetShadowColor then fs:SetShadowColor(0, 0, 0, 1) end
     end
+    -- Corps de page : la meme classe sur les deux fonds.
+    if corps then ClasseCorps(fs) end
 end
 
 -- Passe sur tous les textes d'un cadre et de ses enfants.
-function charte.Encrer(racine, parchemin)
+-- `corps` : vrai par defaut (le corps d'une page) ; false pour la barre de
+-- personnage et les zones fixes, qui gardent leurs propres tailles.
+function charte.Encrer(racine, parchemin, corps)
     if not racine or not racine.GetRegions then return end
     if parchemin == nil then parchemin = charte.Fond() == "parchemin" end
+    if corps == nil then corps = true end
     local texteDuBouton
     if racine.IsObjectType and racine:IsObjectType("Button") and not racine:IsObjectType("CheckButton")
         and racine.GetFontString then
@@ -364,13 +386,13 @@ function charte.Encrer(racine, parchemin)
     end
     for _, region in ipairs({ racine:GetRegions() }) do
         if region.GetObjectType and region:GetObjectType() == "FontString" and region ~= texteDuBouton then
-            EncrerTexte(region, parchemin)
+            EncrerTexte(region, parchemin, corps)
         end
     end
     if racine.GetChildren then
         for _, enfant in ipairs({ racine:GetChildren() }) do
             local saisie = enfant.IsObjectType and enfant:IsObjectType("EditBox")
-            if not saisie and not enfant.sansEncre then charte.Encrer(enfant, parchemin) end
+            if not saisie and not enfant.sansEncre then charte.Encrer(enfant, parchemin, corps) end
         end
     end
 end

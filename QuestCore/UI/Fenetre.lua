@@ -2384,8 +2384,8 @@ function fen.Rendre()
         -- Textes a l'encre sur le parchemin, survol brun ; rien sur noir.
         NS.charte.Encrer(contenu, parchemin)
         NS.charte.Encrer(cadre.reglages, parchemin)
-        NS.charte.Encrer(cadre.zoneFixe, parchemin)
-        NS.charte.Encrer(cadre.bandeau, parchemin)
+        NS.charte.Encrer(cadre.zoneFixe, parchemin, false)
+        NS.charte.Encrer(cadre.bandeau, parchemin, false)
         for _, l in ipairs(contenu.lignes or {}) do
             local hl = l.GetHighlightTexture and l:GetHighlightTexture()
             if hl then

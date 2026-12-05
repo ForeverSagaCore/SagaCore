@@ -1191,7 +1191,7 @@ do
         pcall(function()
             local parchemin = NS.charte.Fond() == "parchemin"
             if contenu then NS.charte.Encrer(contenu, parchemin) end
-            if bandeau then NS.charte.Encrer(bandeau, parchemin) end
+            if bandeau then NS.charte.Encrer(bandeau, parchemin, false) end
         end)
         return unpack(resultat)
     end

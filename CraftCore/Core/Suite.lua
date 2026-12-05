@@ -226,7 +226,7 @@ if not _G.SagaCoreUnifieur then
     end)
 end
 
-local VERSION = 170
+local VERSION = 171
 
 local Suite = _G.CoreSuite
 if Suite and (Suite.version or 0) >= VERSION then
@@ -235,6 +235,30 @@ if Suite and (Suite.version or 0) >= VERSION then
 end
 Suite = Suite or { membres = {} }
 Suite.version = VERSION
+
+-- ---------------------------------------------------------------------------
+-- La charte graphique en objets, une seule pour toute la suite. Chaque texte
+-- appartient a une classe ; une classe a une seule police et une seule
+-- taille. Les chartes des add-ons et leurs pages s'y referent, sans jamais
+-- poser de taille a la main. Trois tailles en tout : titre de page, titre de
+-- section, corps (lignes, colonnes, noms d'objet ou de personnage, valeurs,
+-- explications et legendes).
+-- ---------------------------------------------------------------------------
+Suite.CLASSES = {
+    corps = { police = "GameFontHighlightSmall", taille = 12 },
+    explication = { police = "GameFontDisableSmall", taille = 12, opacite = 0.5 },
+    nom = { police = "GameFontNormal", taille = 12 },
+}
+function Suite.Classe(fs, classe)
+    local c = Suite.CLASSES[classe or "corps"] or Suite.CLASSES.corps
+    if not (fs and fs.SetFont) then return end
+    local objet = _G[c.police]
+    local fichier = objet and objet.GetFont and objet:GetFont()
+    if not fichier then return end
+    local _, _, options = fs:GetFont()
+    local police = Suite.FichierPolice and Suite.FichierPolice(fichier) or fichier
+    fs:SetFont(police, c.taille, options)
+end
 _G.CoreSuite = Suite
 NS.suite = Suite
 
@@ -8069,8 +8093,12 @@ Suite.BrancherIconesSuivis = BrancherSuivis
 -- Quetes a gauche.
 -- ---------------------------------------------------------------------------
 
+-- Toutes les fenetres de la suite : les fenetres principales des add-ons et
+-- les fenetres a pages du noyau (inscrites a leur creation) ont aussi leur
+-- infobulle a place fixe, jamais collee a l'element survole.
 local FENETRES_INFOBULLE = { CoreSuiteMacroCore = "droite", CraftCoreSuivi = "droite", QuestCoreSuivi = "gauche",
-    GloryCoreFenetre = "droite" }
+    GloryCoreFenetre = "droite", CraftCoreWindow = "droite", QuestCoreFenetre = "droite", MapCoreFenetre = "droite",
+    LegacyCoreFenetre = "droite", AuraCoreFenetre = "droite", CoreSuiteReglages = "droite", CoreSuiteMacros = "droite" }
 Suite.FENETRES_INFOBULLE = FENETRES_INFOBULLE
 
 function Suite.CoteInfobulle(nom)
@@ -8608,6 +8636,9 @@ function Suite.FenetreAPages(o)
     Suite.fenetresAPages = Suite.fenetresAPages or {}
     table.insert(Suite.fenetresAPages, w)
     local cadre = charte.Fenetre(o.nom, LARGEUR_P, HAUTEUR_P, {})
+    if o.nom and Suite.FENETRES_INFOBULLE and not Suite.FENETRES_INFOBULLE[o.nom] then
+        Suite.FENETRES_INFOBULLE[o.nom] = "droite"
+    end
     cadre:SetPoint("CENTER")
     cadre:Hide()
     table.insert(UISpecialFrames, o.nom)
