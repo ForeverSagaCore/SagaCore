@@ -1990,7 +1990,11 @@ function recettes.Progression(ligneDeMetier, rangDepart, rangMax, objectif, deja
                 for _, comp in ipairs(recette.composants) do
                     if not recettes.EstVenduPartout(comp.objet) then
                         recolte = recolte + comp.quantite
-                        manque = manque + math.max(0, comp.quantite - DisponibleChoix(comp.objet))
+                        -- Une unite hors de portee (metier trop bas, zones trop
+                        -- hautes) compte bien plus qu'une a recolter tout pres.
+                        local N = NS.noeudsJeu
+                        local cout = N and N.CoutDUneUnite and N.CoutDUneUnite(comp.objet) or 1
+                        manque = manque + math.max(0, comp.quantite - DisponibleChoix(comp.objet)) * cout
                     end
                 end
                 -- Une recette a aller chercher (marchand, quete) : le voyage

@@ -172,6 +172,43 @@ local RECOLTES = {
     { ligne = MINAGE, objet = 10620, noeuds = { { 324, 245 }, { 175404, 275 }, { 177388, 275 } } }, -- Thorium
 }
 
+-- Ce que coute une unite qui manque, pour le plan : 1 si le personnage
+-- peut la recolter (metier au bon rang, une zone a sa portee), 4 si
+-- seulement l'hotel des ventes la propose, 25 sinon (rien a sa portee).
+-- Garde pour la session, par objet.
+local memoCout = {}
+function noeudsJeu.CoutDUneUnite(objet)
+    objet = tonumber(objet)
+    if not objet then return 1 end
+    if memoCout[objet] then return memoCout[objet] end
+    local def
+    for _, r in ipairs(RECOLTES) do if r.objet == objet then def = r break end end
+    if not def then memoCout[objet] = 1 return 1 end
+    local fiche = NS.base and NS.base.Personnage and NS.base.Personnage()
+    local m = type(fiche) == "table" and type(fiche.metiers) == "table" and fiche.metiers[tostring(def.ligne)]
+    local rang = type(m) == "table" and tonumber(m.rang) or nil
+    local requis = 9999
+    for _, n in ipairs(def.noeuds or {}) do requis = math.min(requis, tonumber(n[2]) or 9999) end
+    local niveau = tonumber(NS.Appeler(NS.Lecture("UnitLevel"), "player")) or 60
+    -- Sans zone connue, on ne juge que le rang du metier.
+    local zones = noeudsJeu.ZonesOu and noeudsJeu.ZonesOu(objet, niveau) or {}
+    local zoneOk = #zones == 0
+    for _, z in ipairs(zones) do
+        if z.min <= niveau + 5 then zoneOk = true break end
+    end
+    local cout
+    if rang and rang >= requis and zoneOk then
+        cout = 1
+    else
+        local E = NS.encheres
+        local prix = E and E.PrixUnitaire and E.PrixUnitaire(objet)
+        cout = prix and 4 or 25
+    end
+    memoCout[objet] = cout
+    return cout
+end
+function noeudsJeu.OublierCouts() memoCout = {} end
+
 -- Depecage : le cuir selon le niveau des betes (fourchettes du jeu d'origine,
 -- approchees). Pas de noeud : pas de zone, le niveau des betes a la place.
 local CUIRS = {
