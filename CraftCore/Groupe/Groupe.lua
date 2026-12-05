@@ -237,16 +237,44 @@ end
 -- ---------------------------------------------------------------------------
 
 local file, active = {}, false
+
+-- Ce qui est vraiment parti et arrive : le dernier envoi (canal, reponse du
+-- jeu), les messages recus et ceux que le jeu a masques. Garde dans les
+-- donnees pour verifier un partage qui ne passe pas.
+function groupe.Noter(genre, canal, resultat)
+    local g = Base()
+    if not g then return end
+    g.diag = type(g.diag) == "table" and g.diag or {}
+    local d = g.diag
+    local quand = NS.Appeler(date, "%Y-%m-%d %H:%M:%S")
+    if genre == "envoi" then
+        d.envois = (d.envois or 0) + 1
+        d.dernierEnvoi, d.canal, d.resultat = quand, canal, resultat == nil and "rien" or tostring(resultat)
+        if resultat == nil or resultat == true or resultat == 0 then groupe.partageLe = NS.Appeler(time) end
+    elseif genre == "recu" then
+        d.recus = (d.recus or 0) + 1
+        d.dernierRecu, d.de = quand, canal
+    elseif genre == "masque" then
+        d.masques = (d.masques or 0) + 1
+        d.dernierMasque = quand
+    end
+end
 local function Vider()
     local m = table.remove(file, 1)
-    if not m then active = false return end
+    if not m then
+        active = false
+        if NS.ecran and NS.ecran.Actualiser then pcall(NS.ecran.Actualiser) end
+        return
+    end
     local envoyer = NS.Lecture("C_ChatInfo.SendAddonMessage", "SendAddonMessage")
     if envoyer then
-        if m.cible then NS.Appeler(envoyer, PREFIXE, m.texte, "WHISPER", m.cible)
+        local r, canal
+        if m.cible then canal = "WHISPER" r = NS.Appeler(envoyer, PREFIXE, m.texte, "WHISPER", m.cible)
         else
-            local canal = Canal()
-            if canal then NS.Appeler(envoyer, PREFIXE, m.texte, canal) end
+            canal = Canal()
+            if canal then r = NS.Appeler(envoyer, PREFIXE, m.texte, canal) end
         end
+        if canal then groupe.Noter("envoi", canal, r) end
     end
     local plusTard = NS.Lecture("C_Timer.After")
     if plusTard then plusTard(0.2, Vider) else Vider() end
@@ -624,8 +652,12 @@ ecoute:SetScript("OnEvent", function(_, evenement, a, b, c2, d)
         groupe.Demander()
         groupe.EnvoyerVitrineBientot()
     elseif evenement == "CHAT_MSG_ADDON" then
-        if _G.issecretvalue and (_G.issecretvalue(a) or _G.issecretvalue(b) or _G.issecretvalue(d)) then return end
+        if _G.issecretvalue and (_G.issecretvalue(a) or _G.issecretvalue(b) or _G.issecretvalue(d)) then
+            groupe.Noter("masque")
+            return
+        end
         if a ~= PREFIXE then return end
+        groupe.Noter("recu", d)
         local ok, souci = pcall(Recevoir, b, d)
         if not ok and NS.base.NoterIncident then NS.base.NoterIncident("groupe, reception", souci) end
     elseif evenement == "GROUP_ROSTER_UPDATE" then

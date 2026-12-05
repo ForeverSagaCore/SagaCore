@@ -6415,11 +6415,9 @@ local function RendreGroupe(contenu)
         y = RangeeDeBoutons(contenu, { commander, renoncer }, y + 2, RETRAIT_PAR_NIVEAU)
         y = y + ESPACE_SECTION
     end
-    local membres = groupe and groupe.Membres() or {}
-    if #membres == 0 then
-        y = Paragraphe(contenu, y, groupe and groupe.Simulation() and L.GROUP_NONE_SIMULATED or L.GROUP_NONE, "GameFontDisableSmall")
-    end
-    for _, membre in ipairs(membres) do
+    -- Un joueur et ce qu'il sait fabriquer, par metier ; Commander seulement
+    -- chez les autres.
+    local function Vitrine(membre, commander)
         local v = membre.vitrine
         local cleDepli = "groupe:" .. membre.nom
         if ecran.deplie[cleDepli] == nil then ecran.deplie[cleDepli] = true end
@@ -6469,17 +6467,37 @@ local function RendreGroupe(contenu)
                     l.nom:SetText(o.nom)
                     l.sacs:SetText("") l.banque:SetText("") l.total:SetText("")
                     local cible, rid, objet = membre, o.rid, o.objet
-                    PoserBoutonLigne(l, L.GROUP_ORDER_BUTTON, function()
+                    if commander then PoserBoutonLigne(l, L.GROUP_ORDER_BUTTON, function()
                         ecran.commandeGroupe = { membre = cible, classe = v.classe, rid = rid, objet = objet, nombre = 1 }
                         ecran.Montrer(ecran.page)
                         if fenetre and fenetre.defilement then pcall(fenetre.defilement.SetVerticalScroll, fenetre.defilement, 0) end
-                    end)
+                    end) end
                     l:Show()
                     y = y + HAUTEUR_LIGNE
                 end
             end
         end
     end
+    -- Ce que je propose : ma propre vitrine, telle que les autres la recoivent.
+    if groupe then
+        local moi = { nom = NS.Appeler(UnitName, "player") or "", vitrine = groupe.VitrineDe(NS.ClePersonnage()) }
+        moi.vitrine.classe = select(2, NS.Appeler(UnitClass, "player"))
+        index, y = TitreDeSection(contenu, index, y, L.GROUP_MINE)
+        local etat
+        if not groupe.Partage() then etat = L.GROUP_MINE_OFF
+        elseif moi.vitrine.nombre == 0 then etat = L.GROUP_MINE_EMPTY
+        elseif not NS.Appeler(NS.Lecture("IsInGroup")) then etat = L.GROUP_MINE_ALONE
+        elseif groupe.partageLe then etat = string.format(L.GROUP_MINE_SENT, NS.Appeler(date, "%H:%M", groupe.partageLe) or "")
+        else etat = L.GROUP_MINE_WAIT end
+        y = Paragraphe(contenu, y, etat, "GameFontDisableSmall")
+        if moi.vitrine.nombre > 0 then Vitrine(moi, false) end
+        index, y = TitreDeSection(contenu, index, y, L.GROUP_THEIRS)
+    end
+    local membres = groupe and groupe.Membres() or {}
+    if #membres == 0 then
+        y = Paragraphe(contenu, y, groupe and groupe.Simulation() and L.GROUP_NONE_SIMULATED or L.GROUP_NONE, "GameFontDisableSmall")
+    end
+    for _, membre in ipairs(membres) do Vitrine(membre, true) end
     -- Les commandes avec le groupe, ici aussi.
     index, y = RendreCommandesDuGroupe(contenu, index, y, gardees)
     CacherActions(contenu, gardees)
