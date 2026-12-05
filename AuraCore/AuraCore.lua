@@ -262,6 +262,10 @@ do
     -- pas utilisable : riposte, vengeance, ressources).
     -- Sur ce serveur, le Jugement ne consomme pas le sceau.
     local function SC(...) return { choix = { ... }, r = "soi" } end
+    -- Paladin : le Sceau du croise s'ouvre le combat. Pose, puis juge : la
+    -- cible prend plus de degats sacres (40 s sur Forever). Ensuite le sceau
+    -- de degats. Il revient seulement quand la cible n'a plus ce jugement.
+    local CROISE = { id = 21082, r = "soi", croise = true }
     local function DOT(id, duree) return { id = id, r = "cible", duree = duree } end
     local function TOTEM(id, duree) return { id = id, r = "temps", duree = duree } end
     local function EXEC(id) return { id = id, r = "execute" } end
@@ -296,14 +300,14 @@ do
         },
         PALADIN = {
             { cle = "vindicte", onglet = 3, role = "degats",
-                mono = { SC(20375, 20154, 21084), 20271, EXEC(24275), UN(679, 678), TYPE(879), 26573 },
-                multi = { 26573, SC(20375, 20154, 21084), 20271, EXEC(24275), UN(679, 678), TYPE(879), TYPE(2812) } },
+                mono = { CROISE, 20271, SC(20154, 21084, 20375), EXEC(24275), UN(679, 678), TYPE(879), 26573 },
+                multi = { CROISE, 20271, 26573, SC(20375, 20154, 21084), EXEC(24275), UN(679, 678), TYPE(879), TYPE(2812) } },
             { cle = "protection", onglet = 2, role = "tank",
                 mono = { 20925, SC(1311649, 20154, 21084), 1311606, 20271, UN(679, 678), 26573 },
                 multi = { 26573, 20925, SC(1311649, 20154, 21084), 20271, 1311606, UN(679, 678), TYPE(2812) } },
             { cle = "sacre", onglet = 1, role = "degats",
-                mono = { SC(20154, 21084), 20271, 20473, 1311606, EXEC(24275), UN(679, 678), TYPE(879), 26573 },
-                multi = { 26573, SC(20154, 21084), 20271, TYPE(2812), UN(679, 678) } },
+                mono = { CROISE, 20271, SC(20154, 21084), 20473, 1311606, EXEC(24275), UN(679, 678), TYPE(879), 26573 },
+                multi = { CROISE, 20271, 26573, SC(20154, 21084), TYPE(2812), UN(679, 678) } },
         },
         HUNTER = {
             { cle = "betes", onglet = 1, role = "degats", mono = CHASSE.mono, multi = CHASSE.multi },
@@ -394,8 +398,9 @@ do
         [6572] = { "Dès qu'elle s'allume : beaucoup de menace", "As soon as it lights up : lots of threat" },
         [23922] = { "Gros coup de bouclier, dès qu'il est prêt", "Big shield hit, as soon as it is ready" },
         [19740] = { "Bénédiction : à garder sur vous", "Blessing : keep it on you" },
-        [21082] = { "Sceau du croisé : à garder sur vous", "Seal of the Crusader : keep it on you" },
-        [20271] = { "Jugement : frappe la cible avec la puissance de votre sceau, qui reste sur vous ; à relancer dès sa recharge", "Judgement : strikes the target with your seal's power, the seal stays on you ; cast again when ready" },
+        [21082] = { "Sceau du croisé : à poser, puis Jugement : la cible prend plus de dégâts sacrés pendant 40 s ; passez ensuite à votre sceau de dégâts", "Seal of the Crusader : cast it, then Judgement : the target takes more holy damage for 40 s ; then switch to your damage seal" },
+        [1311649] = { "Sceau de fureur : à garder sur vous en tank, son jugement provoque la cible", "Seal of Fury : keep it on you when tanking, its judgement taunts the target" },
+        [20271] = { "Jugement : frappe la cible avec la puissance de votre sceau, qui reste sur vous ; avec le Sceau du croisé, la cible prend plus de dégâts sacrés ; à relancer dès sa recharge", "Judgement : strikes the target with your seal's power, the seal stays on you ; with the Seal of the Crusader, the target takes more holy damage ; cast again when ready" },
         [21084] = { "Sceau de piété : à garder sur vous, vos coups font plus de dégâts sacrés", "Seal of Righteousness : keep it on you, your hits deal extra holy damage" },
         [20375] = { "Sceau d'autorité : à garder sur vous, de gros coups sacrés avec une arme lente ; le meilleur seul ou contre plusieurs", "Seal of Command : keep it on you, big holy hits with a slow weapon ; best alone or against several" },
         [31801] = { "Sceau de vengeance : à garder sur vous en tank, des dégâts sacrés qui s'empilent sur la cible et tiennent la menace", "Seal of Vengeance : keep it on you when tanking, holy damage stacking on the target keeps threat" },
@@ -893,6 +898,7 @@ do
     local cdReel = {}       -- [nom] = vraie recharge apprise (secondes)
     local attendAura        -- { nom, t } : le sort qui vient de partir
     local surCible = {}     -- [nom] = { t, guid }
+    local CibleJugee        -- plus bas
     local function MoiPret(nom)
         return actifs[nom] == true
     end
@@ -992,7 +998,7 @@ do
                     or (e.combo and string.format(T("Avec %d points de combo", "With %d combo points"), e.combo))
                     or T("Dès qu'il est prêt", "As soon as it is ready")
                 table.insert(liste, { id = id, nom = nom, icone = icone, cle = nom, regle = regle, portee = e.portee,
-                    duree = e.duree, combo = e.combo, pourquoi = Pourquoi(id) or generique })
+                    duree = e.duree, combo = e.combo, croise = e.croise, pourquoi = Pourquoi(id) or generique })
             end
         end
         -- Les sorts de votre grimoire faits pour un type de creature (Exorcisme,
@@ -1028,6 +1034,16 @@ do
                         pourquoi = Pourquoi(id) or T("Talent : dès qu'il est prêt", "Talent : as soon as it is ready") })
                 end
             end
+        end
+        -- Le Sceau du croise et les sceaux de degats : un seul a la fois.
+        local croise
+        for _, x in ipairs(liste) do if x.croise then croise = x.nom end end
+        if croise then
+            local famille = { [croise] = true }
+            for _, x in ipairs(liste) do
+                if x.regle == "soi" and exclusifs[x.nom] then for n in pairs(exclusifs[x.nom]) do famille[n] = true end end
+            end
+            for n in pairs(famille) do exclusifs[n] = famille end
         end
         for _, x in ipairs(liste) do
             if x.regle == "type" then x.vise = true end
@@ -1075,12 +1091,38 @@ do
         if l and c and c > 1.5 and maintenant < l + c then return l + c - maintenant, l, c end
         return 0
     end
+    -- La cible porte le jugement du croise (le votre ou celui d'un autre
+    -- paladin) : lu sur elle quand le jeu le permet, sinon votre dernier
+    -- Jugement sous le Sceau du croise (40 s sur Forever).
+    local DUREE_CROISE = 40
+    CibleJugee = function(maintenant)
+        local nom = InfoSort(21183)
+        local CU = _G.C_UnitAuras
+        if nom and CU and CU.GetAuraDataByIndex then
+            local lisible = true
+            for i = 1, 40 do
+                local ok, a = pcall(CU.GetAuraDataByIndex, "target", i, "HARMFUL")
+                if not ok then lisible = false break end
+                if not a then break end
+                if Secret(a.name) then lisible = false
+                elseif a.name == nom then return true end
+            end
+            if lisible then return false end
+        end
+        local s = surCible.__croise
+        return s ~= nil and s.guid == GuidCible() and maintenant < s.t + DUREE_CROISE - 1.5
+    end
     -- L'etat d'un sort : "pret", "recharge", "fait" (deja sur vous ou sur la
     -- cible), "attente" (sa regle n'est pas remplie, ou le jeu ne le permet
     -- pas encore) ; plus le temps qui reste quand on le connait.
     local function EtatDe(x, maintenant)
         local regle = x.regle
-        if regle == "soi" then
+        if x.croise then
+            -- Seulement contre une cible a frapper qui n'a pas encore le
+            -- jugement du croise ; deja pose sur vous : au Jugement.
+            if not (UnitExists("target") and Lire(UnitCanAttack, "player", "target")) then return "attente" end
+            if CibleJugee(maintenant) or MoiPret(x.nom) then return "fait" end
+        elseif regle == "soi" then
             if MoiPret(x.nom) then return "fait" end
         elseif regle == "cible" or regle == "temps" then
             local s = surCible[x.nom]
@@ -1683,6 +1725,11 @@ do
         end
         local maintenant = GetTime()
         etat.lance[nom] = maintenant
+        -- Un Jugement sous le Sceau du croise : la cible le porte.
+        local nomCroise = InfoSort(21082)
+        if nomCroise and actifs[nomCroise] and nom == InfoSort(20271) then
+            surCible.__croise = { t = maintenant, guid = GuidCible() }
+        end
         for _, x in ipairs(etat.liste) do
             if x.nom == nom and x.regle == "soi" then
                 -- Un seul sceau a la fois : les autres tombent.
