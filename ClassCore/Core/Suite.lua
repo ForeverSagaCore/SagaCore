@@ -280,6 +280,19 @@ function Suite.PoserEchelle(v)
         end
     end
 end
+-- La taille du texte, a part : seules les polices changent, les fenetres
+-- gardent leur taille.
+function Suite.EchellePolice()
+    local v = type(CoreSuiteDB) == "table" and tonumber(CoreSuiteDB.echellePolice)
+    for _, e in ipairs(Suite.ECHELLES) do if e == v then return v end end
+    return 1
+end
+function Suite.PoserEchellePolice(v)
+    CoreSuiteDB = type(CoreSuiteDB) == "table" and CoreSuiteDB or {}
+    CoreSuiteDB.echellePolice = (v ~= 1) and v or nil
+    if Suite.Actualiser then pcall(Suite.Actualiser) end
+    if Suite.RedessinerTout then pcall(Suite.RedessinerTout) end
+end
 function Suite.OptionsEchelle()
     local o = {}
     for _, e in ipairs(Suite.ECHELLES) do
@@ -9868,6 +9881,9 @@ local function FenetreInterface()
                   page.rEchelle = O.Rangee()
                   page.lEchelle = O.Liste(page.rEchelle, function() return Suite.OptionsEchelle() end,
                       function() return Suite.Echelle() end, function(v) Suite.PoserEchelle(v) end)
+                  page.rPolice = O.Rangee()
+                  page.lPolice = O.Liste(page.rPolice, function() return Suite.OptionsEchelle() end,
+                      function() return Suite.EchellePolice() end, function(v) Suite.PoserEchellePolice(v) end)
                   page.rDefaut = O.Rangee()
                   page.cDefaut = O.Case(page.rDefaut, function(oui) Suite.PoserParDefaut(oui and true or false) end)
                   page.cDefaut:SetPoint("RIGHT", page.rDefaut, "RIGHT", -10, 0)
@@ -9896,6 +9912,7 @@ local function FenetreInterface()
                   page.intro:SetText(TR("Le fond des fenêtres, celui des suivis et le panneau du menu, pour toute la suite. Décochez le paramétrage par défaut pour choisir les vôtres.",
                       "Window and tracker backgrounds and the menu panel, for the whole suite. Untick the default setup to choose your own."))
                   page.rEchelle.nom:SetText(TR("Taille des fenêtres", "Window size"))
+                  page.rPolice.nom:SetText(TR("Taille du texte", "Text size"))
                   page.rFonduM.nom:SetText(TR("Effacer les fenêtres quand je me déplace (jamais en vol)", "Fade windows while I move (never in flight)"))
                   page.cFonduM:SetChecked(Suite.FonduEnMarche())
                   page.rDefaut.nom:SetText(TR("Paramétrage par défaut", "Default setup"))
@@ -10283,6 +10300,9 @@ local function ElementsPrincipaux()
         { "choix", function() return TR("Taille des fenêtres", "Window size") end,
           function() return Suite.OptionsEchelle() end,
           function() return Suite.Echelle() end, function(v) Suite.PoserEchelle(v) end },
+        { "choix", function() return TR("Taille du texte", "Text size") end,
+          function() return Suite.OptionsEchelle() end,
+          function() return Suite.EchellePolice() end, function(v) Suite.PoserEchellePolice(v) end },
         { "case", function() return TR("Paramétrage par défaut", "Default setup") end,
           function() return Suite.ParDefaut() end, function(v) Suite.PoserParDefaut(v) end },
         { "choix", function() return TR("Fond de la fenêtre", "Window background") end,

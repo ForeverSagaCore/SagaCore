@@ -314,7 +314,21 @@ local function ClasseCorps(fs)
 end
 charte.ClasseCorps = ClasseCorps
 
-local function EncrerTexte(fs, parchemin, corps)
+-- La taille du texte choisie par le joueur (Reglage de l'interface) :
+-- chaque texte garde sa taille de charte, multipliee par ce reglage. On
+-- retient la taille d'origine, pour ne jamais multiplier deux fois.
+local function AEchelle(fs, k)
+    if not (fs and fs.GetFont and fs.SetFont) then return end
+    local fichier, t, options = fs:GetFont()
+    if not (fichier and t) then return end
+    local base = (fs.suiteTaillePosee and math.abs(t - fs.suiteTaillePosee) < 0.05) and fs.suiteTailleBase or t
+    local voulu = base * (k or 1)
+    fs.suiteTailleBase = base
+    if math.abs(voulu - t) >= 0.05 then fs:SetFont(fichier, voulu, options) end
+    fs.suiteTaillePosee = voulu
+end
+
+local function EncrerTexte(fs, parchemin, corps, echelle)
     -- Une couleur propre (nom a la couleur de sa classe) n'est pas encree,
     -- mais garde la meme ombre douce que les autres textes du parchemin :
     -- meme police, meme taille, meme relief que tout le reste.
@@ -392,15 +406,21 @@ local function EncrerTexte(fs, parchemin, corps)
     end
     -- Corps de page : la meme classe sur les deux fonds.
     if corps then ClasseCorps(fs) end
+    if echelle then AEchelle(fs, echelle) end
 end
 
 -- Passe sur tous les textes d'un cadre et de ses enfants.
 -- `corps` : vrai par defaut (le corps d'une page) ; false pour la barre de
 -- personnage et les zones fixes, qui gardent leurs propres tailles.
-function charte.Encrer(racine, parchemin, corps)
+function charte.Encrer(racine, parchemin, corps, echelle)
     if not racine or not racine.GetRegions then return end
     if parchemin == nil then parchemin = charte.Fond() == "parchemin" end
     if corps == nil then corps = true end
+    -- Les suivis ont leur propre reglage de taille : pas de taille du texte.
+    if echelle == nil then
+        local S = NS.suite or _G.CoreSuite
+        echelle = (not racine.sansEchelle) and (S and S.EchellePolice and S.EchellePolice()) or false
+    end
     local texteDuBouton
     if racine.IsObjectType and racine:IsObjectType("Button") and not racine:IsObjectType("CheckButton")
         and racine.GetFontString then
@@ -408,13 +428,13 @@ function charte.Encrer(racine, parchemin, corps)
     end
     for _, region in ipairs({ racine:GetRegions() }) do
         if region.GetObjectType and region:GetObjectType() == "FontString" and region ~= texteDuBouton then
-            EncrerTexte(region, parchemin, corps)
+            EncrerTexte(region, parchemin, corps, echelle)
         end
     end
     if racine.GetChildren then
         for _, enfant in ipairs({ racine:GetChildren() }) do
             local saisie = enfant.IsObjectType and enfant:IsObjectType("EditBox")
-            if not saisie and not enfant.sansEncre then charte.Encrer(enfant, parchemin, corps) end
+            if not saisie and not enfant.sansEncre then charte.Encrer(enfant, parchemin, corps, echelle) end
         end
     end
 end
