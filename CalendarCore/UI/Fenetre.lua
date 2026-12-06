@@ -62,6 +62,7 @@ end
 -- Agenda : le mois en grille (lundi en premier), puis le jour choisi.
 -- ---------------------------------------------------------------------------
 local HAUT_CASE = 54
+local PASTILLES_PAR_CASE, TAILLE_PASTILLE, PAS_PASTILLE = 4, 13, 21
 local ECART_CASE = 6
 
 -- Les tuiles de la suite (comme les cartes de GloryCore).
@@ -279,13 +280,17 @@ local function PageAujourdhui()
                     b.num:SetPoint("TOPLEFT", b, "TOPLEFT", 8, -7)
                     b.num.couleurPropre = true
                     b.marques = {}
-                    for i = 1, 3 do
-                        local m = Pastille(b, 18)
-                        m:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -12 - (i - 1) * 28, 11)
+                    -- Quatre places par case, des pastilles propres au
+                    -- calendrier (plus petites que les icones des listes) :
+                    -- jusqu'a quatre activites, sinon trois et « +N » a la
+                    -- quatrieme place.
+                    for i = 1, PASTILLES_PAR_CASE do
+                        local m = Pastille(b, TAILLE_PASTILLE)
+                        m:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -10 - (i - 1) * PAS_PASTILLE, 10)
                         b.marques[i] = m
                     end
                     b.plus = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-                    b.plus:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 8, 7)
+                    b.plus:SetPoint("CENTER", b.marques[PASTILLES_PAR_CASE], "CENTER", 0, 0)
                     b.plus.couleurPropre = true
                     b:SetScript("OnClick", function(self)
                         if self.debut then F.jour = self.debut end
@@ -349,15 +354,16 @@ local function PageAujourdhui()
                     elseif j == aujourdhui then b.num:SetTextColor(OR[1], OR[2], OR[3])
                     elseif #liste > 0 then b.num:SetTextColor(1, 1, 1)
                     else b.num:SetTextColor(GRIS[1], GRIS[2], GRIS[3]) end
-                    for i = 1, 3 do
-                        local a = liste[i]
+                    local montrees = (#liste > PASTILLES_PAR_CASE) and (PASTILLES_PAR_CASE - 1) or #liste
+                    for i = 1, PASTILLES_PAR_CASE do
+                        local a = (i <= montrees) and liste[i] or nil
                         if a then
                             b.marques[i]:SetTexture(ICONES[a.type] or ICONES.quetes)
                             b.marques[i]:SetDesaturated(a.faite and true or false)
                             b.marques[i]:Show()
                         else b.marques[i]:Hide() end
                     end
-                    b.plus:SetText(#liste > 3 and ("+" .. (#liste - 3)) or "")
+                    b.plus:SetText(#liste > PASTILLES_PAR_CASE and ("+" .. (#liste - montrees)) or "")
                     -- Vide : tuile legere ; le jour choisi : liseré d'or.
                     b.tuile = #liste == 0
                     b.actif = (j == F.jour) or nil

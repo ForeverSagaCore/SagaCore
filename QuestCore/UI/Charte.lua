@@ -60,6 +60,12 @@ function charte.Fenetre(nom, largeur, hauteur, options)
     cadre = cadre or CreateFrame("Frame", nom, options.parent or UIParent)
 
     cadre:SetSize(largeur, hauteur)
+    -- Toute fenetre de la suite suit la taille choisie dans le Reglage de
+    -- l'interface (echelle 1 par defaut).
+    if not options.parent then
+        local S = NS.suite or _G.CoreSuite
+        if S and S.InscrireEchelle then S.InscrireEchelle(cadre) end
+    end
     -- Une fenetre qui surgit (strate DIALOG demandee, ou surgit) passe
     -- toujours devant les fenetres de la suite : meme strate qu'elles, au
     -- premier plan a chaque apparition.

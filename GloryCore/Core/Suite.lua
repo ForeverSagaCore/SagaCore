@@ -252,6 +252,44 @@ Suite.EMBLEME = "Interface\\AddOns\\" .. tostring(ADDON_DU_NOYAU) .. "\\Media\\s
 -- sans etre grise. Il revient a pleine visibilite au survol.
 Suite.ALPHA_ONGLET = 0.7
 
+-- L'echelle des fenetres de la suite, choisie dans le Reglage de l'interface :
+-- tout grandit ou rapetisse ensemble (textes, icones, listes, boutons), sans
+-- rien changer aux classes de la charte ; une fenetre a l'echelle 1 est celle
+-- de la charte. Les suivis ont leur propre reglage de taille.
+Suite.ECHELLES = { 0.75, 0.85, 1, 1.15, 1.25 }
+Suite.fenetresAEchelle = Suite.fenetresAEchelle or {}
+function Suite.Echelle()
+    local v = type(CoreSuiteDB) == "table" and tonumber(CoreSuiteDB.echelle)
+    for _, e in ipairs(Suite.ECHELLES) do if e == v then return v end end
+    return 1
+end
+function Suite.InscrireEchelle(cadre)
+    if not cadre or cadre.suiteEchelle then return end
+    cadre.suiteEchelle = true
+    table.insert(Suite.fenetresAEchelle, cadre)
+    if not (InCombatLockdown and InCombatLockdown() and cadre.IsProtected and cadre:IsProtected()) then
+        pcall(cadre.SetScale, cadre, Suite.Echelle())
+    end
+end
+function Suite.PoserEchelle(v)
+    CoreSuiteDB = type(CoreSuiteDB) == "table" and CoreSuiteDB or {}
+    CoreSuiteDB.echelle = (v ~= 1) and v or nil
+    for _, cadre in ipairs(Suite.fenetresAEchelle) do
+        if not (InCombatLockdown and InCombatLockdown() and cadre.IsProtected and cadre:IsProtected()) then
+            pcall(cadre.SetScale, cadre, Suite.Echelle())
+        end
+    end
+end
+function Suite.OptionsEchelle()
+    local o = {}
+    for _, e in ipairs(Suite.ECHELLES) do
+        local t = (tostring(e):gsub("%.", ","))
+        if e == 1 then t = t .. ((Suite.Langue and Suite.Langue() == "frFR") and " (normale)" or " (normal)") end
+        table.insert(o, { e, t })
+    end
+    return o
+end
+
 Suite.CLASSES = {
     corps = { police = "GameFontHighlightSmall", taille = 12 },
     explication = { police = "GameFontDisableSmall", taille = 12, opacite = 0.5 },
@@ -1218,6 +1256,9 @@ do
         CoreSuiteDB.persos = type(CoreSuiteDB.persos) == "table" and CoreSuiteDB.persos or {}
         local _, classe = UnitClass("player")
         CoreSuiteDB.persos[nom .. " - " .. royaume] = { faction = faction, classe = classe }
+        -- Les fenetres nees avant le chargement des reglages prennent la
+        -- taille choisie.
+        if Suite.PoserEchelle then Suite.PoserEchelle(Suite.Echelle()) end
     end)
 end
 
@@ -9824,6 +9865,9 @@ local function FenetreInterface()
               construire = function(page, O)
                   page.t1 = O.Section()
                   page.intro = O.Detail(40)
+                  page.rEchelle = O.Rangee()
+                  page.lEchelle = O.Liste(page.rEchelle, function() return Suite.OptionsEchelle() end,
+                      function() return Suite.Echelle() end, function(v) Suite.PoserEchelle(v) end)
                   page.rDefaut = O.Rangee()
                   page.cDefaut = O.Case(page.rDefaut, function(oui) Suite.PoserParDefaut(oui and true or false) end)
                   page.cDefaut:SetPoint("RIGHT", page.rDefaut, "RIGHT", -10, 0)
@@ -9851,6 +9895,7 @@ local function FenetreInterface()
                   page.t1:SetText(TR("Paramétrage de l'interface", "Interface setup"))
                   page.intro:SetText(TR("Le fond des fenêtres, celui des suivis et le panneau du menu, pour toute la suite. Décochez le paramétrage par défaut pour choisir les vôtres.",
                       "Window and tracker backgrounds and the menu panel, for the whole suite. Untick the default setup to choose your own."))
+                  page.rEchelle.nom:SetText(TR("Taille des fenêtres", "Window size"))
                   page.rFonduM.nom:SetText(TR("Effacer les fenêtres quand je me déplace (jamais en vol)", "Fade windows while I move (never in flight)"))
                   page.cFonduM:SetChecked(Suite.FonduEnMarche())
                   page.rDefaut.nom:SetText(TR("Paramétrage par défaut", "Default setup"))
@@ -10235,6 +10280,9 @@ local function ElementsPrincipaux()
           function() return not Reglages().minicarteCachee end,
           function(v) Reglages().minicarteCachee = (not v) or nil if Suite.bouton then Suite.bouton:SetShown(v) end end },
         { "section", function() return TR("Paramétrage de l'interface", "Interface setup") end },
+        { "choix", function() return TR("Taille des fenêtres", "Window size") end,
+          function() return Suite.OptionsEchelle() end,
+          function() return Suite.Echelle() end, function(v) Suite.PoserEchelle(v) end },
         { "case", function() return TR("Paramétrage par défaut", "Default setup") end,
           function() return Suite.ParDefaut() end, function(v) Suite.PoserParDefaut(v) end },
         { "choix", function() return TR("Fond de la fenêtre", "Window background") end,
