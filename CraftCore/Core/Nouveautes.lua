@@ -2,12 +2,24 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 5000001
+local VERSION = 5000002
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
     { cle = "s5.0", titre = "5.0 : la suite sort du jeu", periode = "05/12 au 06/12/2026", resume = "CalendarCore rejoint la suite : un agenda en jeu, préparé hors du jeu. Le site Forever SagaCore ouvre, avec Connecter mon jeu et Mes personnages, la web app qui montre vos personnages hors du jeu. L'app iPhone SagaCore Companion arrive bientôt.", versions = {
+        { v = "5.0.2", date = "06/12/2026", titre = "Toutes les langues, les cartes à la manette", blocs = {
+            { "h", "Toute la suite dans votre langue" },
+            { "li", "**Les 7 langues complètes** : allemand, espagnol, italien, russe et chinois ont maintenant tous les textes de tous les add-ons, réglages et messages compris. Près de 1 800 textes ont été ajoutés ou corrigés." },
+            { "h", "Les cartes à la manette" },
+            { "li", "**QuestCore** : sur la carte, le menu des zones, parcours et affichage fait partie de la page ; la croix l'atteint, et la carte glisse quand il n'y a plus rien dans ce sens." },
+            { "li", "**MapCore** : un viseur sur la carte. La croix le déplace et la carte glisse sous lui au bord ; A agit comme un clic gauche, X comme un clic droit, et pose un repère là où vous visez." },
+            { "h", "Fabrications (CraftCore)" },
+            { "li", "**Un panneau chez le maître de métier** : les recettes de vos objectifs qu'il enseigne, par métier et par rang, avec leur prix et « Tout apprendre » en haut. Les recettes apprises restent affichées, en vert." },
+            { "h", "Et aussi" },
+            { "li", "**QuestCore** : les traits de séparation des sous-parties vont jusqu'au bout, au même endroit que les autres." },
+            { "p", "Un bug ? Signalez-le : github.com/ForeverSagaCore/SagaCore/issues" },
+        } },
         { v = "5.0.1", date = "06/12/2026", titre = "Connectez votre jeu, une suite harmonisée", blocs = {
             { "h", "Connectez votre jeu au site Forever SagaCore" },
             { "li", "**Vos personnages, hors du jeu** : sur foreversagacore.pages.dev, la page **Connecter mon jeu** explique tout en une seule fois, sur Mac ou Windows. Ensuite, **Mes personnages** montre votre Hall de la gloire, vos quêtes, vos métiers, vos réputations et votre agenda, pour tous vos personnages, dans votre navigateur." },

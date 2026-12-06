@@ -10,6 +10,7 @@
 ## OptionalDeps: 00_Saga, CalendarCoreInbox, QuestCore, CraftCore, GloryCore, MapCore, LegacyCore
 ## SavedVariables: CalendarCoreDB, CoreSuiteDB
 
+Core\Traductions.lua
 Core\Socle.lua
 Core\Langue.lua
 Core\Suite.lua

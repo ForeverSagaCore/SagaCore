@@ -19,7 +19,9 @@ function NS.T(fr, en)
     local code = Langue()
     if code == "frFR" then return fr end
     local t = TRAD[code]
-    return (t and t[en]) or en
+    if t and t[en] then return t[en] end
+    if _G.CoreSuiteT then return _G.CoreSuiteT(fr, en, code) end
+    return en
 end
 
 TRAD.deDE = {

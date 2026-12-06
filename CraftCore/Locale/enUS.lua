@@ -1296,3 +1296,12 @@ L.PROG_REDO_PLAN_TIP = "Recomputes the plan from today : what is in your bags, t
 
 -- My orders: label of the "give to" dropdown (harmonisation).
 L.ORDER_CRAFTER_LABEL = "Crafter :"
+
+-- Panneau compagnon chez le maitre de metier.
+L.TRAINER_TITLE = "For my goals"
+L.TRAINER_LEARN_ALL = "Learn all (%s)"
+L.TRAINER_LEARN = "Learn"
+L.TRAINER_LEARNED = "Learned"
+L.TRAINER_AT_RANK = "at rank %d"
+L.TRAINER_DONE = "CraftCore : %d recipe(s) learned."
+L.TRAINER_NO_MONEY = "CraftCore : not enough gold for the rest."

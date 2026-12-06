@@ -10,6 +10,8 @@ local function Langue()
 end
 
 function NS.T(fr, en)
-    if Langue() == "frFR" then return fr end
+    local code = Langue()
+    if code == "frFR" then return fr end
+    if _G.CoreSuiteT then return _G.CoreSuiteT(fr, en, code) end
     return en or fr
 end

@@ -94,3 +94,9 @@ L.ADVICE = {
 L.CHARACTERS_NOTE = "Haz clic en un personaje para ver sus árboles."
 L.PAD_ZONE_IN = "Navegar por la página"
 L.PAD_ZONE_OUT = "Salir de la página"
+
+-- Textes ajoutes (traduction complete de la suite).
+L.TITLE = "LegacyCore"
+L.MENU_HELP = "Ayuda"
+L.MENU_FAMILY = "Mis personajes"
+L.MENU_LEGACY = "Legado"

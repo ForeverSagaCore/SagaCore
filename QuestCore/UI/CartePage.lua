@@ -1301,6 +1301,22 @@ end
 
 -- parent : la zone de la page ; basDroite : son coin bas droit ;
 -- menuParent, menuHaut : le menu de gauche et l'element sous lequel se poser.
+-- Le menu de la carte (bas du menu de gauche) : il fait partie du centre a
+-- la manette.
+function page.Menu() return menu end
+
+-- A la manette : fait glisser la carte d'un pas dans le sens de la croix
+-- (dx, dy : -1, 0 ou 1 ; dy = 1 vers le bas). Vrai si elle a bouge.
+function page.Glisser(dx, dy)
+    if not vue or not vue:IsVisible() or not vue.echelle then return false end
+    local avantX, avantY = decX, decY
+    local pas = 60
+    decX = decX - (dx or 0) * pas
+    decY = decY - (dy or 0) * pas
+    Disposer()
+    return decX ~= avantX or decY ~= avantY
+end
+
 function page.Rendre(parent, basDroite, menuParent, menuHaut)
     -- La fenetre reprend sa carte : fin du filigrane.
     if parent and vue and vue.filigrane then page.Filigrane(false) end

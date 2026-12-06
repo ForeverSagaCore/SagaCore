@@ -10,6 +10,7 @@
 ## OptionalDeps: CraftCore, QuestCore, MapCore, LegacyCore, AuraCore
 ## SavedVariables: PvPCoreDB, CoreSuiteDB
 
+Core\Traductions.lua
 Core\Socle.lua
 Core\Langue.lua
 Core\Suite.lua

@@ -149,6 +149,24 @@ local function ElementsDeLaPage(win)
     if page == "equipement" or page == "carte" then
         Parcourir(win.zoneFixe, liste, 1)
         Parcourir(win.bandeau, liste, 1)
+        -- Carte : son menu (zones, parcours, affichage) fait partie du centre,
+        -- et un repere hors de la partie visible de la carte ne se choisit pas.
+        local carte = NS.pageCarte
+        if page == "carte" and carte and carte.Menu then
+            Parcourir(carte.Menu(), liste, 1)
+            local cadres = { win.zoneFixe, win.zone, carte.Menu() }
+            local gardes = {}
+            for _, e in ipairs(liste) do
+                local x, y = e:GetCenter()
+                for _, c in ipairs(cadres) do
+                    local l, b, w, h = c and c:IsVisible() and c:GetRect()
+                    if l and x and x >= l and x <= l + w and y >= b and y <= b + h then
+                        table.insert(gardes, e) break
+                    end
+                end
+            end
+            liste = gardes
+        end
     elseif page == "reglages" then
         Parcourir(win.reglages, liste, 1)
     else
@@ -339,7 +357,10 @@ local function DeplacerVers(win, dx, dy)
         end
     end
     if not meilleur then
-        -- Plus rien dans ce sens : en haut ou en bas, la page defile.
+        -- Plus rien dans ce sens : la carte glisse ; ailleurs, en haut ou en
+        -- bas, la page defile.
+        local carte = NS.pageCarte
+        if NS.fenetre.Page() == "carte" and carte and carte.Glisser and carte.Glisser(dx, dy) then return end
         if dy ~= 0 then Defiler(win, dy) end
         return
     end
@@ -369,8 +390,10 @@ local function MontrerZone(win)
     -- a lui seul (Vue ou B pour en sortir).
     local S = NS.suite or _G.CoreSuite
     if S and S.ZoneExclusive then
+        local carte = NS.pageCarte
+        local aussi = (NS.fenetre.Page() == "carte" and carte and carte.Menu) and { win.zone, carte.Menu() } or nil
         S.ZoneExclusive("QuestCore", win, zone, enZone and zone ~= nil and zone:IsShown(),
-            { actif = function() return enZone end })
+            { actif = function() return enZone end, aussi = aussi })
     end
     if not enZone or not zone or not zone:IsShown() then cadre:Hide() return end
     cadre:ClearAllPoints()

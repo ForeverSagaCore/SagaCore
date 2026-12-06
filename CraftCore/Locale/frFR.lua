@@ -1295,3 +1295,12 @@ L.PROG_REDO_PLAN_TIP = "Recalcule le plan à partir d'aujourd'hui : ce qui est d
 
 -- Mes commandes : libelle de la liste « confier a » (ajout harmonisation).
 L.ORDER_CRAFTER_LABEL = "Fabricant :"
+
+-- Panneau compagnon chez le maitre de metier.
+L.TRAINER_TITLE = "Pour mes objectifs"
+L.TRAINER_LEARN_ALL = "Tout apprendre (%s)"
+L.TRAINER_LEARN = "Apprendre"
+L.TRAINER_LEARNED = "Apprise"
+L.TRAINER_AT_RANK = "au rang %d"
+L.TRAINER_DONE = "CraftCore : %d recette(s) apprise(s)."
+L.TRAINER_NO_MONEY = "CraftCore : pas assez d'or pour le reste."

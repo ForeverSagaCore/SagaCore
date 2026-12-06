@@ -1100,6 +1100,84 @@ function courrier.Deplacer(pas)
     if courrier.Actualiser then courrier.Actualiser() end
 end
 
+-- ---------------------------------------------------------------------------
+-- Chez un maitre de metier : les recettes de mes objectifs qu'il enseigne.
+-- ---------------------------------------------------------------------------
+
+local function Plier(nom) return string.lower(tostring(nom or "")) end
+
+-- { { id, nom, rang, metier, index, genre, cout, icone, faite } }, par
+-- metier puis par rang. Seulement ce que ce maitre enseigne de mes plans.
+function courrier.LeconsDuMaitre()
+    local nombre = NS.Appeler(NS.Lecture("GetNumTrainerServices")) or 0
+    local info = NS.Lecture("GetTrainerServiceInfo")
+    if not info or nombre == 0 then return {} end
+    local coutDe, iconeDe = NS.Lecture("GetTrainerServiceCost"), NS.Lecture("GetTrainerServiceIcon")
+    local services = {}
+    for i = 1, nombre do
+        local nom, _, genre = NS.Appeler(info, i)
+        if type(nom) == "string" and genre ~= "header" then services[Plier(nom)] = { index = i, genre = genre } end
+    end
+    local lignes, vus = {}, {}
+    local ok, objectifs = pcall(NS.suivi.Objectifs)
+    for _, o in ipairs(ok and objectifs or {}) do
+        local metier = (o.ligne and NS.recettes.NomDuMetier and NS.recettes.NomDuMetier(o.ligne)) or o.nom or ""
+        for _, a in ipairs(o.aApprendre or {}) do
+            local s = a.id and not vus[a.id] and services[Plier(a.nom)]
+            if s then
+                vus[a.id] = true
+                local l = { id = a.id, nom = a.nom, rang = a.rang, metier = metier, index = s.index, genre = s.genre,
+                    faite = a.appris == true or s.genre == "used" }
+                if coutDe then l.cout = NS.Appeler(coutDe, s.index) end
+                if iconeDe then l.icone = NS.Appeler(iconeDe, s.index) end
+                table.insert(lignes, l)
+            end
+        end
+    end
+    table.sort(lignes, function(a, b)
+        if a.metier ~= b.metier then return a.metier < b.metier end
+        if (a.rang or 0) ~= (b.rang or 0) then return (a.rang or 0) < (b.rang or 0) end
+        return a.nom < b.nom
+    end)
+    return lignes
+end
+
+-- Apprend ces recettes chez le maitre ouvert, tant que l'or suffit. Du
+-- dernier rang de la liste au premier : un achat ne decale jamais les
+-- suivants.
+function courrier.Apprendre(lignes)
+    local acheter = NS.Lecture("BuyTrainerService")
+    if not acheter then return end
+    local liste = {}
+    for _, l in ipairs(lignes or {}) do if l.index and l.genre == "available" then table.insert(liste, l) end end
+    table.sort(liste, function(a, b) return a.index > b.index end)
+    local argent = NS.Appeler(_G.GetMoney) or 0
+    local n, manque = 0, false
+    for _, l in ipairs(liste) do
+        if (l.cout or 0) <= argent then
+            local ok = pcall(acheter, l.index)
+            if ok then n = n + 1 argent = argent - (l.cout or 0) end
+        else
+            manque = true
+        end
+    end
+    if n > 0 then courrier.Statut(string.format(L().TRAINER_DONE, n)) end
+    if manque then courrier.Statut(L().TRAINER_NO_MONEY) end
+    courrier.Actualiser()
+end
+
+do
+    local f = CreateFrame("Frame")
+    for _, e in ipairs({ "TRAINER_SHOW", "TRAINER_UPDATE", "TRAINER_CLOSED" }) do pcall(f.RegisterEvent, f, e) end
+    f:SetScript("OnEvent", function(_, e)
+        if e == "TRAINER_CLOSED" then courrier.Ferme("maitre") return end
+        -- Seulement chez un maitre de metier, jamais chez un maitre de classe.
+        local metier = NS.Lecture("IsTradeskillTrainer")
+        if not (metier and NS.Appeler(metier)) then courrier.Ferme("maitre") return end
+        if e == "TRAINER_SHOW" or lieu ~= "maitre" then courrier.Ouvert("maitre") else courrier.Actualiser() end
+    end)
+end
+
 function courrier.PreparerEnvoi(envoi)
     local ok, souci = pcall(PreparerEnvoi, envoi)
     if not ok then enCours = false Lacher() NS.base.NoterIncident("preparation d'envoi", souci) end
@@ -1142,8 +1220,9 @@ local FENETRES = {
     encheres = { "AuctionHouseFrame" },
     marchand = { "MerchantFrame" },
     echange = { "TradeFrame" },
+    maitre = { "ClassTrainerFrame" },
 }
-local ECART = { banque = 48, courrier = 8, encheres = 8, marchand = 8, echange = 8 }
+local ECART = { banque = 48, courrier = 8, encheres = 8, marchand = 8, echange = 8, maitre = 8 }
 
 -- Les fenetres de CraftCore autour du panneau ont leur infobulle a la place
 -- fixe de la suite (contre le bord de la fenetre), jamais collee a
@@ -2251,6 +2330,38 @@ local function Remplir(plan)
             end
         end
     end
+    -- Chez un maitre de metier : les recettes de mes objectifs qu'il
+    -- enseigne, par metier et par rang. Apprises : la ligne reste, en vert.
+    if lieu == "maitre" then
+        local okL, lecons = pcall(courrier.LeconsDuMaitre)
+        lecons = okL and lecons or {}
+        if #lecons > 0 then
+            vide = false
+            local dispo, total = {}, 0
+            for _, l in ipairs(lecons) do
+                if l.genre == "available" then table.insert(dispo, l) total = total + (l.cout or 0) end
+            end
+            Espacer()
+            Titre(L().TRAINER_TITLE)
+            -- L'action en haut : tout ce qui s'apprend ici, maintenant.
+            local b = Action(string.format(L().TRAINER_LEARN_ALL, Monnaie(total)), function() courrier.Apprendre(dispo) end)
+            if #dispo == 0 then b:SetEnabled(false) end
+            local metier
+            for _, l in ipairs(lecons) do
+                if l.metier ~= metier then metier = l.metier Section(metier) end
+                local droite
+                if l.faite then droite = EnCouleur(L().TRAINER_LEARNED, VERT_FAIT)
+                elseif l.genre == "available" then droite = Monnaie(l.cout or 0)
+                else droite = "|cff" .. GRIS .. string.format(L().TRAINER_AT_RANK, l.rang or 0) .. "|r" end
+                local lecon = l
+                LigneTableau(nil, { { droite, COL_PRIX } },
+                    { libelle = L().TRAINER_LEARN, actif = l.genre == "available" and not l.faite, cle = l.id,
+                      auClic = function() courrier.Apprendre({ lecon }) end },
+                    nil, nil, l.faite and EnCouleur(l.nom, VERT_FAIT) or ("|cffffffff" .. l.nom .. "|r"))
+                if l.icone then panneau.icones[ni]:SetTexture(l.icone) end
+            end
+        end
+    end
     if lieu == "marchand" then
         local okA, achats = pcall(courrier.AchatsMarchand)
         achats = okA and achats or {}
@@ -2498,7 +2609,7 @@ local function Pertinent()
         local envoi = _G.SendMailFrame
         return envoi and envoi.IsVisible and envoi:IsVisible()
     end
-    return lieu == "banque" or lieu == "encheres" or lieu == "marchand" or lieu == "echange"
+    return lieu == "banque" or lieu == "encheres" or lieu == "marchand" or lieu == "echange" or lieu == "maitre"
 end
 
 -- Redessine le panneau, ou le cache s'il n'y a rien a faire ici.

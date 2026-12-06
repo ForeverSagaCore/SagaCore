@@ -8,6 +8,7 @@
 ## OptionalDeps: QuestCore, CraftCore, MapCore
 ## SavedVariables: LegacyCoreDB, CoreSuiteDB
 
+Core\Traductions.lua
 Locale\enUS.lua
 Locale\frFR.lua
 Locale\deDE.lua

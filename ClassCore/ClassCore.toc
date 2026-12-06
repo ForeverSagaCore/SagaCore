@@ -10,6 +10,7 @@
 ## OptionalDeps: QuestieDB, CraftCore, QuestCore, MapCore, LegacyCore, AuraCore, PvPCore, GloryCore
 ## SavedVariables: ClassCoreDB, CoreSuiteDB
 
+Core\Traductions.lua
 Core\Socle.lua
 Core\Langue.lua
 Core\Suite.lua

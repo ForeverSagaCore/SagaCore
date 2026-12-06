@@ -215,6 +215,10 @@ local function DeplacerVers(dx, dy)
     if #liste == 0 then Relacher() return end
     local depart = focus and focus:IsVisible() and Boite(focus)
     if not depart then Choisir(liste[#liste]) return end
+    -- Sur le viseur, la croix le deplace (la carte glisse au bord) ; elle ne
+    -- passe aux boutons qu'au bord d'une carte qui ne glisse plus.
+    local carte = NS.pageCarte
+    if carte.ViseurDeplacer and focus == (carte.Viseur and carte.Viseur(true)) and carte.ViseurDeplacer(dx, dy) then return end
     local meilleur, scoreMin
     for _, e in ipairs(liste) do
         local b = e ~= focus and Boite(e)
@@ -256,6 +260,8 @@ local function Lisere()
     if S and S.ZoneExclusive then
         S.ZoneExclusive("MapCore", cadre, cadre.droite, enZone, { actif = function() return enZone end })
     end
+    -- Le viseur de la carte, seulement quand on controle le centre.
+    if NS.pageCarte.Viseur then NS.pageCarte.Viseur(enZone and ManetteActive()) end
     if not enZone then c:Hide() return end
     c:ClearAllPoints()
     c:SetPoint("TOPLEFT", cadre.droite, "TOPLEFT", -6, 6)

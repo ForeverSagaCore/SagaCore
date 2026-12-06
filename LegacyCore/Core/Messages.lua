@@ -79,8 +79,11 @@ local TEXTES = {
 local function TX(cle)
     local S = _G.CoreSuite
     local langue = S and S.Langue and S.Langue() or "enUS"
-    local t = TEXTES[langue] or TEXTES.enUS
-    return t[cle] or TEXTES.enUS[cle] or cle
+    local t = TEXTES[langue]
+    if t and t[cle] then return t[cle] end
+    local en = TEXTES.enUS[cle]
+    if en and _G.CoreSuiteT then return _G.CoreSuiteT(nil, en, langue) end
+    return en or cle
 end
 M.TX = TX
 

@@ -136,6 +136,7 @@ TITRES = {
     "4.0.13": "Fin des actions interdites en boucle, prix et zones des matières",
     "5.0.0": "CalendarCore, le site et la web app compagnon",
     "5.0.1": "Connectez votre jeu, une suite harmonisée",
+    "5.0.2": "Toutes les langues, les cartes à la manette",
 }
 
 # Versions sans fichier de notes : ce qu'elles ont apporte.

@@ -9,6 +9,7 @@
 ## AddonCompartmentFunc: CraftCore_OnAddonCompartmentClick
 
 # Traductions avant le reste, enUS sert de repli pour toute clé manquante.
+Core\Traductions.lua
 Locale\enUS.lua
 Locale\frFR.lua
 Locale\deDE.lua

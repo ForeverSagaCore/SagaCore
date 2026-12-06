@@ -94,3 +94,9 @@ L.ADVICE = {
 L.CHARACTERS_NOTE = "Щёлкните персонажа, чтобы увидеть его деревья."
 L.PAD_ZONE_IN = "Управлять страницей"
 L.PAD_ZONE_OUT = "Выйти со страницы"
+
+-- Textes ajoutes (traduction complete de la suite).
+L.TITLE = "LegacyCore"
+L.MENU_HELP = "Помощь"
+L.MENU_FAMILY = "Мои персонажи"
+L.MENU_LEGACY = "Наследие"

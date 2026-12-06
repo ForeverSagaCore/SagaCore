@@ -155,6 +155,7 @@ local langue = (GetLocale and GetLocale()) or "enUS"
 local libelles = LIBELLES_TOUCHES[langue] or LIBELLES_TOUCHES.enUS
 BINDING_HEADER_CRAFTCORE = "CraftCore"
 for cle, texte in pairs(libelles) do
+    if not LIBELLES_TOUCHES[langue] and _G.CoreSuiteT then texte = _G.CoreSuiteT(nil, texte, langue) end
     _G["BINDING_NAME_CRAFTCORE_" .. cle] = texte
 end
 

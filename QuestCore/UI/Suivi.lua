@@ -388,7 +388,7 @@ local function Poser(index, y, texte, options)
     if options.miniFilet then y = y + 9 end
     l.separateur:ClearAllPoints()
     l.separateur:SetPoint("BOTTOMLEFT", l, "TOPLEFT", 0, options.miniFilet and 4 or 7)
-    l.separateur:SetPoint("BOTTOMRIGHT", l, "TOPRIGHT", options.miniFilet and -40 or 0, options.miniFilet and 4 or 7)
+    l.separateur:SetPoint("BOTTOMRIGHT", l, "TOPRIGHT", 0, options.miniFilet and 4 or 7)
     l.separateur:SetColorTexture(0.8, 0.65, 0.35, options.miniFilet and 0.22 or 0.35)
     l.separateur:SetShown(options.separateur == true or options.miniFilet == true)
     l:ClearAllPoints()

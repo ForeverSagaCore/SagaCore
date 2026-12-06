@@ -94,3 +94,9 @@ L.ADVICE = {
 L.CHARACTERS_NOTE = "点击角色以查看其天赋树。"
 L.PAD_ZONE_IN = "浏览页面"
 L.PAD_ZONE_OUT = "离开页面"
+
+-- Textes ajoutes (traduction complete de la suite).
+L.TITLE = "LegacyCore"
+L.MENU_HELP = "帮助"
+L.MENU_FAMILY = "我的角色"
+L.MENU_LEGACY = "传承"

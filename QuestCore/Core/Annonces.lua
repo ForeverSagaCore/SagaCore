@@ -6,6 +6,7 @@ local FR = (GetLocale and GetLocale() == "frFR")
 local function T(fr, en)
     local S = _G.CoreSuite
     local langue = S and S.Langue and S.Langue()
+    if langue and _G.CoreSuiteT then return _G.CoreSuiteT(fr, en, langue) end
     if langue then return langue == "frFR" and fr or en end
     return FR and fr or en
 end

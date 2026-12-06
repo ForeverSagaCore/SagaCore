@@ -1021,6 +1021,163 @@ local function CurseurDansClip()
     return x / s - (vue.clip:GetLeft() or 0), (vue.clip:GetTop() or 0) - y / s
 end
 
+-- Un clic sur la carte, en (x, y) depuis le coin haut gauche de la vue :
+-- souris, ou viseur de la manette.
+function page.CliquerCarte(bouton, x, y)
+    if not (vue and vue.largeur and vue.echelle) then return end
+    -- Clic gauche sur un continent ou le monde : on descend dans la zone.
+    if bouton == "LeftButton" then
+        local info = NS.Appeler(NS.Lecture("C_Map.GetMapInfo"), vue.idCarte)
+        if type(info) == "table" and (info.mapType or 9) <= 2 then
+            local u = (x - decX) / (vue.largeur * vue.echelle)
+            local v = (y - decY) / (vue.hauteur * vue.echelle)
+            local sous = NS.Appeler(NS.Lecture("C_Map.GetMapInfoAtPosition"), vue.idCarte, u, v)
+            if type(sous) == "table" and sous.mapID and sous.mapID ~= vue.idCarte then
+                carteChoisie = sous.mapID
+                page.Rendre()
+            end
+        end
+        return
+    end
+    -- Clic droit : un repere, la ou l'on clique.
+    if bouton == "RightButton" then
+        local u = (x - decX) / (vue.largeur * vue.echelle)
+        local v = (y - decY) / (vue.hauteur * vue.echelle)
+        if u >= 0 and u <= 1 and v >= 0 and v <= 1 then
+            -- Un brouillon : rien n'est garde avant Enregistrer.
+            page.Editer({ carte = vue.idCarte, x = u, y = v, icone = 1, rayon = 0, note = "", nouveau = true })
+        end
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- Viseur de la manette : un curseur sur la carte. La croix le deplace ; au
+-- bord, la carte glisse dessous ; quand elle ne peut plus glisser, la croix
+-- repasse aux boutons autour. A agit comme le clic gauche, X comme le clic
+-- droit, sur le repere vise ou sur la carte (X y pose un repere).
+-- ---------------------------------------------------------------------------
+
+local PAS_VISEUR = 14
+
+-- Le repere sous le viseur : un bouton de la toile, montre et cliquable,
+-- dont le cadre contient le centre du viseur.
+local function SousLeViseur()
+    local vis = vue and vue.viseur
+    if not (vis and vis:IsVisible()) then return nil end
+    local cx, cy = vis:GetCenter()
+    if not cx then return nil end
+    local ev = vis:GetEffectiveScale() or 1
+    cx, cy = cx * ev, cy * ev
+    local meilleur, aire
+    local function Voir(c, profondeur)
+        if profondeur > 4 then return end
+        for _, e in ipairs({ c:GetChildren() }) do
+            if e:IsVisible() then
+                local l, b, w, h = e:GetRect()
+                local es = e:GetEffectiveScale() or 1
+                local actif = (not e.IsMouseEnabled or e:IsMouseEnabled())
+                    and (e:GetScript("OnMouseUp") or e:GetScript("OnClick"))
+                if actif and l and cx >= l * es and cx <= (l + w) * es and cy >= b * es and cy <= (b + h) * es then
+                    local a = w * h * es * es
+                    if not aire or a < aire then meilleur, aire = e, a end
+                end
+                Voir(e, profondeur + 1)
+            end
+        end
+    end
+    Voir(vue.toile, 1)
+    return meilleur
+end
+
+local function Survoler(e)
+    local vis = vue.viseur
+    if vis.survole == e then return end
+    if vis.survole then
+        local quitter = vis.survole:GetScript("OnLeave")
+        if quitter then pcall(quitter, vis.survole) end
+    end
+    vis.survole = e
+    if e then
+        local entrer = e:GetScript("OnEnter")
+        if entrer then pcall(entrer, e) end
+    end
+end
+
+local function PoserViseur()
+    local vis = vue.viseur
+    vis:ClearAllPoints()
+    vis:SetPoint("CENTER", vue.clip, "TOPLEFT", vis.x, -vis.y)
+    Survoler(SousLeViseur())
+end
+
+-- Montre ou cache le viseur (au milieu de la carte a chaque entree).
+function page.Viseur(oui)
+    if not vue or not vue.clip then return nil end
+    local vis = vue.viseur
+    if not vis then
+        vis = CreateFrame("Button", nil, vue.clip)
+        vis:SetSize(28, 28)
+        vis:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        local t = vis:CreateTexture(nil, "OVERLAY")
+        t:SetAllPoints()
+        t:SetTexture("Interface\\Cursor\\Crosshairs")
+        vis:SetScript("OnClick", function(_, bouton) page.ViseurAgir(bouton) end)
+        vis:SetScript("OnEnter", function() Survoler(SousLeViseur()) end)
+        vis:SetScript("OnLeave", function() Survoler(nil) end)
+        vis:Hide()
+        vue.viseur = vis
+    end
+    vis:SetFrameLevel((vue.toile:GetFrameLevel() or 1) + 40)
+    if oui and vue.largeur then
+        if not vis:IsShown() then
+            vis.x, vis.y = (vue.clip:GetWidth() or 0) / 2, (vue.clip:GetHeight() or 0) / 2
+        end
+        vis:Show()
+        PoserViseur()
+    else
+        if vis:IsShown() then Survoler(nil) end
+        vis:Hide()
+    end
+    return vis
+end
+
+-- La croix sur le viseur. Vrai s'il a bouge ou si la carte a glisse ; faux
+-- au bord d'une carte qui ne peut plus glisser (la croix passe aux boutons).
+function page.ViseurDeplacer(dx, dy)
+    local vis = vue and vue.viseur
+    if not (vis and vis:IsShown()) then return false end
+    local w, h = vue.clip:GetWidth() or 0, vue.clip:GetHeight() or 0
+    local m = 10
+    local nx, ny = vis.x + dx * PAS_VISEUR, vis.y + dy * PAS_VISEUR
+    if nx >= m and nx <= w - m and ny >= m and ny <= h - m then
+        vis.x, vis.y = nx, ny
+        PoserViseur()
+        return true
+    end
+    -- Au bord : la carte glisse sous le viseur.
+    local avantX, avantY = decX, decY
+    decX = decX - dx * PAS_VISEUR * 2
+    decY = decY - dy * PAS_VISEUR * 2
+    Disposer()
+    PoserViseur()
+    return decX ~= avantX or decY ~= avantY
+end
+
+-- A ou X sur le viseur : le repere vise, sinon la carte a cet endroit.
+function page.ViseurAgir(bouton)
+    local vis = vue and vue.viseur
+    if not (vis and vis:IsShown()) then return end
+    bouton = bouton or "LeftButton"
+    local e = SousLeViseur()
+    if e then
+        local haut = e:GetScript("OnMouseUp")
+        if haut then pcall(haut, e, bouton) end
+        if bouton == "LeftButton" and e:GetScript("OnClick") and e.Click then e:Click(bouton) end
+        return
+    end
+    page.CliquerCarte(bouton, vis.x, vis.y)
+end
+
 -- Carte parente (ville -> zone -> continent -> monde), ou nil.
 local function CarteParente(id)
     local info = id and NS.Appeler(NS.Lecture("C_Map.GetMapInfo"), id)
@@ -1152,34 +1309,10 @@ local function Construire(parent, basDroite)
     clip:SetScript("OnMouseUp", function(_, bouton)
         local saisie = vue.saisie
         vue.saisie = nil
-        -- Simple clic gauche (sans glisser) sur un continent ou le monde : on
-        -- descend dans la zone cliquee.
-        if bouton == "LeftButton" and saisie and vue.largeur and vue.echelle then
-            local x, y = CurseurDansClip()
-            if math.abs(x - saisie.x) < 4 and math.abs(y - saisie.y) < 4 then
-                local info = NS.Appeler(NS.Lecture("C_Map.GetMapInfo"), vue.idCarte)
-                if type(info) == "table" and (info.mapType or 9) <= 2 then
-                    local u = (x - decX) / (vue.largeur * vue.echelle)
-                    local v = (y - decY) / (vue.hauteur * vue.echelle)
-                    local sous = NS.Appeler(NS.Lecture("C_Map.GetMapInfoAtPosition"), vue.idCarte, u, v)
-                    if type(sous) == "table" and sous.mapID and sous.mapID ~= vue.idCarte then
-                        carteChoisie = sous.mapID
-                        page.Rendre()
-                        return
-                    end
-                end
-            end
-        end
-        -- Clic droit : un repere, la ou l'on clique.
-        if bouton == "RightButton" and vue.largeur and vue.echelle then
-            local x, y = CurseurDansClip()
-            local u = (x - decX) / (vue.largeur * vue.echelle)
-            local v = (y - decY) / (vue.hauteur * vue.echelle)
-            if u >= 0 and u <= 1 and v >= 0 and v <= 1 then
-                -- Un brouillon : rien n'est garde avant Enregistrer.
-                page.Editer({ carte = vue.idCarte, x = u, y = v, icone = 1, rayon = 0, note = "", nouveau = true })
-            end
-        end
+        local x, y = CurseurDansClip()
+        -- Un glisser n'est pas un clic.
+        if bouton == "LeftButton" and not (saisie and math.abs(x - saisie.x) < 4 and math.abs(y - saisie.y) < 4) then return end
+        page.CliquerCarte(bouton, x, y)
     end)
     vue.clip = clip
 

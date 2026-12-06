@@ -17,6 +17,7 @@
 ## OptionalDeps: CraftCore, QuestCore, MapCore, LegacyCore
 ## SavedVariables: AuraCoreDB, CoreSuiteDB
 
+Core\Traductions.lua
 Core\Socle.lua
 Locale\Traductions.lua
 Core\Suite.lua

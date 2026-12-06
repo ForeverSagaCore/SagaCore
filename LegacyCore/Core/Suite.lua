@@ -226,7 +226,7 @@ if not _G.SagaCoreUnifieur then
     end)
 end
 
-local VERSION = 171
+local VERSION = 172
 
 local Suite = _G.CoreSuite
 if Suite and (Suite.version or 0) >= VERSION then
@@ -2370,12 +2370,12 @@ function Suite.RendreReglagesGeneraux()
         if M then c.messages:Show() else c.messages:Hide() end
     end
     if c.macros then
-        c.macros:SetText(Suite.Langue() == "frFR" and "Macros et raccourcis" or "Macros and shortcuts")
+        c.macros:SetText(((_G.CoreSuiteT and _G.CoreSuiteT("Macros et raccourcis", "Macros and shortcuts", Suite.Langue())) or (Suite.Langue() == "frFR" and "Macros et raccourcis" or "Macros and shortcuts")))
         -- Les macros restent privees pour l'instant.
         c.macros:SetShown(Suite.Prive())
     end
     if c.interface then
-        c.interface:SetText(Suite.Langue() == "frFR" and "Réglage de l'interface" or "Interface setup")
+        c.interface:SetText(((_G.CoreSuiteT and _G.CoreSuiteT("Réglage de l'interface", "Interface setup", Suite.Langue())) or (Suite.Langue() == "frFR" and "Réglage de l'interface" or "Interface setup")))
         c.interface:ClearAllPoints()
         c.interface:SetPoint("TOPLEFT", (c.macros and c.macros:IsShown()) and c.macros or c.messages, "BOTTOMLEFT", 0, -8)
     end
@@ -2432,7 +2432,7 @@ end
 -- commandes (cadre.lignesDeCommandes : { { touche, ce que ca fait } }).
 -- ---------------------------------------------------------------------------
 do
-    local function TRi(fr, en) return Suite.Langue() == "frFR" and fr or en end
+    local function TRi(fr, en) return _G.CoreSuiteT and _G.CoreSuiteT(fr, en, Suite.Langue()) or (Suite.Langue() == "frFR" and fr or en) end
     local function T2(t)
         if type(t) ~= "table" then return t or "" end
         return Suite.Langue() == "frFR" and (t.fr or t[1] or "") or (t.en or t[2] or t.fr or t[1] or "")
@@ -5538,7 +5538,7 @@ end
 --   B                  liberer : la manette revient au jeu
 -- ---------------------------------------------------------------------------
 
-local function TR(fr, en) return Suite.Langue() == "frFR" and fr or en end
+local function TR(fr, en) return _G.CoreSuiteT and _G.CoreSuiteT(fr, en, Suite.Langue()) or (Suite.Langue() == "frFR" and fr or en) end
 local SUIVIS = { "CraftCoreSuivi", "QuestCoreSuivi", "TradeCoreSuivi" }
 local OUVRIR_SUIVI = {
     CraftCoreSuivi = function() local a = _G.CraftCoreAPI if a and a.BasculerSuivi then pcall(a.BasculerSuivi) end end,
@@ -6128,7 +6128,7 @@ end
 -- Un petit bouton rond, deplacable, ouvre le panneau des raccourcis : un clic
 -- (ou A) lance l'action, sans macro.
 
-local function TR(fr, en) return Suite.Langue() == "frFR" and fr or en end
+local function TR(fr, en) return _G.CoreSuiteT and _G.CoreSuiteT(fr, en, Suite.Langue()) or (Suite.Langue() == "frFR" and fr or en) end
 
 local function Api(nom, fonction, ...)
     local api = _G[nom]
