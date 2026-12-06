@@ -12,9 +12,13 @@ local L = NS.L
 
 local TUILE = 256
 local ZOOM_MAX = 6
-local HAUT_TITRE = 30
--- Sous la carte : la rangee de filtres (et des services), puis l'aide.
-local BAS_CARTE = 50
+-- En haut : la ligne du titre (titre a gauche, ses boutons a droite, filet
+-- dessous), puis l'explication de la page, sur une ligne.
+local HAUT_LIGNE_TITRE = 26
+local HAUT_EXPLICATION = 14
+local HAUT_TITRE = HAUT_LIGNE_TITRE + 4 + HAUT_EXPLICATION + 4
+-- Sous la carte : la rangee de filtres (et des services).
+local BAS_CARTE = 40
 local ALPHA_COURSE = 0.05
 local COULEURS_TRAJET = { { 1, 0.82, 0 }, { 0.45, 0.8, 1 }, { 0.5, 0.95, 0.4 }, { 0.82, 0.55, 1 } }
 
@@ -25,6 +29,14 @@ local zoom, decX, decY = 1, 0, 0
 local derniereCarte
 
 local function Lecture(chemin) return NS.Lecture(chemin) end
+
+-- Un appel sous filet qui laisse une trace s'il echoue (jamais d'echec
+-- silencieux) : l'incident est note, la page continue.
+local function Essayer(quoi, fonction, ...)
+    local ok, souci = pcall(fonction, ...)
+    if not ok then NS.base.NoterIncident(quoi, souci) end
+    return ok
+end
 
 local function Reglages()
     local g = NS.base.ReglagesGeneraux()
@@ -61,7 +73,7 @@ end
 
 local function Bouton(parent, texte, largeurMin)
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-    b:SetHeight(20)
+    b:SetHeight(NS.charte.HAUTEUR_BOUTON or 22)
     b:SetText(texte or "")
     b:SetWidth(math.max(largeurMin or 40, (b.GetTextWidth and b:GetTextWidth() or 40) + 24))
     return b
@@ -1085,9 +1097,31 @@ local function Construire(parent, basDroite)
     vue:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
     vue:SetPoint("BOTTOMRIGHT", basDroite, "BOTTOMRIGHT", 0, 0)
 
-    -- Nom de la zone, centre au-dessus de la carte, comme la carte du jeu.
-    vue.titre = vue:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    vue.titre:SetPoint("TOP", vue, "TOP", 0, -4)
+    -- La ligne du titre, comme celle des autres pages de la suite (et du
+    -- panneau des itineraires) : le nom de la zone a gauche, toujours a la
+    -- meme place, dans le gabarit des titres (charte.TitreDeSection), son
+    -- filet dessous ; ses boutons d'action a droite, sur la meme ligne.
+    vue.ligneTitre = CreateFrame("Frame", nil, vue)
+    vue.ligneTitre:SetPoint("TOPLEFT", vue, "TOPLEFT", 0, 0)
+    vue.ligneTitre:SetPoint("TOPRIGHT", vue, "TOPRIGHT", 0, 0)
+    vue.ligneTitre:SetHeight(HAUT_LIGNE_TITRE)
+    vue.titre = vue.ligneTitre:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    vue.titre:SetPoint("LEFT", vue.ligneTitre, "LEFT", 2, 0)
+    vue.titre:SetJustifyH("LEFT")
+    vue.titre:SetWordWrap(false)
+    vue.filetTitre = vue.ligneTitre:CreateTexture(nil, "ARTWORK")
+    NS.charte.Filet(vue.filetTitre, vue.ligneTitre)
+    -- Le filet part du debut du titre (2) : rien ne depasse a gauche.
+    vue.filetTitre:ClearAllPoints()
+    vue.filetTitre:SetPoint("BOTTOMLEFT", vue.ligneTitre, "BOTTOMLEFT", 2, 0)
+    vue.filetTitre:SetPoint("BOTTOMRIGHT", vue.ligneTitre, "BOTTOMRIGHT", -8, 0)
+    -- L'explication de la page, juste sous le titre, sur une ligne.
+    vue.aide = vue:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    vue.aide:SetPoint("TOPLEFT", vue.ligneTitre, "BOTTOMLEFT", 2, -4)
+    vue.aide:SetPoint("RIGHT", vue, "RIGHT", -8, 0)
+    vue.aide:SetJustifyH("LEFT")
+    vue.aide:SetWordWrap(false)
+    vue.aide:SetText(NS.L.HELP)
 
     local ok, bord = pcall(CreateFrame, "Frame", nil, vue, "BackdropTemplate")
     bord = ok and bord or CreateFrame("Frame", nil, vue)
@@ -1155,7 +1189,7 @@ local function Construire(parent, basDroite)
     toile.tuiles, toile.revelees, toile.explorees = {}, {}, {}
     vue.reperes, vue.enService = {}, 0
 
-    vue.vide = bord:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+    vue.vide = bord:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     vue.vide:SetPoint("CENTER")
     vue.vide:Hide()
 
@@ -1165,39 +1199,22 @@ local function Construire(parent, basDroite)
     vue.allerA:SetFrameLevel(toile:GetFrameLevel() + 30)
     vue.allerA:Hide()
 
-    -- Dans un donjon : l'outil de donjon choisi (Donjon Journal...), ouvert
-    -- seulement sur ce clic. "Changer d'outil" quand il y en a plusieurs.
-    vue.outil = Bouton(bord, "", 60)
-    vue.outil:SetPoint("TOPLEFT", bord, "TOPLEFT", 8, -34)
-    vue.outil:SetFrameLevel(toile:GetFrameLevel() + 30)
-    vue.outil:SetScript("OnClick", function() page.OuvrirOutilDonjon() end)
-    vue.outil:Hide()
-    vue.outilChanger = Bouton(bord, L.PLAN_TOOL_CHANGE, 60)
-    vue.outilChanger:SetPoint("LEFT", vue.outil, "RIGHT", 4, 0)
-    vue.outilChanger:SetFrameLevel(toile:GetFrameLevel() + 30)
-    vue.outilChanger:SetScript("OnClick", function()
-        local S = NS.suite or _G.CoreSuite
-        if S and S.OutilDonjonSuivant then S.OutilDonjonSuivant() end
-        page.Rendre()
-    end)
-    vue.outilChanger:Hide()
+    -- Dans un donjon : les outils de donjon installes (Donjon Journal...),
+    -- un bouton visible chacun sur la ligne du titre (voir RendrePlan) ;
+    -- rien ne s'ouvre sans ce clic.
+    vue.outils = {}
 
     -- La tournee de recolte, sur la ligne du titre, a droite : son nombre
     -- de lieux, Guider (ou Arreter) et Effacer.
-    vue.tourEffacer = Bouton(vue, L.FARM_CLEAR, 60)
-    vue.tourEffacer:SetPoint("BOTTOMRIGHT", bord, "TOPRIGHT", 0, 6)
+    vue.tourEffacer = Bouton(vue.ligneTitre, L.FARM_CLEAR, 60)
+    vue.tourEffacer:SetPoint("RIGHT", vue.ligneTitre, "RIGHT", -8, 2)
     vue.tourEffacer:SetScript("OnClick", function() page.EffacerTournee() end)
-    vue.tourGuider = Bouton(vue, L.FARM_GUIDE, 60)
+    vue.tourGuider = Bouton(vue.ligneTitre, L.FARM_GUIDE, 60)
     vue.tourGuider:SetPoint("RIGHT", vue.tourEffacer, "LEFT", -6, 0)
     vue.tourGuider:SetScript("OnClick", function() page.BasculerTournee() end)
-    vue.tourInfo = vue:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    vue.tourInfo = vue.ligneTitre:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     vue.tourInfo:SetPoint("RIGHT", vue.tourGuider, "LEFT", -10, 0)
     vue.tourEffacer:Hide() vue.tourGuider:Hide() vue.tourInfo:Hide()
-
-    -- Aide, sous la carte.
-    vue.aide = vue:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    vue.aide:SetPoint("BOTTOM", vue, "BOTTOM", 0, 2)
-    vue.aide:SetText(NS.L.HELP)
 
     -- Filtres de la suite, sous la carte : quetes, a tuer, butin, objets,
     -- recolte, reperes.
@@ -1596,14 +1613,26 @@ local function PoserReperes(idCarte)
                 b:SetScript("OnLeave", function() GameTooltip:Hide() end)
                 vue.persos[vue.nPersos] = b
             end
-            local coords = _G.CLASS_ICON_TCOORDS and p.classe and _G.CLASS_ICON_TCOORDS[p.classe]
-            b.icone:SetTexture("Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES")
-            if coords then b.icone:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
-            else b.icone:SetTexCoord(0, 1, 0, 1) end
+            -- L'icone ronde de classe de la suite (celle de la recherche de
+            -- groupe) ; sinon l'embleme carre du jeu dans son anneau.
+            local S = NS.suite or _G.CoreSuite
+            if S and S.IconeRondeDeClasse and S.IconeRondeDeClasse(b.icone, p.classe) then
+                b.anneau:Hide()
+            else
+                if S and S.RetirerRond then S.RetirerRond(b.icone) end
+                local coords = _G.CLASS_ICON_TCOORDS and p.classe and _G.CLASS_ICON_TCOORDS[p.classe]
+                b.icone:SetTexture("Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES")
+                if coords then b.icone:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+                else b.icone:SetTexCoord(0, 1, 0, 1) end
+                b.anneau:Show()
+            end
             local perso = p
             b:SetScript("OnEnter", function(self)
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                GameTooltip:SetText(NS.NomCourt(perso.cle), 1, 0.82, 0)
+                -- Son nom a la couleur exacte de sa classe, comme partout.
+                local c = _G.RAID_CLASS_COLORS and perso.classe and _G.RAID_CLASS_COLORS[perso.classe]
+                if c then GameTooltip:SetText(NS.NomCourt(perso.cle), c.r, c.g, c.b)
+                else GameTooltip:SetText(NS.NomCourt(perso.cle), 1, 0.82, 0) end
                 if perso.niveau then GameTooltip:AddLine(string.format(NS.L.CHAR_LEVEL, perso.niveau), 1, 1, 1) end
                 if perso.foyer then GameTooltip:AddLine(string.format(NS.L.CHAR_HEARTH, perso.foyer), 1, 1, 1) end
                 if perso.quand then
@@ -1663,30 +1692,22 @@ function page.Remonter()
 end
 function page.Menu() return menu end
 
+-- Une ligne du menu de gauche : le modele commun de la suite
+-- (Suite.LigneDeMenu : icone 16, texte, survol et selection), plus une case
+-- calee a droite pour les lignes qui en ont une.
 local function LigneMenu(rang)
     menu.lignes = menu.lignes or {}
     local l = menu.lignes[rang]
     if l then return l end
-    l = CreateFrame("Button", nil, menu.liste)
-    l:SetHeight(22)
-    l:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-    l.fond = l:CreateTexture(nil, "BACKGROUND")
-    l.fond:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-    l.fond:SetBlendMode("ADD")
-    l.fond:SetAllPoints()
+    local S = NS.suite or _G.CoreSuite
+    l = S.LigneDeMenu(menu.liste)
     local ok, case = pcall(CreateFrame, "CheckButton", nil, l, "UICheckButtonTemplate")
     if ok and case then
         case:SetSize(18, 18)
-        -- En retrait sous le titre, comme le texte des autres lignes : rien
-        -- ne depasse a gauche du titre.
-        case:SetPoint("LEFT", l, "LEFT", 10, 0)
+        case:SetPoint("RIGHT", l, "RIGHT", -4, 0)
         case:EnableMouse(false)
         l.case = case
     end
-    -- La meme taille que les lignes des autres menus de la suite.
-    l.texte = l:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    l.texte:SetJustifyH("LEFT")
-    l.texte:SetWordWrap(false)
     menu.lignes[rang] = l
     return l
 end
@@ -2007,7 +2028,8 @@ end
 -- page comme celles de QuestCore : le titre dans la police des titres avec
 -- son filet, puis une ligne par itineraire (icone, nom, avancement), son
 -- bouton cale a droite.
-local HAUTEUR_LIGNE_ITIN, ESPACE_ITIN = 20, 6
+-- Lignes de 22, la hauteur des boutons de la charte (charte.HAUTEUR_BOUTON).
+local HAUTEUR_LIGNE_ITIN, ESPACE_ITIN = 22, 6
 local function PanneauItin()
     if not vue then return nil end
     local p = vue.panneauItin
@@ -2024,7 +2046,7 @@ local function PanneauItin()
     p.ligneTitre = CreateFrame("Frame", nil, p)
     p.ligneTitre:SetPoint("TOPLEFT", p, "TOPLEFT", 0, 0)
     p.ligneTitre:SetPoint("TOPRIGHT", p, "TOPRIGHT", 0, 0)
-    p.ligneTitre:SetHeight(HAUTEUR_LIGNE_ITIN + 6)
+    p.ligneTitre:SetHeight(HAUT_LIGNE_TITRE)
     p.titre = p.ligneTitre:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     p.titre:SetPoint("LEFT", p.ligneTitre, "LEFT", 2, 0)
     p.filet = p.ligneTitre:CreateTexture(nil, "ARTWORK")
@@ -2054,7 +2076,7 @@ local function LignePanneau(p, rang)
     l.icone:SetPoint("LEFT", l, "LEFT", 2 + 16, 0)
     -- Le bouton de la ligne, a droite : Guider ou Arreter.
     l.bouton = CreateFrame("Button", nil, l, "UIPanelButtonTemplate")
-    l.bouton:SetHeight(18)
+    l.bouton:SetHeight(NS.charte.HAUTEUR_BOUTON or 22)
     l.bouton:SetPoint("RIGHT", l, "RIGHT", -4, 0)
     l.droite = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     l.droite:SetJustifyH("RIGHT")
@@ -2064,6 +2086,10 @@ local function LignePanneau(p, rang)
     l.texte:SetPoint("RIGHT", l.droite, "LEFT", -12, 0)
     l.texte:SetJustifyH("LEFT")
     l.texte:SetWordWrap(false)
+    -- Le panneau est hors encrage : son corps prend ici la taille unique du
+    -- corps des pages (classe « corps » de la charte).
+    NS.charte.ClasseCorps(l.texte)
+    NS.charte.ClasseCorps(l.droite)
     p.lignes[rang] = l
     return l
 end
@@ -2109,7 +2135,7 @@ function page.RendrePanneauItin()
         n = n + 1
         local l = LignePanneau(p, n)
         l:ClearAllPoints()
-        l:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -(HAUTEUR_LIGNE_ITIN + 6 + ESPACE_ITIN + (n - 1) * (HAUTEUR_LIGNE_ITIN + 4)))
+        l:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -(HAUT_LIGNE_TITRE + ESPACE_ITIN + (n - 1) * (HAUTEUR_LIGNE_ITIN + 4)))
         l:SetPoint("RIGHT", p, "RIGHT", 0, 0)
         l.icone:SetTexture(icone)
         l.texte:SetText(texte)
@@ -2152,6 +2178,8 @@ function page.RendrePanneauItin()
             local S = NS.suite or _G.CoreSuite
             local qui = a.proprietaire or ""
             local libelle = type(a.libelle) == "string" and a.libelle or L0.ROUTES_FARM
+            -- L'add-on qui guide, a sa couleur de famille.
+            if S and S.Signe and qui ~= "" then qui = S.Signe(qui, parchemin) end
             Ajouter("Interface\\Icons\\Trade_Herbalism", qui .. " : " .. libelle, nil, true, function()
                 if S and S.Arreter then S.Arreter("joueur") end
             end)
@@ -2184,8 +2212,16 @@ local function RendreMenu(idCarte)
     if not menu then return end
     for _, l in ipairs(menu.lignes or {}) do l:Hide() end
     for _, t in ipairs(menu.titres or {}) do t:Hide() if t.trait then t.trait:Hide() end end
+    -- Les gabarits communs des menus de gauche (comme QuestCore et
+    -- CraftCore) : titres de categorie a 8, lignes en retrait de
+    -- Suite.RETRAIT_MENU, hauteur et pas de Suite.HAUTEUR_LIGNE_MENU et
+    -- Suite.PAS_LIGNE_MENU.
+    local S = NS.suite or _G.CoreSuite
+    local RETRAIT = S.RETRAIT_MENU or 12
+    local PAS = S.PAS_LIGNE_MENU or 26
+    local HAUT_TITRE_MENU = S.HAUTEUR_TITRE_MENU or 24
     local y, n, nt = 0, 0, 0
-    local function Titre(texte)
+    local function TexteDeTitre()
         nt = nt + 1
         menu.titres = menu.titres or {}
         local t = menu.titres[nt]
@@ -2193,32 +2229,23 @@ local function RendreMenu(idCarte)
             t = menu.liste:CreateFontString(nil, "OVERLAY", "GameFontNormal")
             menu.titres[nt] = t
         end
+        if t.trait then t.trait:Hide() end
         t:ClearAllPoints()
-        t:SetPoint("TOPLEFT", menu.liste, "TOPLEFT", 6, -y)
-        t:SetText(texte)
+        t:SetPoint("TOPLEFT", menu.liste, "TOPLEFT", 8, -(y + 4))
         -- La police des titres de menu de la suite (stylisee, en or).
-        local S = NS.suite or _G.CoreSuite
-        if S and S.TitreDeMenu then pcall(S.TitreDeMenu, t)
-        elseif NS.charte and NS.charte.TitreDeSection then pcall(NS.charte.TitreDeSection, t) end
-        t:Show()
-        y = y + 24
+        if S.TitreDeMenu then pcall(S.TitreDeMenu, t) end
+        return t
     end
-    -- Un separateur fin : un libelle a la couleur de sa tranche, suivi d'un
-    -- trait de la meme couleur jusqu'au bord.
+    local function Titre(texte)
+        local t = TexteDeTitre()
+        t:SetText(texte)
+        t:Show()
+        y = y + HAUT_TITRE_MENU
+    end
+    -- Le titre d'une tranche de niveaux : le meme gabarit de titre, a la
+    -- couleur de sa tranche (ses zones ont la meme), son trait dessous.
     local function Separateur(texte, couleur)
-        nt = nt + 1
-        menu.titres = menu.titres or {}
-        local t = menu.titres[nt]
-        if not t then
-            t = menu.liste:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-            menu.titres[nt] = t
-        end
-        -- Meme police que les zones (jamais plus petite), a la couleur de
-        -- sa tranche, et le trait dessous, sur toute la largeur.
-        t:SetFontObject("GameFontNormal")
-        t:ClearAllPoints()
-        -- Au meme retrait que les lignes (10).
-        t:SetPoint("TOPLEFT", menu.liste, "TOPLEFT", 10, -(y + 4))
+        local t = TexteDeTitre()
         t:SetText(texte)
         t:SetTextColor(couleur[1], couleur[2], couleur[3])
         t:Show()
@@ -2229,33 +2256,42 @@ local function RendreMenu(idCarte)
         t.trait:SetHeight(1)
         t.trait:SetColorTexture(couleur[1], couleur[2], couleur[3], 0.5)
         t.trait:Show()
-        y = y + 26
+        y = y + HAUT_TITRE_MENU + 4
     end
-    local function Ligne(texte, case, choisie, auClic, couleur, survol)
+    -- Une ligne : son icone (facultative) a gauche, son texte, sa case a
+    -- droite ; choisie, le marquage commun (Suite.MarquerLigneDeMenu).
+    local function Ligne(texte, case, choisie, auClic, couleur, survol, icone)
         n = n + 1
         local l = LigneMenu(n)
         l:ClearAllPoints()
-        l:SetPoint("TOPLEFT", menu.liste, "TOPLEFT", 0, -y)
+        l:SetPoint("TOPLEFT", menu.liste, "TOPLEFT", RETRAIT, -y)
         l:SetPoint("RIGHT", menu.liste, "RIGHT", 0, 0)
         l.texte:ClearAllPoints()
+        if icone then
+            l.icone:SetTexture(icone)
+            l.icone:Show()
+            l.texte:SetPoint("LEFT", l.icone, "RIGHT", 6, 0)
+        else
+            l.icone:SetTexture(nil)
+            l.icone:Hide()
+            l.texte:SetPoint("LEFT", l, "LEFT", 8, 0)
+        end
         if l.case and case ~= nil then
             l.case:Show()
             l.case:SetChecked(case)
-            l.texte:SetPoint("LEFT", l, "LEFT", 30, 0)
+            l.texte:SetPoint("RIGHT", l.case, "LEFT", -4, 0)
         else
             if l.case then l.case:Hide() end
-            l.texte:SetPoint("LEFT", l, "LEFT", 10, 0)
+            l.texte:SetPoint("RIGHT", l, "RIGHT", -6, 0)
         end
-        l.texte:SetPoint("RIGHT", l, "RIGHT", -2, 0)
         l.texte:SetText(texte)
-        local c = couleur or (choisie and { 1, 0.82, 0 } or { 0.9, 0.9, 0.9 })
-        l.texte:SetTextColor(c[1], c[2], c[3])
-        l.fond:SetShown(choisie == true)
+        S.MarquerLigneDeMenu(l, choisie == true)
+        if couleur then l.texte:SetTextColor(couleur[1], couleur[2], couleur[3]) end
         l:SetScript("OnClick", auClic)
         l:SetScript("OnEnter", survol)
         l:SetScript("OnLeave", survol and function() GameTooltip:Hide() end or nil)
         l:Show()
-        y = y + 23
+        y = y + PAS
     end
     -- Onglet Itineraires : a gauche, les itineraires par type puis par zone ;
     -- au centre, ceux du type ou de la zone choisis ; un clic sur l'un d'eux
@@ -2269,10 +2305,10 @@ local function RendreMenu(idCarte)
         for _, t in ipairs(donnees.types) do
             local cleT = t.cle
             table.insert(page.choixItin, { type = cleT })
-            Ligne("|T" .. t.icone .. ":16|t  " .. t.nom .. "  |cff8c8c8c" .. t.n .. "|r", nil, filtre.type == cleT, function()
+            Ligne(t.nom .. "  |cff8c8c8c" .. t.n .. "|r", nil, filtre.type == cleT, function()
                 page.filtreItin = { type = cleT }
                 page.Rendre()
-            end)
+            end, nil, nil, t.icone)
         end
         if #donnees.zones > 0 then
             y = y + 8
@@ -2280,10 +2316,10 @@ local function RendreMenu(idCarte)
             for _, z in ipairs(donnees.zones) do
                 local cleZ = z.nom
                 table.insert(page.choixItin, { zone = cleZ })
-                Ligne("|TInterface\\Icons\\INV_Misc_Map_01:16|t  " .. z.nom .. "  |cff8c8c8c" .. z.n .. "|r", nil, filtre.zone == cleZ, function()
+                Ligne(z.nom .. "  |cff8c8c8c" .. z.n .. "|r", nil, filtre.zone == cleZ, function()
                     page.filtreItin = { zone = cleZ }
                     page.Rendre()
-                end)
+                end, nil, nil, "Interface\\Icons\\INV_Misc_Map_01")
             end
         end
         menu.liste:SetHeight(math.max(y, 1))
@@ -2308,7 +2344,7 @@ local function RendreMenu(idCarte)
                 page.effacerDemande = idCarte
             end
             page.Rendre()
-        end, confirmer and { 1, 0.35, 0.3 } or { 0.9, 0.9, 0.9 })
+        end, confirmer and { 1, 0.35, 0.3 } or nil)
     end
     y = y + 8
     -- La tournee de recolte : les matieres de cette carte, une case chacune.
@@ -2321,14 +2357,13 @@ local function RendreMenu(idCarte)
             local mat = m
             -- Le nom seul : le nombre de lieux est sur la ligne du titre et
             -- dans l'infobulle (jamais de ligne coupee).
-            local texte = (m.icone and ("|T" .. tostring(m.icone) .. ":14|t ") or "") .. tostring(m.nom)
-            Ligne(texte, m.dans, false, function() page.BasculerMatiere(mat) end, { 0.9, 0.9, 0.9 }, function(self)
+            Ligne(tostring(m.nom), m.dans, false, function() page.BasculerMatiere(mat) end, nil, function(self)
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                 GameTooltip:SetText(tostring(mat.nom), 1, 0.82, 0)
                 GameTooltip:AddLine(string.format(NS.L.FARM_SPOTS, #mat.lieux), 1, 1, 1)
                 GameTooltip:AddLine(NS.L.FARM_HELP, 0.6, 0.6, 0.6, true)
                 GameTooltip:Show()
-            end)
+            end, m.icone)
         end
     end
     -- Ou aller : une seule couche. On choisit ce qu'on montre (tout, les
@@ -2355,18 +2390,19 @@ local function RendreMenu(idCarte)
         end)
         y = y + 8
         Titre(L0.SVC_NEAREST)
-        for k, dst in ipairs(proches) do
-            if k > 5 then break end
+        -- Tous, les plus proches d'abord : la liste n'est jamais coupee (le
+        -- menu defile).
+        for _, dst in ipairs(proches) do
             local cible = dst
-            local texte = "|T" .. tostring(dst.icone) .. ":14|t " .. tostring(dst.nom)
+            local texte = tostring(dst.nom)
             if dst.distance then texte = texte .. "  |cff8c8c8c" .. string.format(L0.GO_YARDS, dst.distance) .. "|r" end
-            Ligne(texte, nil, false, function() page.GuiderVers(cible) end, { 0.9, 0.9, 0.9 }, function(self)
+            Ligne(texte, nil, false, function() page.GuiderVers(cible) end, nil, function(self)
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                 GameTooltip:SetText(tostring(cible.nom), 1, 0.82, 0)
                 if cible.detail then GameTooltip:AddLine(cible.detail, 1, 1, 1, true) end
                 GameTooltip:AddLine(L0.GO_CLICK, 0.6, 0.6, 0.6)
                 GameTooltip:Show()
-            end)
+            end, dst.icone)
         end
     end
     y = y + 8
@@ -2375,9 +2411,9 @@ local function RendreMenu(idCarte)
     local function LigneZone(z)
         local id = z.mapID
         local mini, maxi = NiveauxDeZone(id)
-        local texte, couleur = "   " .. z.name, nil
+        local texte, couleur = z.name, nil
         if mini then
-            texte = string.format("   [%s] %s", mini == maxi and mini or (mini .. "-" .. maxi), z.name)
+            texte = string.format("[%s] %s", mini == maxi and mini or (mini .. "-" .. maxi), z.name)
             -- La couleur de sa tranche : la ligne et son titre disent pareil.
             couleur = TrancheDeZone(id).couleur
         end
@@ -2397,7 +2433,7 @@ local function RendreMenu(idCarte)
         end
         table.sort(trouvees, ParNiveau)
         for _, z in ipairs(trouvees) do LigneZone(z) end
-        if #trouvees == 0 then Ligne("   " .. NS.L.SEARCH_NONE, nil, false, nil, { 0.6, 0.6, 0.6 }) end
+        if #trouvees == 0 then Ligne(NS.L.SEARCH_NONE, nil, false, nil, { 0.6, 0.6, 0.6 }) end
         menu.liste:SetHeight(math.max(y, 1))
         return
     end
@@ -2701,6 +2737,7 @@ local function PinPlan(rang)
     b.anneau:Hide()
     -- Le nom, lisible sur n'importe quel plan : sur un bandeau sombre.
     b.nom = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    NS.charte.ClasseCorps(b.nom)
     b.nom:SetPoint("TOP", b, "BOTTOM", 0, -3)
     b.nom:SetWordWrap(false)
     b.nom:SetShadowOffset(1, -1)
@@ -2843,6 +2880,38 @@ local function PoserPlan(cle, d)
     return L0, H0, etage, n
 end
 
+local function CacherOutilsDonjon()
+    for _, b in ipairs(vue and vue.outils or {}) do b:Hide() end
+end
+
+local function PoserOutilsDonjon()
+    CacherOutilsDonjon()
+    local S = NS.suite or _G.CoreSuite
+    local liste = S and S.OutilsDonjon and S.OutilsDonjon() or {}
+    local voisin
+    -- De droite a gauche : le premier outil du catalogue le plus a gauche.
+    for rang = #liste, 1, -1 do
+        local o = liste[rang]
+        local b = vue.outils[rang]
+        if not b then
+            b = Bouton(vue.ligneTitre, "", 60)
+            vue.outils[rang] = b
+        end
+        b:SetText(string.format(L.PLAN_TOOL_OPEN, tostring(o.nom)))
+        b:SetWidth((b.GetTextWidth and b:GetTextWidth() or 100) + 24)
+        b:ClearAllPoints()
+        if voisin then b:SetPoint("RIGHT", voisin, "LEFT", -6, 0)
+        else b:SetPoint("RIGHT", vue.ligneTitre, "RIGHT", -8, 2) end
+        local cle = o.cle
+        b:SetScript("OnClick", function()
+            if type(CoreSuiteDB) == "table" then CoreSuiteDB.outilDonjon = cle end
+            page.OuvrirOutilDonjon()
+        end)
+        b:Show()
+        voisin = b
+    end
+end
+
 local function RendrePlan(cle, d, nom)
     local L0, H0, etage, n = PoserPlan(cle, d)
     if not L0 then return false end
@@ -2865,19 +2934,10 @@ local function RendrePlan(cle, d, nom)
             page.Rendre()
         end)
     end
-    -- L'outil de donjon choisi : un bouton, rien ne s'ouvre sans ce clic.
-    local S = NS.suite or _G.CoreSuite
-    local o, nb
-    if S and S.OutilDonjon then o, nb = S.OutilDonjon() end
-    if o then
-        vue.outil:SetText(string.format(L.PLAN_TOOL_OPEN, o.nom))
-        vue.outil:SetWidth((vue.outil.GetTextWidth and vue.outil:GetTextWidth() or 100) + 24)
-        vue.outil:Show()
-        vue.outilChanger:SetShown((nb or 0) > 1)
-    else
-        vue.outil:Hide()
-        vue.outilChanger:Hide()
-    end
+    -- Les outils de donjon installes : un bouton visible chacun, sur la
+    -- ligne du titre a droite. Un clic choisit cet outil (Y le reprend a la
+    -- manette) et l'ouvre sur ce donjon ; rien ne s'ouvre sans ce clic.
+    PoserOutilsDonjon()
     vue.vide:Hide()
     if derniereCarte ~= "plan:" .. cle then zoom, decX, decY = 1, 0, 0 derniereCarte = "plan:" .. cle end
     vue.largeur, vue.hauteur = L0, H0
@@ -2954,21 +3014,16 @@ function page.Rendre(parent, basDroite, menuParent, menuHaut, mere)
     if idCarte ~= derniereCarte then zoom, decX, decY = 1, 0, 0 derniereCarte = idCarte end
     vue.idCarte = idCarte
     vue.titre:SetText(idCarte and NomDeCarte(idCarte) or L.TITLE)
-    -- Le nom de la zone, le meme dans QuestCore et MapCore : encre sur le
-    -- parchemin, or sur le fond sombre.
-    if NS.charte.Fond() == "parchemin" then
-        vue.titre:SetTextColor(0.14, 0.08, 0.03)
-        vue.titre:SetShadowColor(0, 0, 0, 0)
-    else
-        vue.titre:SetTextColor(1, 0.82, 0)
-        vue.titre:SetShadowColor(0, 0, 0, 1)
-    end
+    -- Le nom de la zone dans le gabarit des titres de la suite : encre sur
+    -- le parchemin, or sur le fond sombre, avec son filet.
+    NS.charte.TitreDeSection(vue.titre, vue.filetTitre)
     RendreMenu(idCarte)
-    pcall(page.RendrePanneauItin)
-    pcall(RendrePortraits)
-    pcall(RendreOnglets, idCarte)
-    if NS.fenetre and NS.fenetre.ApresRendu then pcall(NS.fenetre.ApresRendu) end
+    Essayer("itineraires", page.RendrePanneauItin)
+    Essayer("portraits", RendrePortraits)
+    Essayer("onglets", RendreOnglets, idCarte)
+    if NS.fenetre and NS.fenetre.ApresRendu then Essayer("manette", NS.fenetre.ApresRendu) end
     vue.tourInfo:Hide() vue.tourGuider:Hide() vue.tourEffacer:Hide()
+    CacherOutilsDonjon()
     -- La liste des itineraires occupe la page : la carte n'est pas redessinee
     -- dessous.
     if page.itineraires then
@@ -2981,8 +3036,7 @@ function page.Rendre(parent, basDroite, menuParent, menuHaut, mere)
     if cleP and RendrePlan(cleP, donneesP, nomP) then return end
     for _, pin in ipairs(vue.pinsPlan or {}) do RangerPinPlan(pin) end
     vue.nPlan = 0
-    vue.outil:Hide()
-    vue.outilChanger:Hide()
+    CacherOutilsDonjon()
     vue.remonter:SetEnabled(true)
     vue.allerA:SetEnabled(true)
     -- L'echelon du dessus, nomme : "Voir Dun Morogh".
@@ -2996,8 +3050,6 @@ function page.Rendre(parent, basDroite, menuParent, menuHaut, mere)
     end
     -- La tournee de cette carte : ses boutons sur la ligne du titre.
     do
-        vue.titre:ClearAllPoints()
-        vue.titre:SetPoint("TOP", vue, "TOP", 0, -4)
         local t = Tournee()
         local ici = not page.itineraires and t.carte == idCarte and #t.points > 0
         if ici then
@@ -3010,18 +3062,15 @@ function page.Rendre(parent, basDroite, menuParent, menuHaut, mere)
             vue.tourEffacer:SetWidth((vue.tourEffacer:GetTextWidth() or 60) + 24)
         end
         vue.tourInfo:SetShown(ici) vue.tourGuider:SetShown(ici) vue.tourEffacer:SetShown(ici)
-        -- Jamais sur le nom de la zone : sans place, le nombre de lieux
-        -- s'efface (il est aussi dans le menu et dans Itineraires).
+        -- Jamais sur le nom de la zone, qui ne bouge jamais : sans place, le
+        -- nombre de lieux s'efface (il est aussi dans le menu et dans
+        -- Itineraires).
         if ici then
             local finTitre = vue.titre:GetLeft() and ((vue.titre:GetLeft() or 0) + (vue.titre:GetStringWidth() or 0))
             local debutBoutons = vue.tourGuider:GetLeft()
             if finTitre and debutBoutons then
                 local place = debutBoutons - 10 - finTitre - 16
                 if (vue.tourInfo:GetStringWidth() or 0) > place then vue.tourInfo:Hide() end
-                if debutBoutons < finTitre + 12 then
-                    vue.titre:ClearAllPoints()
-                    vue.titre:SetPoint("TOPLEFT", vue.bord, "TOPLEFT", 4, 26)
-                end
             end
         end
     end
@@ -3054,9 +3103,9 @@ function page.Rendre(parent, basDroite, menuParent, menuHaut, mere)
     vue.compte.explorees = PoserExplorees(idCarte)
     local okR, souciR = pcall(PoserReperes, idCarte)
     if not okR then NS.base.NoterIncident("reperes", souciR) end
-    pcall(PoserServices, idCarte)
-    pcall(PoserObjectifs, idCarte)
-    pcall(page.PoserClignote, idCarte)
+    Essayer("services", PoserServices, idCarte)
+    Essayer("objectifs", PoserObjectifs, idCarte)
+    Essayer("clignote", page.PoserClignote, idCarte)
     Disposer()
 end
 
@@ -3090,6 +3139,7 @@ local function ConstruireEditeur()
     f.titre:SetText(NS.L.MARKER)
 
     local libelle = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    NS.charte.ClasseCorps(libelle)
     libelle:SetPoint("TOPLEFT", f, "TOPLEFT", MARGE, -48)
     libelle:SetText(NS.L.NOTE)
     local okS, saisie = pcall(CreateFrame, "EditBox", nil, f, "InputBoxTemplate")
@@ -3120,19 +3170,19 @@ local function ConstruireEditeur()
         f.icones[i] = b
     end
 
-    -- Zone entouree : aucune, petite, moyenne, grande.
+    -- Zone entouree : aucune, petite, moyenne, grande. Le libelle a gauche,
+    -- la liste deroulante commune de la suite a droite.
     local zone = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    zone:SetPoint("TOPLEFT", f, "TOPLEFT", MARGE, -118)
+    NS.charte.ClasseCorps(zone)
+    zone:SetPoint("TOPLEFT", f, "TOPLEFT", MARGE, -124)
     zone:SetText(NS.L.CIRCLE)
-    f.rayons = {}
-    local largeurB = (largeurUtile - 3 * 6) / 4
-    for rang, texte in ipairs({ NS.L.CIRCLE_NONE, NS.L.CIRCLE_S, NS.L.CIRCLE_M, NS.L.CIRCLE_L }) do
-        local b = Bouton(f, texte, largeurB)
-        b:SetWidth(largeurB)
-        b:SetPoint("TOPLEFT", f, "TOPLEFT", MARGE + (rang - 1) * (largeurB + 6), -136)
-        b:SetScript("OnClick", function() f.rayon = rang - 1 page.MarquerEditeur() end)
-        f.rayons[rang] = b
-    end
+    local S = NS.suite or _G.CoreSuite
+    f.listeRayon = S.ListeDeroulante(f,
+        { { 0, NS.L.CIRCLE_NONE }, { 1, NS.L.CIRCLE_S }, { 2, NS.L.CIRCLE_M }, { 3, NS.L.CIRCLE_L } },
+        function() return f.rayon or 0 end,
+        function(v) f.rayon = v end,
+        function() page.MarquerEditeur() end)
+    f.listeRayon:SetPoint("RIGHT", f, "TOPRIGHT", -MARGE, -130)
 
     local largeurP = (largeurUtile - 2 * 6) / 3
     local fermer = Bouton(f, NS.L.CLOSE, largeurP)
@@ -3177,7 +3227,7 @@ function page.MarquerEditeur()
         b.t:SetDesaturated(i ~= editeur.icone)
         b.t:SetAlpha(i == editeur.icone and 1 or 0.45)
     end
-    for rang, b in ipairs(editeur.rayons) do b:SetEnabled((rang - 1) ~= editeur.rayon) end
+    editeur.listeRayon.Rendre()
     local r = editeur.repere
     editeur.supprimer:SetEnabled(r ~= nil and not r.nouveau)
     -- L'apercu du nouveau repere suit l'icone choisie.

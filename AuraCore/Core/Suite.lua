@@ -1192,7 +1192,25 @@ local function SourcesDePersos()
     local cc = type(_G.CraftCoreDB) == "table" and _G.CraftCoreDB.personnages
     local qc = type(_G.QuestCoreDB) == "table" and _G.QuestCoreDB.persos
     local lc = type(_G.LegacyCoreDB) == "table" and _G.LegacyCoreDB.persos
-    return { type(cc) == "table" and cc or {}, type(qc) == "table" and qc or {}, type(lc) == "table" and lc or {} }
+    -- Les personnages vus par la suite elle-meme, quel que soit l'add-on
+    -- installe : la barre de personnages n'est jamais vide.
+    local sc = type(_G.CoreSuiteDB) == "table" and _G.CoreSuiteDB.persos
+    return { type(cc) == "table" and cc or {}, type(qc) == "table" and qc or {}, type(lc) == "table" and lc or {},
+        type(sc) == "table" and sc or {} }
+end
+do
+    local f = CreateFrame("Frame")
+    f:RegisterEvent("PLAYER_ENTERING_WORLD")
+    f:SetScript("OnEvent", function()
+        local nom = UnitName and UnitName("player")
+        local royaume = GetRealmName and GetRealmName()
+        local faction = UnitFactionGroup and UnitFactionGroup("player")
+        if type(nom) ~= "string" or type(royaume) ~= "string" then return end
+        CoreSuiteDB = type(CoreSuiteDB) == "table" and CoreSuiteDB or {}
+        CoreSuiteDB.persos = type(CoreSuiteDB.persos) == "table" and CoreSuiteDB.persos or {}
+        local _, classe = UnitClass("player")
+        CoreSuiteDB.persos[nom .. " - " .. royaume] = { faction = faction, classe = classe }
+    end)
 end
 
 function Suite.FactionDe(cle)
@@ -3788,7 +3806,8 @@ function Suite.TitreDeMenu(fs)
     if not fs then return end
     local ok = pcall(fs.SetFontObject, fs, _G.QuestTitleFont and "QuestTitleFont" or "GameFontNormal")
     local fichier, _, options = fs:GetFont()
-    if fichier then pcall(fs.SetFont, fs, fichier, 15, options) end
+    -- Avec la police de secours du jeu (chinois, russe), jamais de carres.
+    if fichier then pcall(fs.SetFont, fs, Suite.FichierPolice and Suite.FichierPolice(fichier) or fichier, 15, options) end
     fs:SetTextColor(1, 0.82, 0)
     fs:SetShadowColor(0, 0, 0, 1)
     fs:SetShadowOffset(1, -1)
@@ -5954,6 +5973,7 @@ do
         local addon = tostring(texte or ""):match("AddOns[/\\]([%w_]+)[/\\]")
         if not addon then return "|cffbbbbbbinterface du jeu|r" end
         if addon:match("^Blizzard_") then return "|cffbbbbbbinterface du jeu|r (" .. addon .. ")" end
+        if Suite.COULEURS and Suite.COULEURS[addon] then return Suite.Signe(addon) end
         if NOTRES[addon] then return "|cff" .. NOTRES[addon] .. addon .. "|r" end
         return "|cffbbbbbb" .. addon .. "|r (autre add-on)"
     end
@@ -8735,8 +8755,12 @@ function Suite.FenetreAPages(o)
         local REGLAGES = { reglages = true, suite = true, parametres = true, options = true }
         -- Les reglages d'un add-on : partout le meme nom (Parametres) et la
         -- meme icone.
+        -- Un seul « Parametres » : quand l'add-on a ses propres reglages, la
+        -- page de la suite garde son nom.
+        local propres = false
+        for _, page in ipairs(o.pages) do if REGLAGES[page.cle] and page.cle ~= "suite" then propres = true end end
         for _, page in ipairs(o.pages) do
-            if REGLAGES[page.cle] then
+            if REGLAGES[page.cle] and not (propres and page.cle == "suite") then
                 page.libelle = function() return TX("Parameters") end
                 page.icone = Suite.ICONE_PARAMETRES
             end
@@ -9235,7 +9259,9 @@ function Suite.FenetreAPages(o)
     end
     local okB, barre = pcall(CreateFrame, "Frame", nil, cadre, "TooltipBackdropTemplate")
     barre = okB and barre or CreateFrame("Frame", nil, cadre)
-    barre:SetPoint("TOPLEFT", cadre, "BOTTOMLEFT", 10, 2)
+    -- Exactement la largeur de la fenetre, comme la barre du pilotage.
+    barre:SetPoint("TOPLEFT", cadre, "BOTTOMLEFT", 0, 2)
+    barre:SetPoint("TOPRIGHT", cadre, "BOTTOMRIGHT", 0, 2)
     barre:SetHeight(38)
     barre:SetFrameLevel(cadre:GetFrameLevel() + 10)
     barre.texte = barre:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -9260,7 +9286,6 @@ function Suite.FenetreAPages(o)
                 .. Glyphe("PADLSTICK") .. " " .. Glyphe("PADRSTICK") .. "  " .. TR("Add-ons", "Add-ons") .. esp
                 .. Glyphe("PAD2") .. "  " .. TX("Close"))
         end
-        barre:SetWidth((barre.texte:GetStringWidth() or 400) + 24)
         barre:Show()
         lisere:SetShown(enZone)
         Suite.ZoneExclusive(o.cle, cadre, defilement, enZone, { actif = function() return enZone end })

@@ -313,8 +313,8 @@ local function VueTechnique(cle)
         local b = { titre = string.format(T("Rang %d", "Rank %d"), r), droite = droite, lignes = {} }
         local liste = parRang[r] or {}
         table.sort(liste, function(a, c) return (a.min or 0) < (c.min or 0) end)
-        for i, bete in ipairs(liste) do
-            if i > 6 then break end
+        -- Toutes les betes qui l'enseignent : la page defile, la liste n'est jamais coupee.
+        for _, bete in ipairs(liste) do
             table.insert(b.lignes, LigneBete(bete))
         end
         if #b.lignes == 0 then b.vide = T("Aucune bête connue ne l'enseigne.", "No known beast teaches it.") end
@@ -342,7 +342,7 @@ function M.Page(Page)
     return Page("familiers", "Interface\\Icons\\Ability_Hunter_BeastTaming",
         function() return T("Familiers", "Pets") end,
         function() return T("Le catalogue des familiers", "The pet catalogue") end,
-        function() return T("Choisis une famille : chacune de ses bêtes, où la trouver, son niveau et ce qu'elle apprend à ton familier. Une bête choisie s'affiche en 3D.",
-            "Pick a family : each of its beasts, where to find it, its level and what it teaches your pet. A chosen beast is shown in 3D.") end,
+        function() return T("Choisis une famille : ses bêtes, où les trouver, leur niveau, ce qu'elles apprennent. Une bête choisie en 3D.",
+            "Pick a family : its beasts, where to find them, their level, what they teach. A chosen beast in 3D.") end,
         Blocs)
 end

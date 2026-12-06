@@ -9,14 +9,21 @@ NS.anneau = {}
 local A = NS.anneau
 local D = NS.donnees
 
+-- Valeurs reconnues des reglages a choix (une valeur absente ou inconnue
+-- reprend le defaut ; une valeur reconnue n'est jamais touchee).
+local VALIDE = {
+    dureePlace = { interieur = true, exterieur = true, aucune = true },
+    disposition = { equilibre = true, suite = true, reserve = true },
+}
+
 local function Reglages()
     AuraCoreDB = type(AuraCoreDB) == "table" and AuraCoreDB or {}
     local r = AuraCoreDB
-    r.taille = r.taille or 30
-    r.hauteur = r.hauteur or -30
-    r.rayon = r.rayon or 110
+    r.taille = tonumber(r.taille) or 30
+    r.hauteur = tonumber(r.hauteur) or -30
+    r.rayon = tonumber(r.rayon) or 110
     -- Opacite generale de l'anneau : pleine par defaut.
-    r.opaciteAnneau = r.opaciteAnneau or 1
+    r.opaciteAnneau = tonumber(r.opaciteAnneau) or 1
     -- Nourriture, flacon, potion : visibles, dans le quart du bas par defaut.
     if r.consoVisibles == nil then r.consoVisibles = true end
     r.consoPlace = r.consoPlace or "bas"
@@ -25,8 +32,10 @@ local function Reglages()
     if r.consoPortrait == nil then r.consoPortrait = true end
     -- Duree restante : a l'exterieur de l'icone (ou dedans) ; cercle de
     -- recharge degressif (ou progressif).
-    r.dureePlace = r.dureePlace or "interieur"
-    if not r.duree2 then r.duree2 = true r.dureePlace = "interieur" end
+    -- Reprise des anciennes versions : seule une valeur absente ou invalide
+    -- prend le defaut, jamais un choix deja fait par le joueur.
+    if not VALIDE.dureePlace[r.dureePlace] then r.dureePlace = "interieur" end
+    r.duree2 = true
     r.remplissage = r.remplissage or "degressif"
     -- Effets nuisibles sur leur propre cercle (dedans), depart en bas.
     if r.nuisiblesAPart == nil then r.nuisiblesAPart = true end
@@ -38,14 +47,15 @@ local function Reglages()
     -- Buffs de groupe a part, dans le quart droit par defaut.
     if r.groupeVisibles == nil then r.groupeVisibles = true end
     r.groupePlace = r.groupePlace or "droite"
-    -- Une seule fois : la disposition reservee (celle des 16 places).
-    if not r.disposition3 then r.disposition3 = true r.disposition = "reserve" end
-    r.disposition = r.disposition or "reserve"
+    -- La disposition reservee (celle des 16 places) par defaut ; le choix
+    -- deja fait par le joueur est garde tel quel.
+    if not VALIDE.disposition[r.disposition] then r.disposition = "reserve" end
+    r.disposition3 = true
     r.depart = r.depart or "haut"
     r.sens = r.sens or "horaire"
     -- Places absentes : interieur estompe, cercle net (reglables, lies ou non).
-    r.absentInterieur = r.absentInterieur or 0.45
-    r.absentCercle = r.absentCercle or 1
+    r.absentInterieur = tonumber(r.absentInterieur) or 0.45
+    r.absentCercle = tonumber(r.absentCercle) or 1
     return r
 end
 A.Reglages = Reglages
@@ -77,6 +87,20 @@ racine:EnableMouse(false)
 A.racine = racine
 
 local Bulle -- plus bas
+
+-- La police des chiffres d'une icone ronde (anneau, cycle, recharges) : une
+-- seule fonction pour tout AuraCore. Un tiers de la hauteur de l'icone,
+-- dedans comme dehors, pour que le chiffre tienne dans l'image.
+function A.PoliceChiffres(t)
+    local taille = math.max(8, math.floor((tonumber(t) or 24) / 3 + 0.5))
+    local nom = "AuraCoreChiffres" .. taille
+    if not _G[nom] and CreateFont then
+        local f = CreateFont(nom)
+        local fichier, _, drapeaux = (NumberFontNormal or GameFontHighlight):GetFont()
+        f:SetFont(fichier, taille, drapeaux or "OUTLINE")
+    end
+    return _G[nom] and nom or "NumberFontNormalSmall"
+end
 
 local function Pastille(parent)
     local p = CreateFrame("Frame", nil, parent)
@@ -132,20 +156,9 @@ local function Pastille(parent)
         self:SetSize(t, t)
         -- Chiffres proportionnes a l'icone : plus petits dedans (ils doivent
         -- tenir dans l'image), un peu plus grands dehors.
-        local function Police(taille)
-            local nom = "AuraCoreChiffres" .. taille
-            if not _G[nom] and CreateFont then
-                local f = CreateFont(nom)
-                local fichier, _, drapeaux = (NumberFontNormal or GameFontHighlight):GetFont()
-                f:SetFont(fichier, taille, drapeaux or "OUTLINE")
-            end
-            return _G[nom] and nom or nil
-        end
         if self.tailleChiffres ~= t then
             self.tailleChiffres = t
-            -- Un tiers de la hauteur de l'icone, dedans comme dehors.
-            local taille = math.max(8, math.floor(t / 3 + 0.5))
-            local nom = Police(taille)
+            local nom = A.PoliceChiffres(t)
             if nom then
                 self.duree:SetFontObject(_G[nom])
                 if self.recharge and self.recharge.SetCountdownFont then pcall(self.recharge.SetCountdownFont, self.recharge, nom) end
@@ -1149,6 +1162,10 @@ Bulle = function(p)
             G:AddLine(T("État relevé avant le combat.", "State read before combat."), 0.6, 0.6, 0.6)
         end
     end
+    -- Toute infobulle de l'anneau dit qu'elle vient d'AuraCore (le nom a la
+    -- couleur de sa famille, comme partout dans la suite).
+    local S = NS.suite or _G.CoreSuite
+    if S and S.InfosDe then G:AddLine(S.InfosDe("AuraCore"), 0.6, 0.6, 0.6) end
     G:Show()
 end
 
@@ -1178,5 +1195,9 @@ racine:SetScript("OnUpdate", function(_, ecoule)
     if attente > 0 then return end
     attente = 0.25
     local ok, souci = pcall(A.Dessiner)
-    if not ok then A.dernierSouci = souci end
+    if not ok then
+        -- Jamais d'echec silencieux : signale une fois par souci different.
+        if souci ~= A.dernierSouci and NS.base and NS.base.NoterIncident then NS.base.NoterIncident("anneau", souci) end
+        A.dernierSouci = souci
+    end
 end)

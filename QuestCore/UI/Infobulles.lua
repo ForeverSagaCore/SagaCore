@@ -28,7 +28,9 @@ local function Ajouter(tooltip, donnees)
             if b.cle == courant then
                 table.insert(lignes, string.format(L.TIP_QUEST, nom) .. string.format(" (%d/%d)", b.n, b.requis))
             else
-                table.insert(lignes, string.format(L.TIP_QUEST_OTHER, NS.NomCourt(b.cle), nom, b.n, b.requis))
+                -- Le nom du personnage a la couleur de sa classe, comme partout.
+                table.insert(lignes, string.format(L.TIP_QUEST_OTHER, (NS.NomEnCouleur or NS.NomCourt)(b.cle), nom,
+                    b.n, b.requis))
             end
         end
     end

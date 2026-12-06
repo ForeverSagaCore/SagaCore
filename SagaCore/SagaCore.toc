@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: SagaCore |cffaaaaaa(bascule)|r
 ## Notes: Passer d'une suite a l'autre : la tienne, la Live (version publiee) ou la Dev.
-## Author: Forever SagaCore
+## Author: ForeverSagaCore
 ## Version: 0.3.0
 ## IconTexture: Interface\Icons\INV_Misc_Book_11
 ## SavedVariables: SagaCoreBasculeDB

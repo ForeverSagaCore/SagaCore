@@ -1292,3 +1292,6 @@ L.RECIPES_HOW_ELSEWHERE = "ailleurs qu'au formateur"
 L.RECIPES_HOW_ELSEWHERE_TIP = "Le formateur ne l'enseigne pas : elle vient d'une quête, d'un butin ou d'un marchand, pas encore connus de CraftCore."
 L.PROG_REDO_PLAN = "Refaire le plan"
 L.PROG_REDO_PLAN_TIP = "Recalcule le plan à partir d'aujourd'hui : ce qui est dans vos sacs, les recettes que vous connaissez. Votre plan actuel est remplacé."
+
+-- Mes commandes : libelle de la liste « confier a » (ajout harmonisation).
+L.ORDER_CRAFTER_LABEL = "Fabricant :"

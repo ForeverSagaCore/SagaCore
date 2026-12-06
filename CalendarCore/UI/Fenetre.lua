@@ -1,9 +1,9 @@
 local _, NS = ...
 
 -- La fenetre de CalendarCore, comme celles de la suite (menu a gauche) :
--- Aujourd'hui (la semaine du personnage choisi dans la bande du haut),
--- Importer (le code de l'app ou de la page web, et celui a reprendre de
--- l'autre cote), Parametres.
+-- Agenda (le mois du personnage choisi dans la bande du haut, puis le jour
+-- choisi), Importer (le code de l'app ou de la page web, et celui a reprendre
+-- de l'autre cote), Parametres.
 
 NS.fenetre = {}
 local F = NS.fenetre
@@ -48,13 +48,6 @@ end
 -- Le personnage montre : celui choisi dans la bande, sinon le connecte.
 local function PersoMontre()
     return F.persoChoisi or NS.ClePersonnage()
-end
-local function CouleurClasse(cle)
-    local p = type(QuestCoreDB) == "table" and type(QuestCoreDB.persos) == "table" and QuestCoreDB.persos[cle]
-    local classe = type(p) == "table" and p.classe
-    local c = classe and RAID_CLASS_COLORS and RAID_CLASS_COLORS[classe]
-    if c then return c.r, c.g, c.b end
-    return 1, 0.82, 0
 end
 local function LibelleJour(debut, aujourdhui)
     if debut == aujourdhui then return T("Aujourd'hui", "Today") end
@@ -160,14 +153,18 @@ local function Pastille(parent, taille)
     return p
 end
 
--- Une ligne d'activite (pastille, heure, titre, duree, case Fait).
+-- Une ligne d'activite (pastille, heure, titre, duree, case Fait) : la
+-- meme geometrie que les rangees de la page (O.Rangee : 24 de haut, 6
+-- d'ecart), le retrait des textes et le bord droit des controles.
+local HAUT_LIGNE, ECART_LIGNE = 24, 6
 local function Ligne(page, zone, n)
     local l = page.lignes[n]
     if l then return l end
+    local O = page.O
     l = CreateFrame("Frame", nil, zone)
-    l:SetHeight(28)
+    l:SetHeight(HAUT_LIGNE)
     l.icone = Pastille(l, 18)
-    l.icone:SetPoint("LEFT", l, "LEFT", 20, 0)
+    l.icone:SetPoint("LEFT", l, "LEFT", O.RETRAIT, 0)
     l.heure = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     l.heure:SetPoint("LEFT", l.icone, "RIGHT", 10, 0)
     l.heure:SetWidth(46)
@@ -178,7 +175,7 @@ local function Ligne(page, zone, n)
     l.titre:SetWordWrap(false)
     l.case = CreateFrame("CheckButton", nil, l, "UICheckButtonTemplate")
     l.case:SetSize(22, 22)
-    l.case:SetPoint("RIGHT", l, "RIGHT", -8, 0)
+    l.case:SetPoint("RIGHT", l, "RIGHT", O.DROITE, 0)
     l.fait = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     l.fait:SetPoint("RIGHT", l.case, "LEFT", -2, 0)
     l.duree = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -198,12 +195,15 @@ local function PageAujourdhui()
     return { cle = "aujourdhui", icone = "Interface\\Icons\\Spell_Holy_BorrowedTime",
         libelle = function() return T("Agenda", "Schedule") end,
         construire = function(page, O)
-            local largeur = O.LARGEUR - 10
-            local lc = math.floor(largeur / 7)
-            -- Le mois, avec les fleches du livre du jeu a droite du titre.
-            local yTitre = page.y > 0 and page.y + 8 or page.y
+            -- La grille en retrait, comme tout le corps, jusqu'au bord droit
+            -- des controles : 7 colonnes, l'ecart des tuiles compris.
+            local lc = math.floor((O.LARGEUR - 10 + O.DROITE - O.RETRAIT + ECART_CASE) / 7)
+            -- Le titre de la page : le mois. Sur sa ligne, a droite, ses
+            -- trois boutons (Mettre a jour l'app, mois precedent, suivant),
+            -- cales sur le filet du titre : ils le suivent partout.
             page.tMois = O.Section()
-            local function Fleche(sens, x)
+            local filet = page.sections[#page.sections][2]
+            local function Fleche(sens)
                 local b = CreateFrame("Button", nil, page.cadre)
                 b:SetSize(26, 26)
                 local base = sens < 0 and "Interface\\Buttons\\UI-SpellbookIcon-PrevPage-" or "Interface\\Buttons\\UI-SpellbookIcon-NextPage-"
@@ -211,7 +211,6 @@ local function PageAujourdhui()
                 b:SetPushedTexture(base .. "Down")
                 b:SetDisabledTexture(base .. "Disabled")
                 b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
-                b:SetPoint("TOPRIGHT", page.cadre, "TOPLEFT", x, -(yTitre - 3))
                 b:SetScript("OnClick", function()
                     local m = F.mois
                     local mois, annee = m.mois + sens, m.annee
@@ -225,8 +224,10 @@ local function PageAujourdhui()
                 table.insert(page.focus, b)
                 return b
             end
-            page.bPrec = Fleche(-1, largeur - 30)
-            page.bSuiv = Fleche(1, largeur)
+            page.bPrec = Fleche(-1)
+            page.bSuiv = Fleche(1)
+            page.bSuiv:SetPoint("BOTTOMRIGHT", filet, "TOPRIGHT", O.DROITE, 0)
+            page.bPrec:SetPoint("RIGHT", page.bSuiv, "LEFT", 0, 0)
             -- Mettre l'app a jour : le jeu n'ecrit ses sauvegardes qu'au
             -- rechargement ; un clic prepare les donnees et recharge
             -- l'interface (quelques secondes). Rien n'est envoye nulle part.
@@ -238,24 +239,27 @@ local function PageAujourdhui()
             end)
             page.bMaj:ClearAllPoints()
             page.bMaj:SetPoint("RIGHT", page.bPrec, "LEFT", -12, 0)
+            -- La suite signe l'infobulle en bas (« Infos de CalendarCore »).
             page.bMaj:SetScript("OnEnter", function(self)
                 GameTooltip:SetOwner(self, "ANCHOR_TOP")
-                GameTooltip:SetText("|cff9aa4b3CalendarCore|r")
+                GameTooltip:SetText(T("Mettre à jour l'app", "Update the app"), 1, 0.82, 0)
                 GameTooltip:AddLine(T("Prépare vos données pour l'app et la page web, puis recharge l'interface (quelques secondes). Rien n'est envoyé sur Internet.",
                     "Prepares your data for the app and the web page, then reloads the interface (a few seconds). Nothing is sent over the Internet."), 1, 1, 1, true)
                 GameTooltip:Show()
             end)
             page.bMaj:SetScript("OnLeave", function() GameTooltip:Hide() end)
-            page.intro = O.Detail(28)
-            -- Les jours de la semaine.
+            -- Une explication d'une ligne sous le titre.
+            page.intro = O.Detail(18)
+            page.intro:SetWordWrap(false)
+            -- Les jours de la semaine, centres sur leurs tuiles.
             local entete = CreateFrame("Frame", nil, page.cadre)
             entete:SetSize(lc * 7, 16)
-            O.Placer(entete, 16, 6)
+            O.Placer(entete, 16, 6, O.RETRAIT)
             local noms = { T("Lun", "Mon"), T("Mar", "Tue"), T("Mer", "Wed"), T("Jeu", "Thu"), T("Ven", "Fri"), T("Sam", "Sat"), T("Dim", "Sun") }
             for i = 1, 7 do
                 local f = entete:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
                 f:SetPoint("TOPLEFT", entete, "TOPLEFT", (i - 1) * lc, 0)
-                f:SetWidth(lc)
+                f:SetWidth(lc - ECART_CASE)
                 f:SetJustifyH("CENTER")
                 f:SetText(noms[i])
             end
@@ -263,14 +267,15 @@ local function PageAujourdhui()
             -- cartes de GloryCore : roche du jeu, liseré, lueur d'or).
             local grille = CreateFrame("Frame", nil, page.cadre)
             grille:SetSize(lc * 7, (HAUT_CASE + ECART_CASE) * 6)
-            O.Placer(grille, (HAUT_CASE + ECART_CASE) * 6, 4)
+            O.Placer(grille, (HAUT_CASE + ECART_CASE) * 6, 4, O.RETRAIT)
             page.cases = {}
             for r = 1, 6 do
                 for c = 1, 7 do
                     local b = Tuile(grille)
                     b:SetSize(lc - ECART_CASE, HAUT_CASE)
                     b:SetPoint("TOPLEFT", grille, "TOPLEFT", (c - 1) * lc, -((r - 1) * (HAUT_CASE + ECART_CASE)))
-                    b.num = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+                    -- Le numero du jour : le texte du corps, comme le reste.
+                    b.num = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
                     b.num:SetPoint("TOPLEFT", b, "TOPLEFT", 8, -7)
                     b.num.couleurPropre = true
                     b.marques = {}
@@ -292,14 +297,14 @@ local function PageAujourdhui()
             end
             -- Le jour choisi.
             page.tJour = O.Section()
-            page.dJour = O.Detail(28)
+            page.dJour = O.Detail(18)
+            page.dJour:SetWordWrap(false)
             page.zone = O.Rangee(20)
             page.yZone = page.y - 20
             page.lignes = {}
         end,
         rendre = function(page)
             local cle = PersoMontre()
-            local nom = cle and string.match(cle, "^(.-) %- ") or cle or ""
             local maintenant = NS.Appeler(time) or 0
             local aujourdhui = A.DebutDuJour(maintenant)
             if not F.mois then
@@ -361,15 +366,17 @@ local function PageAujourdhui()
                 j = A.DebutDuJour(j + 36 * 3600)
             end
 
+            -- Une ligne : le personnage est celui choisi dans la bande du haut
+            -- (son nom y est, a sa couleur de classe).
             if duMois == 0 then
-                page.intro:SetText(T("Rien de prévu ce mois-ci pour ", "Nothing planned this month for ") .. nom
-                    .. T(". Préparez vos journées dans l'app ou la page web, puis importez le code.", ". Plan your days in the app or the web page, then import the code."))
+                page.intro:SetText(T("Rien de prévu ce mois-ci : préparez vos journées dans l'app ou la page web, puis importez le code.",
+                    "Nothing planned this month : plan your days in the app or the web page, then import the code."))
             elseif autres > 0 then
-                page.intro:SetText(string.format(T("%d activité(s) ce mois-ci pour %s, %d pour vos autres personnages (bande du haut).",
-                    "%d activity(ies) this month for %s, %d for your other characters (top band)."), duMois, nom, autres))
+                page.intro:SetText(string.format(T("%d activité(s) ce mois-ci pour ce personnage, %d pour vos autres personnages.",
+                    "%d activity(ies) this month for this character, %d for your other characters."), duMois, autres))
             else
-                page.intro:SetText(string.format(T("%d activité(s) ce mois-ci pour %s. Choisissez un jour pour le détail.",
-                    "%d activity(ies) this month for %s. Pick a day for the detail."), duMois, nom))
+                page.intro:SetText(string.format(T("%d activité(s) ce mois-ci pour ce personnage. Choisissez un jour pour le détail.",
+                    "%d activity(ies) this month for this character. Pick a day for the detail."), duMois))
             end
 
             -- Le detail du jour choisi.
@@ -398,7 +405,7 @@ local function PageAujourdhui()
                 l.case:SetChecked(a.faite and true or false)
                 if a.faite then l.titre:SetTextColor(VERT[1], VERT[2], VERT[3]) else l.titre:SetTextColor(1, 1, 1) end
                 l:Show()
-                y = y + 30
+                y = y + HAUT_LIGNE + ECART_LIGNE
             end
             if #liste == 0 then
                 page.dJour:SetText(T("Rien de prévu ce jour-là.", "Nothing planned that day."))
@@ -428,15 +435,25 @@ local function ChampCode(parent, largeur, lectureSeule)
     return e
 end
 
+-- Une explication d'une ligne (jamais deux : le texte est court).
+local function Explication(O)
+    local t = O.Detail(18)
+    t:SetWordWrap(false)
+    return t
+end
+-- Le champ du jeu deborde de 5 a gauche de son cadre : son bord visible
+-- tombe ainsi sur le retrait des textes.
+local function XChamp(O) return O.RETRAIT + 5 end
+
 local function PageImporter()
     return { cle = "importer", icone = "Interface\\Icons\\INV_Misc_Note_01",
         libelle = function() return T("Importer", "Import") end,
         construire = function(page, O)
             page.t1 = O.Section()
-            page.intro = O.Detail(40)
+            page.intro = Explication(O)
             page.rCode = O.Rangee(28)
             page.eCode = ChampCode(page.rCode, O.LARGEUR - 160)
-            page.eCode:SetPoint("LEFT", page.rCode, "LEFT", 22, 0)
+            page.eCode:SetPoint("LEFT", page.rCode, "LEFT", XChamp(O), 0)
             table.insert(page.focus, page.eCode)
             page.bImporter = O.Bouton(page.rCode, 100, function()
                 local ok, message = A.Importer(page.eCode:GetText())
@@ -445,34 +462,41 @@ local function PageImporter()
                 if ok then page.eCode:SetText("") end
                 page.eCode:ClearFocus()
             end)
-            page.bImporter:SetPoint("RIGHT", page.rCode, "RIGHT", -10, 0)
+            page.bImporter:SetPoint("RIGHT", page.rCode, "RIGHT", O.DROITE, 0)
             page.eCode:SetScript("OnEnterPressed", function() page.bImporter:Click() end)
-            page.dResultat = O.Detail(28)
+            -- Le resultat (accepte en vert, refuse en rouge) est un etat, pas
+            -- une explication : texte du corps, qui garde sa couleur.
+            page.dResultat = O.Texte(18)
+            page.dResultat:SetWordWrap(false)
+            page.dSansApp = Explication(O)
             page.t2 = O.Section()
-            page.intro2 = O.Detail(40)
+            page.intro2 = Explication(O)
             page.rSortie = O.Rangee(28)
-            page.eSortie = ChampCode(page.rSortie, O.LARGEUR - 50, true)
-            page.eSortie:SetPoint("LEFT", page.rSortie, "LEFT", 22, 0)
+            page.eSortie = ChampCode(page.rSortie, O.LARGEUR - 10 + O.DROITE - XChamp(O), true)
+            page.eSortie:SetPoint("LEFT", page.rSortie, "LEFT", XChamp(O), 0)
             table.insert(page.focus, page.eSortie)
-            page.aide = O.Detail(28)
+            page.aide = Explication(O)
         end,
         rendre = function(page)
             page.t1:SetText(T("Recevoir l'agenda", "Receive the schedule"))
-            page.intro:SetText(T("Collez le code copié dans l'app iPhone ou la page web (il commence par SCAL1), puis Importer. Rien n'est exécuté : chaque champ est vérifié.",
-                "Paste the code copied in the iPhone app or the web page (it starts with SCAL1), then Import. Nothing is run : every field is checked."))
+            page.intro:SetText(T("Collez le code de l'app ou de la page web (il commence par SCAL1) : chaque champ est vérifié.",
+                "Paste the code from the app or the web page (it starts with SCAL1) : every field is checked."))
             page.rCode.nom:SetText("")
             page.bImporter:SetText(T("Importer", "Import"))
+            -- Apres un import : son resultat, a sa couleur. Avant : la note
+            -- sur l'app Mac, en explication.
+            page.dResultat:SetShown(page.resultat ~= nil)
+            page.dSansApp:SetShown(page.resultat == nil)
             if page.resultat then
                 page.dResultat:SetText(page.resultat)
                 if page.resultatOk then page.dResultat:SetTextColor(VERT[1], VERT[2], VERT[3]) else page.dResultat:SetTextColor(1, 0.4, 0.3) end
             else
-                page.dResultat:SetText(T("Avec l'app Mac, l'agenda arrive tout seul à la connexion : ce code ne sert que sans elle.",
+                page.dSansApp:SetText(T("Avec l'app Mac, l'agenda arrive tout seul à la connexion : ce code ne sert que sans elle.",
                     "With the Mac app, the schedule arrives by itself at login : this code is only needed without it."))
-                page.dResultat:SetTextColor(0.6, 0.6, 0.6)
             end
             page.t2:SetText(T("Renvoyer ce qui est fait", "Send back what is done"))
-            page.intro2:SetText(T("Le code de tout l'agenda, avec vos « Fait » : à coller dans l'app ou la page web si elles ne lisent pas vos sauvegardes.",
-                "The code of the whole schedule, with your « Done » : paste it in the app or the web page if they don't read your saved variables."))
+            page.intro2:SetText(T("Tout l'agenda avec vos « Fait », pour l'app ou la page web si elles ne lisent pas vos sauvegardes.",
+                "The whole schedule with your « Done », for the app or the web page if they don't read your saved variables."))
             local code = A.Code()
             page.eSortie.texte = code
             page.eSortie:SetText(code)
@@ -491,32 +515,32 @@ local function PageReglages()
         libelle = function() return T("Paramètres", "Settings") end,
         construire = function(page, O)
             page.t1 = O.Section()
-            page.intro = O.Detail(40)
+            page.intro = Explication(O)
             page.sRappel = O.Section()
             page.rRappel = O.Rangee()
             page.cRappel = O.Case(page.rRappel, function(oui) R().rappel = oui and true or false end)
-            page.cRappel:SetPoint("RIGHT", page.rRappel, "RIGHT", -8, 0)
-            page.dRappel = O.Detail(28)
+            page.cRappel:SetPoint("RIGHT", page.rRappel, "RIGHT", O.DROITE, 0)
+            page.dRappel = Explication(O)
             page.sExport = O.Section()
             page.rExport = O.Rangee()
             page.cExport = O.Case(page.rExport, function(oui) R().export = oui and true or false end)
-            page.cExport:SetPoint("RIGHT", page.rExport, "RIGHT", -8, 0)
-            page.dExport = O.Detail(44)
+            page.cExport:SetPoint("RIGHT", page.rExport, "RIGHT", O.DROITE, 0)
+            page.dExport = Explication(O)
         end,
         rendre = function(page)
             page.t1:SetText(T("Paramètres de l'agenda", "Schedule settings"))
-            page.intro:SetText(T("CalendarCore n'envoie rien sur Internet : il écrit seulement dans ses sauvegardes, que l'app Mac ou la page web lisent sur votre ordinateur.",
-                "CalendarCore sends nothing over the Internet : it only writes to its saved variables, which the Mac app or the web page read on your computer."))
+            page.intro:SetText(T("Rien ne part sur Internet : l'app Mac ou la page web lisent ses sauvegardes sur votre ordinateur.",
+                "Nothing goes over the Internet : the Mac app or the web page read its saved variables on your computer."))
             page.sRappel:SetText(T("Rappel", "Reminder"))
             page.rRappel.nom:SetText(T("Rappeler le programme du jour à la connexion", "Remind today's plan at login"))
             page.cRappel:SetChecked(R().rappel ~= false)
-            page.dRappel:SetText(T("Une ligne dans votre discussion (vous seul), seulement s'il reste quelque chose à faire aujourd'hui.",
+            page.dRappel:SetText(T("Une ligne dans votre discussion (vous seul), s'il reste quelque chose à faire aujourd'hui.",
                 "One line in your chat (only you), only if something is left to do today."))
             page.sExport:SetText(T("Données pour le téléphone", "Data for the phone"))
             page.rExport.nom:SetText(T("Préparer vos données pour l'app et la page web", "Prepare your data for the app and the web page"))
             page.cExport:SetChecked(R().export ~= false)
-            page.dExport:SetText(T("À la déconnexion : personnages, lieu, quêtes en cours, itinéraires, métiers, récoltes, réputations, hauts faits. Jamais le nom d'un autre joueur ni celui de votre compte.",
-                "At logout : characters, location, current quests, routes, professions, gathering, reputations, achievements. Never another player's name nor your account's."))
+            page.dExport:SetText(T("À la déconnexion : personnages, quêtes, métiers, réputations, hauts faits. Jamais un autre joueur ni votre compte.",
+                "At logout : characters, quests, professions, reputations, achievements. Never another player nor your account."))
         end }
 end
 
@@ -527,10 +551,10 @@ local function PageSuite()
         libelle = function() return T("La suite", "The suite") end,
         construire = function(page, O)
             page.t1 = O.Section()
-            page.intro = O.Detail(70)
+            page.intro = Explication(O)
             page.rLien = O.Rangee(28)
             local e = ChampCode(page.rLien, 420, true)
-            e:SetPoint("LEFT", page.rLien, "LEFT", 6, 0)
+            e:SetPoint("LEFT", page.rLien, "LEFT", XChamp(O), 0)
             e.texte = ADRESSE_SUITE
             e:SetText(ADRESSE_SUITE)
             e:SetCursorPosition(0)
@@ -538,8 +562,8 @@ local function PageSuite()
         end,
         rendre = function(page)
             page.t1:SetText("Forever SagaCore")
-            page.intro:SetText(T("CalendarCore fait partie de Forever SagaCore. Avec QuestCore, CraftCore et GloryCore, l'app et la page web montrent vos quêtes, vos métiers et vos hauts faits.",
-                "CalendarCore is part of Forever SagaCore. With QuestCore, CraftCore and GloryCore, the app and the web page show your quests, professions and achievements."))
+            page.intro:SetText(T("Avec QuestCore, CraftCore et GloryCore, l'app et la page web montrent aussi vos quêtes, métiers et hauts faits.",
+                "With QuestCore, CraftCore and GloryCore, the app and the web page also show your quests, professions and achievements."))
             page.rLien.nom:SetText("")
         end }
 end

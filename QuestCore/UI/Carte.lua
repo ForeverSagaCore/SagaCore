@@ -446,7 +446,8 @@ local function CreerRepere(parent)
         b.numero = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         b.numero:SetPoint("CENTER", b, "BOTTOMRIGHT", 2, 0)
     end
-    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    -- Clic gauche seulement : le clic droit ne fait rien sur un repere.
+    b:RegisterForClicks("LeftButtonUp")
     b:SetScript("OnEnter", function(self)
         local pt = self.point
         if not pt then return end

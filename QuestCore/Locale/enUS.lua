@@ -759,3 +759,13 @@ L.EXPLAIN_FROM_DB = "From the quest database (QuestieDB)"
 L.INFO_BY = "Info from %s"
 
 L.TRACK_MORE_DETAILS = "More details in QuestCore"
+
+-- Window : one-line help texts, failed page, default setup
+L.SET_DEFAULT_SETUP = "Default setup"
+L.PAGE_FAILED = "This page could not be shown (incident logged)."
+L.DUNGEON_HELP_SHORT = "Each dungeon : its entrance, the quests to take before or inside, and their rewards."
+L.SET_HELP_SHORT = "While moving, the tracker always uses its moving visibility."
+L.PAGES_HELP_AVAIL_SHORT = "Quests to pick up now : your zone, then by continent, nearest first."
+L.PAGES_HELP_STORY_SHORT = "Within reach and already done : your zone, then by continent, nearest first."
+L.PAGES_HELP_COUNT_SHORT = "Per zone : quests to pick up, estimated travel, bar of quests turned in."
+L.PAGES_HELP_CLICK_SHORT = "Click a quest : see it on the map, be guided, or route its whole chain."

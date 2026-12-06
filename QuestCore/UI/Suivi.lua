@@ -59,6 +59,19 @@ local function Reglages()
     return s
 end
 
+-- Deux tailles seulement dans tout le suivi (liste, bilan, comptes, resume) :
+-- le titre d'un bloc (zone, section) au reglage + 3, tout le reste au
+-- reglage. La police de chaque texte reste la sienne.
+local ECART_TITRE_BLOC = 3
+-- Hauteur des boutons du bas et du bilan : celle de la charte.
+local function HauteurBouton() return (NS.charte and NS.charte.HAUTEUR_BOUTON) or 22 end
+local function TailleSuivi(fs, titreBloc)
+    if not (fs and fs.GetFont and fs.SetFont) then return end
+    local fichier, _, drapeaux = fs:GetFont()
+    if not fichier then return end
+    fs:SetFont(NS.Police(fichier), Reglages().taille + (titreBloc and ECART_TITRE_BLOC or 0), drapeaux)
+end
+
 -- Quetes cochees (petite carte sur leur ligne), propres au personnage et a
 -- l'onglet : "quetes" ou "favoris". Le bouton Guider de l'onglet guide
 -- exactement celles-la.
@@ -456,6 +469,8 @@ local function Poser(index, y, texte, options)
         l.don:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_LEFT")
             GameTooltip:SetText(d.texte, 1, 0.82, 0)
+            -- Information de QuestCore : signee, comme l'infobulle de quete.
+            if NS.ref and NS.ref.SigneQuestCore then pcall(NS.ref.SigneQuestCore, GameTooltip) end
             if d.aide then GameTooltip:AddLine(d.aide, 1, 1, 1, true) end
             if d.complet then GameTooltip:AddLine(L.GIVE_FULL, 0.31, 0.82, 0.41, true)
             else GameTooltip:AddLine(L.GIVE_PARTIAL, 0.8, 0.8, 0.8, true) end
@@ -525,16 +540,11 @@ local function Poser(index, y, texte, options)
     end
     l.filet:SetShown(options.filet == true)
     l.texte:SetFontObject(options.police or Police("ObjectiveTrackerLineFont", "GameFontHighlightSmall"))
-    -- Taille reglable dans Parametres : les titres un cran au-dessus.
-    local fichier, _, drapeaux = l.texte:GetFont()
-    if fichier then
-        -- Hierarchie : zone (+3), titre de quete (+1), texte, detail (-1).
-        local taille = Reglages().taille + (options.zone and 3 or 0) + (options.titre and 1 or 0)
-            - (options.petit and 1 or 0)
-        l.texte:SetFont(NS.Police(fichier), taille, drapeaux)
-        local f2, _, d2 = l.droite:GetFont()
-        if f2 then l.droite:SetFont(NS.Police(f2), Reglages().taille, d2) end
-    end
+    -- Taille reglable dans Parametres, deux niveaux seulement : le titre
+    -- d'un bloc (zone, section) au-dessus, tout le reste (titres de quete,
+    -- objectifs, details, pourcentage) a la taille reglee.
+    TailleSuivi(l.texte, options.zone)
+    TailleSuivi(l.droite)
     -- Tout ce qui borde la premiere ligne (rond, marque, pourcentage,
     -- etoile) est centre sur elle, quelle que soit la taille de police.
     local _, tailleLigne = l.texte:GetFont()
@@ -602,6 +612,31 @@ local function Poser(index, y, texte, options)
     return y + hauteur + (options.apres or 2)
 end
 
+-- Nom court d'un de mes personnages, a la couleur exacte de sa classe (comme
+-- partout dans la suite) ; sans classe connue, le nom tel quel.
+local function NomDePersoEnClasse(cle, fiche)
+    local nom = NS.NomCourt(cle)
+    local couleurs = _G.RAID_CLASS_COLORS
+    if not couleurs then return nom end
+    -- Jeton de classe ("HUNTER") : note tel quel, ou nom traduit (CraftCore).
+    local function Jeton(f)
+        if type(f) ~= "table" then return nil end
+        if type(f.jetonClasse) == "string" and couleurs[f.jetonClasse] then return f.jetonClasse end
+        local c = f.classe
+        if type(c) ~= "string" then return nil end
+        if couleurs[c] then return c end
+        for _, noms in ipairs({ _G.LOCALIZED_CLASS_NAMES_MALE, _G.LOCALIZED_CLASS_NAMES_FEMALE }) do
+            for j, n in pairs(type(noms) == "table" and noms or {}) do if n == c then return j end end
+        end
+        return nil
+    end
+    local d = _G.QuestCoreDB
+    local jeton = Jeton(fiche) or Jeton(type(d) == "table" and type(d.persos) == "table" and d.persos[cle] or nil)
+    local c = jeton and couleurs[jeton]
+    if not c then return nom end
+    return string.format("|cff%02x%02x%02x%s|r", math.floor(c.r * 255), math.floor(c.g * 255), math.floor(c.b * 255), nom)
+end
+
 -- Qui d'autre detient un objet : "Thrall en a 7".
 local function AutresDetenteurs(objet, moi)
     if not NS.ref.StocksDisponibles() then return nil end
@@ -610,7 +645,7 @@ local function AutresDetenteurs(objet, moi)
         if cle ~= moi.cle and type(fiche) == "table"
             and (not fiche.faction or not moi.faction or fiche.faction == moi.faction) then
             local sacs, banque = NS.ref.Detenu(cle, objet)
-            if sacs + banque > 0 then table.insert(morceaux, NS.NomCourt(cle) .. " " .. (sacs + banque)) end
+            if sacs + banque > 0 then table.insert(morceaux, NomDePersoEnClasse(cle, fiche) .. " " .. (sacs + banque)) end
         end
     end
     if #morceaux == 0 or not NS.ref.Envoyable(objet) then return nil end
@@ -892,7 +927,7 @@ local function RendreQuete(moi, quetes, id, index, y, prefixe)
         if resume then
             index = index + 1
             y = Poser(index, y, string.format(L.REWARD_LINE, resume), { retrait = 22, couleur = { 1, 0.82, 0 },
-                police = "GameFontNormalSmall", petit = true, uneLigne = true,
+                police = "GameFontNormalSmall", uneLigne = true,
                 pion = pionQ, voir = voirQ, margeDroite = icones and 42 or nil })
             avecRecompense = true
             pionQ, voirQ = nil, nil
@@ -930,13 +965,13 @@ local function RendreQuete(moi, quetes, id, index, y, prefixe)
                     if source then
                         index = index + 1
                         y = Poser(index, y, source, { retrait = 32, couleur = { 0.7, 0.7, 0.7 },
-                            police = "GameFontNormalSmall", petit = true, uneLigne = true })
+                            police = "GameFontNormalSmall", uneLigne = true })
                     end
                     local autres = requis and not o.fait and AutresDetenteurs(requis.objet, moi)
                     if autres then
                         index = index + 1
                         y = Poser(index, y, autres, { retrait = 32, couleur = { 1, 0.82, 0 },
-                            police = "GameFontNormalSmall", petit = true })
+                            police = "GameFontNormalSmall" })
                     end
                 end
             end
@@ -948,13 +983,13 @@ local function RendreQuete(moi, quetes, id, index, y, prefixe)
             if texteQ then
                 index = index + 1
                 y = Poser(index, y, texteQ, { retrait = 22,
-                    couleur = { 1, 0.82, 0 }, police = "GameFontNormalSmall", petit = true, uneLigne = true })
+                    couleur = { 1, 0.82, 0 }, police = "GameFontNormalSmall", uneLigne = true })
             end
             local ou, parQui = NS.ref.OuSeFait(id)
             if ou and not dQ then
                 index = index + 1
                 y = Poser(index, y, string.format(parQui and L.TRACK_SEE or L.TRACK_WHERE, ou), { retrait = 22,
-                    couleur = { 1, 0.82, 0 }, police = "GameFontNormalSmall", petit = true })
+                    couleur = { 1, 0.82, 0 }, police = "GameFontNormalSmall" })
             end
             -- Le groupe : sous nos objectifs, un mini filet, puis chacun avec
             -- son nom (couleur de sa classe) et ou il en est.
@@ -970,12 +1005,11 @@ local function RendreQuete(moi, quetes, id, index, y, prefixe)
                     nomEtPart = nomEtPart .. "  |cffbbbbbb" .. math.floor(fait * 100 / total) .. " %|r"
                 end
                 index = index + 1
-                y = Poser(index, y, nomEtPart, { retrait = 22, police = "GameFontNormalSmall",
-                    petit = true, uneLigne = true, miniFilet = rangM == 1 })
+                y = Poser(index, y, nomEtPart, { retrait = 22, police = "GameFontNormalSmall", uneLigne = true, miniFilet = rangM == 1 })
                 if m.etat == 1 then
                     index = index + 1
                     y = Poser(index, y, L.DONE, { retrait = 32, couleur = { 0.31, 0.82, 0.41 },
-                        police = "GameFontNormalSmall", petit = true })
+                        police = "GameFontNormalSmall" })
                 else
                     for rang, o in ipairs(q.objectifs or {}) do
                         local ob = m.objs[rang]
@@ -1009,7 +1043,7 @@ local function RendreQuete(moi, quetes, id, index, y, prefixe)
                             index = index + 1
                             y = Poser(index, y, "- " .. NS.groupe.TexteAvec(o.texte, ob), { retrait = 32,
                                 couleur = fini and { 0.5, 0.5, 0.5 } or { 0.85, 0.85, 0.85 },
-                                police = "GameFontNormalSmall", petit = true, don = don })
+                                police = "GameFontNormalSmall", don = don })
                         end
                     end
                 end
@@ -1170,7 +1204,7 @@ local function RendreAvecChaine(moi, quetes, id, index, y, prefixe, opts)
                 if groupeC then
                     index = index + 1
                     y = Poser(index, y - 4, groupeC, { retrait = 22, couleur = { 0.85, 0.85, 0.85 },
-                        police = "GameFontNormalSmall", petit = true, uneLigne = true }) + 4
+                        police = "GameFontNormalSmall", uneLigne = true }) + 4
                 end
             end
         end
@@ -1598,21 +1632,20 @@ RendreEtapeBase = function(moi, id, rang, e, index, y, pion)
             index = index + 1
             local ic = Icones()
             y = Poser(index, y, texteE, { retrait = 22, couleur = { 1, 0.82, 0 },
-                police = "GameFontNormalSmall", petit = true, uneLigne = true, pion = ic.pion, voir = ic.voir, margeDroite = ic.marge })
+                police = "GameFontNormalSmall", uneLigne = true, pion = ic.pion, voir = ic.voir, margeDroite = ic.marge })
         end
         local groupeE = TexteDuGroupe(id)
         if groupeE then
             index = index + 1
             local ic = Icones()
-            y = Poser(index, y, groupeE, { retrait = 22, couleur = { 0.85, 0.85, 0.85 }, police = "GameFontNormalSmall",
-                petit = true, uneLigne = true, pion = ic.pion, voir = ic.voir, margeDroite = ic.marge })
+            y = Poser(index, y, groupeE, { retrait = 22, couleur = { 0.85, 0.85, 0.85 }, police = "GameFontNormalSmall", uneLigne = true, pion = ic.pion, voir = ic.voir, margeDroite = ic.marge })
         end
         local xp, estimee = NS.ref.XPDeLaBase(id, moi.niveau)
         if xp and xp > 0 then
             index = index + 1
             local ic = Icones()
             y = Poser(index, y, string.format(L.REWARD_LINE, string.format(estimee and L.REWARD_XP_ABOUT or L.REWARD_XP, xp)), { retrait = 22,
-                couleur = { 1, 0.82, 0 }, police = "GameFontNormalSmall", petit = true, uneLigne = true,
+                couleur = { 1, 0.82, 0 }, police = "GameFontNormalSmall", uneLigne = true,
                 pion = ic.pion, voir = ic.voir, margeDroite = ic.marge })
         end
         local textes = NS.ref.Lire("QuestDB", id, "objectivesText")
@@ -1636,8 +1669,7 @@ RendreEtapeBase = function(moi, id, rang, e, index, y, pion)
                 if not lx.conseil and not lx.rendu then
                     index = index + 1
                     local ic = Icones()
-                    y = Poser(index, y, lx.texte, { retrait = 32, couleur = { 0.7, 0.7, 0.7 }, police = "GameFontNormalSmall",
-                        petit = true, uneLigne = true, pion = ic.pion, voir = ic.voir, margeDroite = ic.marge })
+                    y = Poser(index, y, lx.texte, { retrait = 32, couleur = { 0.7, 0.7, 0.7 }, police = "GameFontNormalSmall", uneLigne = true, pion = ic.pion, voir = ic.voir, margeDroite = ic.marge })
                 end
             end
         end
@@ -1719,7 +1751,19 @@ local function RendreVuePvp(index, y)
             separateur = k > 1, apres = 4 })
         for _, e in ipairs(x.lignes or {}) do
             index = index + 1
-            y = Poser(index, y, e.texte or "", { retrait = 22, couleur = e.couleur or { 1, 1, 1 }, uneLigne = true,
+            -- PvPCore met parfois le nom du personnage a part (e.perso) et
+            -- une ligne sous la precedente en niveau 2 : on les reprend ici.
+            local texte = e.texte or ""
+            local p = e.perso
+            if type(p) == "table" and type(p.nom) == "string" then
+                local nom, k = p.nom, p.classe or p.repli
+                if type(k) == "table" and tonumber(k[1]) and tonumber(k[2]) and tonumber(k[3]) then
+                    nom = string.format("|cff%02x%02x%02x%s|r", math.floor(k[1] * 255 + 0.5), math.floor(k[2] * 255 + 0.5),
+                        math.floor(k[3] * 255 + 0.5), nom)
+                end
+                texte = (texte ~= "" and (texte .. " ") or "") .. nom
+            end
+            y = Poser(index, y, texte, { retrait = e.niveau == 2 and 32 or 22, couleur = e.couleur or { 1, 1, 1 }, uneLigne = true,
                 droite = e.droite, couleurDroite = { 0.85, 0.85, 0.85 } })
         end
     end
@@ -1806,10 +1850,11 @@ local function RendrePlan(moi, pc, index, y)
             -- Ce qu'on cherche sur eux, et ce qu'on en fait.
             index = index + 1
             y = Poser(index, y, string.format(L.ROUTE_PLAN_KILL_ITEM, premier.nomObjet), { uneLigne = true, retrait = 22,
-                couleur = { 0.8, 0.8, 0.8 }, police = "GameFontHighlightSmall", petit = true }) + 2
+                couleur = { 0.8, 0.8, 0.8 }, police = "GameFontHighlightSmall" }) + 2
             index = index + 1
+            -- Explication : la police d'explication (50 %, posee par l'encre).
             y = Poser(index, y, L.ROUTE_PLAN_KILL_THEN, { uneLigne = true, retrait = 22,
-                couleur = { 0.5, 0.5, 0.55 }, police = "GameFontHighlightSmall", petit = true }) + 4
+                couleur = { 1, 1, 1 }, police = "GameFontDisableSmall" }) + 4
         end
         for _, id in ipairs(premier.ids) do
             local e = NS.parcours.EtatEtape(moi, id)
@@ -1846,14 +1891,14 @@ local function RendrePlan(moi, pc, index, y)
                     local modele = e == "rendre" and (NS.ref.RenduAUnObjet(id) and L.TRACK_FIND_OBJECT or L.GUIDE_DO_TURNIN) or L.GUIDE_DO_PICKUP
                     index = index + 1
                     y = Poser(index, y, string.format(modele, qui),
-                        { retrait = 30, uneLigne = true, couleur = { 0.8, 0.8, 0.8 }, police = "GameFontNormalSmall", petit = true })
+                        { retrait = 30, uneLigne = true, couleur = { 0.8, 0.8, 0.8 }, police = "GameFontNormalSmall" })
                 end
                 local textes = NS.ref.Lire("QuestDB", id, "objectivesText")
                 for _, t in ipairs(type(textes) == "table" and textes or {}) do
                     local ligne = tostring(t):match("^%s*(.-)%s*$")
                     if ligne ~= "" then
                         index = index + 1
-                        y = Poser(index, y, ligne, { retrait = 30, couleur = { 0.6, 0.6, 0.6 }, police = "GameFontNormalSmall", petit = true })
+                        y = Poser(index, y, ligne, { retrait = 30, couleur = { 0.6, 0.6, 0.6 }, police = "GameFontNormalSmall" })
                     end
                 end
             end
@@ -1862,7 +1907,7 @@ local function RendrePlan(moi, pc, index, y)
                     if not o.fait and o.texte and o.texte ~= "" then
                         index = index + 1
                         y = Poser(index, y, tostring(o.texte), { retrait = 30, uneLigne = true, couleur = { 0.8, 0.8, 0.8 },
-                            police = "GameFontNormalSmall", petit = true })
+                            police = "GameFontNormalSmall" })
                     end
                 end
             end
@@ -1872,7 +1917,7 @@ local function RendrePlan(moi, pc, index, y)
                 local idD = id
                 index = index + 1
                 y = Poser(index, y, L.TRACK_MORE_DETAILS, { retrait = 30, uneLigne = true, couleur = { 1, 0.82, 0 },
-                    police = "GameFontNormalSmall", petit = true,
+                    police = "GameFontNormalSmall",
                     auClic = function() NS.fenetre.OuvrirQuete(moi.cle, idD) end })
             end
             y = y + 2
@@ -1882,12 +1927,12 @@ local function RendrePlan(moi, pc, index, y)
             local a = arrets[k]
             index = index + 1
             y = Poser(index, y, L.ROUTE_PLAN_NEXT .. "  " .. (a.nom or "") .. "  (" .. #a.ids .. ")", { uneLigne = true,
-                couleur = { 0.6, 0.6, 0.6 }, police = "GameFontNormalSmall", petit = true }) + 2
+                couleur = { 0.6, 0.6, 0.6 }, police = "GameFontNormalSmall" }) + 2
         end
         if #arrets > 4 then
             index = index + 1
             y = Poser(index, y, string.format(L.ROUTE_PLAN_MORE, #arrets - 4), { uneLigne = true,
-                couleur = { 0.5, 0.5, 0.5 }, police = "GameFontNormalSmall", petit = true }) + 2
+                couleur = { 1, 1, 1 }, police = "GameFontDisableSmall" }) + 2
         end
         return index, y + 8
     end
@@ -1903,7 +1948,7 @@ local function RendrePlan(moi, pc, index, y)
             k = k + 1
             index = index + 1
             y = Poser(index, y, ligne, { uneLigne = true, couleur = k == 1 and { 1, 0.82, 0 } or { 0.7, 0.7, 0.7 },
-                police = k == 1 and "GameFontNormal" or "GameFontNormalSmall", petit = k > 1 }) + (k == 1 and 4 or 2)
+                police = k == 1 and "GameFontNormal" or "GameFontNormalSmall" }) + (k == 1 and 4 or 2)
         end
         return index, y + 6
     end
@@ -1919,7 +1964,7 @@ local function RendrePlan(moi, pc, index, y)
         index = index + 1
         y = Poser(index, y, (k == 1 and L.ROUTE_PLAN_NOW or L.ROUTE_PLAN_NEXT) .. "  " .. texte, { uneLigne = true,
             couleur = k == 1 and (COULEURS_ACTION[etat] or { 1, 1, 1 }) or { 0.7, 0.7, 0.7 },
-            police = k == 1 and "GameFontNormal" or "GameFontNormalSmall", petit = k > 1 }) + (k == 1 and 4 or 2)
+            police = k == 1 and "GameFontNormal" or "GameFontNormalSmall" }) + (k == 1 and 4 or 2)
     end
     return index, y + 6
 end
@@ -2018,7 +2063,7 @@ local function RendreClasseMetiers(moi, index, y, quoi)
             end })
         for k, l in ipairs(details) do
             index = index + 1
-            y = Poser(index, y, l[1], { retrait = 22, couleur = l[2], police = l[3], petit = l[3] ~= nil, uneLigne = true,
+            y = Poser(index, y, l[1], { retrait = 22, couleur = l[2], police = l[3], uneLigne = true,
                 voir = k == 1 and voir or nil, margeDroite = (k == 1 and voir) and 22 or nil })
         end
         y = y + 6
@@ -2050,8 +2095,7 @@ local function RendreClasseMetiers(moi, index, y, quoi)
                 separateur = true,
                 guider = #ids > 0 and { type = "quetes", params = { ids = ids, suite = true } } or nil }) + 2
             index = index + 1
-            y = Poser(index, y, c.pourquoi, { uneLigne = true, couleur = { 0.6, 0.6, 0.6 }, police = "GameFontNormalSmall",
-                petit = true }) + 4
+            y = Poser(index, y, c.pourquoi, { uneLigne = true, couleur = { 0.6, 0.6, 0.6 }, police = "GameFontNormalSmall" }) + 4
         end
         local hauts = {}
         for _, l in ipairs((Lignes(c))) do
@@ -2119,13 +2163,13 @@ local function RendreClasseMetiers(moi, index, y, quoi)
                 for _, c in ipairs(liste) do n = n + select(2, Lignes(c)) end
                 index = index + 1
                 y = Poser(index, y, titre .. " (" .. n .. ")", { uneLigne = true, couleur = couleur,
-                    police = "GameFontNormalSmall", petit = true }) + 2
+                    police = "GameFontNormalSmall" }) + 2
                 for _, c in ipairs(liste) do Suite(c) end
             end
             if #maintenant == 0 and #(sec.chaines or {}) > 0 then
                 index = index + 1
                 y = Poser(index, y, L.PERM_NOTHING_NOW, { uneLigne = true, couleur = { 0.6, 0.6, 0.6 },
-                    police = "GameFontNormalSmall", petit = true }) + 6
+                    police = "GameFontNormalSmall" }) + 6
             end
             Groupe(L.PERM_GROUP_NOW, maintenant, { 1, 0.82, 0 })
             Groupe(L.PERM_GROUP_LATER, plusTard, { 0.6, 0.6, 0.6 })
@@ -2216,7 +2260,7 @@ RendreVueParcours = function(moi, index, y)
                     y = Poser(index, y, L.ROUTE_DONE_FOR_LEVEL, { retrait = 22, uneLigne = true, couleur = { 1, 0.82, 0 } })
                     index = index + 1
                     y = Poser(index, y, L.ROUTE_DONE_FOR_LEVEL_LATER, { retrait = 22, uneLigne = true,
-                        couleur = { 0.5, 0.5, 0.55 }, police = "GameFontHighlightSmall", petit = true }) + 6
+                        couleur = { 0.5, 0.5, 0.55 }, police = "GameFontHighlightSmall" }) + 6
                 end
                 local enCours, aRendre, aFaire, faites, horsPortee = {}, {}, {}, {}, {}
                 local dansLeTrajet = {}
@@ -2408,7 +2452,7 @@ RendreVueParcours = function(moi, index, y)
                         if pourquoi then
                             index = index + 1
                             y = Poser(index, y, pourquoi, { uneLigne = true, retrait = 22, couleur = { 0.5, 0.5, 0.55 },
-                                police = "GameFontHighlightSmall", petit = true }) + 4
+                                police = "GameFontHighlightSmall" }) + 4
                         end
                     end
                 end
@@ -2431,7 +2475,7 @@ RendreVueParcours = function(moi, index, y)
                         index, y = RendreAvecChaine(moi, moi.quetes, t.id, index, y, t.rang .. ". ")
                         index = index + 1
                         y = Poser(index, y, string.format(t.ouvreSuite and L.ROUTE_LEAVING_CHAIN or L.ROUTE_LEAVING_DETAIL, t.ou),
-                            { uneLigne = true, retrait = 22, couleur = { 0.5, 0.5, 0.55 }, police = "GameFontHighlightSmall", petit = true }) + 4
+                            { uneLigne = true, retrait = 22, couleur = { 0.5, 0.5, 0.55 }, police = "GameFontHighlightSmall" }) + 4
                     end
                 end
                 if #ailleurs > 0 then
@@ -2440,10 +2484,10 @@ RendreVueParcours = function(moi, index, y)
                         local niveau = tonumber(NS.ref.Lire("QuestDB", t.id, "questLevel")) or 0
                         index = index + 1
                         y = Poser(index, y, string.format("%d. [%d] %s", t.rang, niveau, NS.ref.NomDeQuete(t.id, moi)),
-                            { uneLigne = true, couleur = { 0.6, 0.6, 0.7 }, police = "GameFontNormalSmall", petit = true }) + 1
+                            { uneLigne = true, couleur = { 0.6, 0.6, 0.7 }, police = "GameFontNormalSmall" }) + 1
                         index = index + 1
                         y = Poser(index, y, string.format(L.ROUTE_ELSEWHERE_DETAIL, t.continent), { uneLigne = true, retrait = 22,
-                            couleur = { 0.5, 0.5, 0.55 }, police = "GameFontHighlightSmall", petit = true }) + 4
+                            couleur = { 0.5, 0.5, 0.55 }, police = "GameFontHighlightSmall" }) + 4
                     end
                 end
                 if #faites > 0 then
@@ -2467,7 +2511,7 @@ RendreVueParcours = function(moi, index, y)
                     local idQ = idR
                     index = index + 1
                     y = Poser(index, y, NS.ref.NomDeQuete(idR, moi), { uneLigne = true, couleur = { 0.5, 0.5, 0.5 },
-                        police = "GameFontNormalSmall", petit = true,
+                        police = "GameFontNormalSmall",
                         pion = { actif = false, aide = L.ROUTE_STEP_HELP, auClic = function()
                             NS.parcours.RemettreEtape(cle, idP, idQ)
                             if suivi.RafraichirTrajet then pcall(suivi.RafraichirTrajet) end
@@ -2797,9 +2841,12 @@ function suivi.Rendre()
             r:SetPoint("TOPRIGHT", bilan, "TOPRIGHT", 0, yB)
             r.gauche:Hide() r.droite:Hide()
             for _, b in ipairs(r.boutons) do b:Hide() end
-            local hauteur, apres = 14, 3
+            local hauteur, apres = math.max(14, Reglages().taille + 2), 3
             if d.genre == "titre" then
                 r.gauche:SetFontObject("GameFontNormal")
+                -- Meme echelle que la liste : titre de bloc, valeur au reglage.
+                TailleSuivi(r.gauche, true)
+                TailleSuivi(r.droite)
                 r.gauche:ClearAllPoints()
                 r.gauche:SetPoint("LEFT", r, "LEFT", 0, 0)
                 r.gauche:SetText(d.gauche)
@@ -2807,7 +2854,7 @@ function suivi.Rendre()
                 r.gauche:Show()
                 r.droite:SetText(d.droite or "")
                 r.droite:Show()
-                hauteur = 15
+                hauteur = math.max(15, Reglages().taille + ECART_TITRE_BLOC + 3)
                 if k > 1 then
                     -- Un peu d'air avant chaque titre, sauf le premier.
                     yB = yB - 4
@@ -2817,6 +2864,7 @@ function suivi.Rendre()
                 end
             elseif d.genre == "detail" then
                 r.gauche:SetFontObject("GameFontHighlightSmall")
+                TailleSuivi(r.gauche)
                 r.gauche:ClearAllPoints()
                 r.gauche:SetPoint("LEFT", r, "LEFT", 14, 0)
                 -- Jamais au-dela du bord : une ligne trop longue est coupee.
@@ -2841,7 +2889,7 @@ function suivi.Rendre()
                     b.action, b.aide = info[2], info[3]
                     b:ClearAllPoints()
                     local ligne = math.floor((m - 1) / 2)
-                    local yL = -ligne * 24
+                    local yL = -ligne * (HauteurBouton() + 4)
                     local seul = (m % 2 == 1) and (m == n)
                     if seul then
                         b:SetPoint("TOPLEFT", r, "TOPLEFT", 0, yL)
@@ -2856,7 +2904,7 @@ function suivi.Rendre()
                     b:Show()
                 end
                 local rangees = math.ceil(n / 2)
-                hauteur, apres = rangees * 20 + (rangees - 1) * 4, 0
+                hauteur, apres = rangees * HauteurBouton() + (rangees - 1) * 4, 0
             end
             r:SetHeight(hauteur)
             r:Show()
@@ -2866,7 +2914,7 @@ function suivi.Rendre()
         -- La liste s'arrete au-dessus du bilan, lui-meme au-dessus des
         -- boutons du bas quand il y en a.
         local function BasDeListe(avecBoutons)
-            local bas = avecBoutons and 24 or 0
+            local bas = avecBoutons and (HauteurBouton() + 4) or 0
             bilan:ClearAllPoints()
             bilan:SetPoint("BOTTOMLEFT", cadre.zone, "BOTTOMLEFT", 0, bas)
             bilan:SetPoint("BOTTOMRIGHT", cadre.zone, "BOTTOMRIGHT", 0, bas)
@@ -2913,6 +2961,7 @@ function suivi.Rendre()
         if s.replie then
             -- Replie : la fenetre garde sa bordure entiere, avec une ligne de
             -- resume ; jamais un cadre coupe.
+            TailleSuivi(cadre.resume)
             cadre.resume:SetText(string.format(L.TRACK_SUMMARY, total, nRendre))
             bilan:Hide()
             cadre:SetHeight(HAUTEUR_REPLIE)
@@ -2931,7 +2980,7 @@ function suivi.Rendre()
             suivi.Rendre()
         end)
         tout:SetShown(#ids > 0)
-        cadre.trier:SetText(L["TRACK_SORT_" .. (TRIS[s.tri] and s.tri or "difficulte")])
+        if cadre.trier.Rendre then cadre.trier.Rendre() end
         cadre.trier:SetShown(#ids > 1)
         -- Selections nettoyees : une quete rendue, abandonnee ou echouee n'y
         -- reste pas.
@@ -3037,7 +3086,7 @@ function suivi.Rendre()
             if #morceaux == 0 then return end
             index = index + 1
             y = Poser(index, y, table.concat(morceaux, "     "), { retrait = 18, couleur = { 0.8, 0.8, 0.8 },
-                police = "GameFontNormalSmall", petit = true, uneLigne = true, apres = 6 })
+                police = "GameFontNormalSmall", uneLigne = true, apres = 6 })
         end
         if s.regroupement ~= "etat" and zoneIci then
             local presente = false
@@ -3429,6 +3478,11 @@ local function Construire()
     ouvrir:SetSize(16, 16)
     ouvrir:SetPoint("RIGHT", replier, "LEFT", -4, 0)
     ouvrir:SetNormalTexture("Interface\\Icons\\INV_Misc_Book_08")
+    -- Icone carree : dans l'encadrement des icones de la suite.
+    do
+        local SI = NS.suite or _G.CoreSuite
+        if SI and SI.HabillerIcone then pcall(SI.HabillerIcone, ouvrir, ouvrir:GetNormalTexture()) end
+    end
     ouvrir:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
     ouvrir:SetScript("OnClick", function() NS.fenetre.Basculer() end)
     ouvrir:SetScript("OnEnter", function(self)
@@ -3443,6 +3497,8 @@ local function Construire()
     resume:SetPoint("LEFT", cadre.zone, "LEFT", 2, 0)
     resume:SetPoint("RIGHT", cadre.zone, "RIGHT", -2, 0)
     resume:SetJustifyH("LEFT")
+    -- Une seule ligne, coupee au bord : jamais sur deux lignes.
+    resume:SetWordWrap(false)
     resume:Hide()
     cadre.resume = resume
 
@@ -3467,7 +3523,7 @@ local function Construire()
     -- En bas : Tout replier, puis Voir sur la carte, alignes a gauche ; la
     -- poignee reste seule dans le coin.
     local tout = CreateFrame("Button", nil, cadre, "UIPanelButtonTemplate")
-    tout:SetHeight(20)
+    tout:SetHeight(HauteurBouton())
     tout:SetPoint("BOTTOMLEFT", cadre.zone, "BOTTOMLEFT", 0, 0)
     cadre.tout = tout
 
@@ -3500,7 +3556,7 @@ local function Construire()
         r.boutons = {}
         function r.NouveauBouton(k)
             local b = CreateFrame("Button", nil, r, "UIPanelButtonTemplate")
-            b:SetHeight(20)
+            b:SetHeight(HauteurBouton())
             -- Guider, Itineraire detaille... : une fois clique, l'infobulle
             -- s'efface (et ne revient qu'en revenant sur le bouton).
             b:SetScript("OnClick", function(x)
@@ -3525,35 +3581,48 @@ local function Construire()
     end
     cadre.bilan = bilan
 
-    -- Tri : un clic passe au suivant, un clic droit revient au precedent.
-    local trier = CreateFrame("Button", nil, cadre, "UIPanelButtonTemplate")
-    trier:SetSize(96, 20)
+    -- Tri : la liste deroulante de la suite, les cinq tris visibles d'un
+    -- coup ; le tri en place est coche.
+    local SuiteT = NS.suite or _G.CoreSuite
+    local trier
+    if SuiteT and SuiteT.ListeDeroulante then
+        trier = SuiteT.ListeDeroulante(cadre, function()
+            local o = {}
+            for _, cle in ipairs(ORDRE_TRIS) do table.insert(o, { cle, L["TRACK_SORT_" .. cle] }) end
+            return o
+        end, function()
+            local t = Reglages().tri
+            return TRIS[t] and t or "difficulte"
+        end, function(v)
+            if TRIS[v] then Reglages().tri = v end
+        end, function() suivi.Rendre() end)
+        -- Toute la place entre les deux boutons du bas, a leur hauteur.
+        local d = trier.bouton
+        d:ClearAllPoints()
+        d:SetPoint("LEFT", trier, "LEFT", 0, 0)
+        d:SetPoint("RIGHT", trier, "RIGHT", 0, 0)
+        d:SetHeight(HauteurBouton())
+        d:HookScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(L.TRACK_SORT_TITLE, 1, 0.82, 0)
+            for _, cle in ipairs(ORDRE_TRIS) do
+                local choisi = (TRIS[Reglages().tri] and Reglages().tri or "difficulte") == cle
+                GameTooltip:AddLine(L["TRACK_SORT_LONG_" .. cle], choisi and 1 or 0.8, choisi and 0.82 or 0.8, choisi and 0 or 0.8)
+            end
+            GameTooltip:Show()
+        end)
+        d:HookScript("OnLeave", function() GameTooltip:Hide() end)
+        trier.Rendre()
+    else
+        -- Sans la liste de la suite (jamais attendu) : pas de tri a changer.
+        trier = CreateFrame("Frame", nil, cadre)
+    end
+    trier:SetSize(96, HauteurBouton())
     trier:SetPoint("LEFT", tout, "RIGHT", 4, 0)
-    trier:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    trier:SetScript("OnClick", function(_, bouton)
-        local s = Reglages()
-        local rang = TRIS[s.tri] or 1
-        rang = rang + (bouton == "RightButton" and -1 or 1)
-        if rang < 1 then rang = #ORDRE_TRIS elseif rang > #ORDRE_TRIS then rang = 1 end
-        s.tri = ORDRE_TRIS[rang]
-        suivi.Rendre()
-    end)
-    trier:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText(L.TRACK_SORT_TITLE, 1, 0.82, 0)
-        for _, cle in ipairs(ORDRE_TRIS) do
-            local choisi = (Reglages().tri or "difficulte") == cle
-            GameTooltip:AddLine((choisi and "> " or "   ") .. L["TRACK_SORT_LONG_" .. cle], choisi and 0.31 or 1,
-                choisi and 0.82 or 1, choisi and 0.41 or 1)
-        end
-        GameTooltip:AddLine(L.TRACK_SORT_HELP, 0.6, 0.6, 0.6, true)
-        GameTooltip:Show()
-    end)
-    trier:SetScript("OnLeave", function() GameTooltip:Hide() end)
     cadre.trier = trier
 
     local voirCarte = CreateFrame("Button", nil, cadre, "UIPanelButtonTemplate")
-    voirCarte:SetHeight(20)
+    voirCarte:SetHeight(HauteurBouton())
     voirCarte:SetPoint("LEFT", trier, "RIGHT", 4, 0)
     voirCarte:SetText(L.TRACK_MAP_SHORT)
     voirCarte:SetWidth((voirCarte.GetTextWidth and voirCarte:GetTextWidth() or 80) + 24)
@@ -3599,7 +3668,10 @@ local function Construire()
         b.compte:SetPoint("LEFT", b, "RIGHT", 4, 0)
         b.nom = v[2]
         -- Compte a cote de l'icone ; "choisi" : l'onglet affiche.
-        function b.Compter(self, texte) self.compte:SetText(tostring(texte or "")) end
+        function b.Compter(self, texte)
+            TailleSuivi(self.compte)
+            self.compte:SetText(tostring(texte or ""))
+        end
         b.ongletPilote = 2
         function b.Choisir(self, oui)
             self.choisi = oui and true or nil
@@ -3971,6 +4043,15 @@ suivi.Rendre = function(...)
         local parchemin = NS.charte.HabillerSuivi(cadre)
         NS.charte.Encrer(cadre.corps, parchemin, false)
         if cadre.resume then NS.charte.EncrerTextes({ cadre.resume }, parchemin) end
+        -- Le bilan du bas et les comptes des onglets ronds : a l'encre aussi.
+        if cadre.bilan then NS.charte.Encrer(cadre.bilan, parchemin, false) end
+        local comptes = {}
+        for _, groupe in ipairs({ cadre.vues or {}, cadre.vuesRoute or {} }) do
+            for _, b in pairs(groupe) do
+                if type(b) == "table" and b.compte then table.insert(comptes, b.compte) end
+            end
+        end
+        NS.charte.EncrerTextes(comptes, parchemin)
     end)
     if not ok then NS.base.NoterIncident("fond du suivi", souci) end
 end

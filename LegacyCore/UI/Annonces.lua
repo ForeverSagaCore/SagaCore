@@ -97,7 +97,7 @@ cadre:SetScript("OnEvent", function(_, ev, a1)
             local libres = 0
             for _, a in ipairs(releve and releve.arbres or {}) do libres = math.max(libres, tonumber(a.disponibles) or 0) end
             if libres > 0 then
-                Dire("heritage", { points = libres }, { { T("Ouvrir", "Open"), function() NS.fenetre.Ouvrir() end } }, libres)
+                Dire("heritage", { points = libres }, { { T("Ouvrir", "Open"), function() NS.fenetre.Ouvrir("arbres") end } }, libres)
             end
         end)
     elseif ev == "PLAYER_LEVEL_UP" then
@@ -105,7 +105,7 @@ cadre:SetScript("OnEvent", function(_, ev, a1)
         local _, classe = UnitClass("player")
         if niveau and PALIERS_CLASSE[niveau] and classe and not AutresDeLaClasse(classe, niveau) then
             Dire("defi", { classe = NomDeClasse(classe), niveau = niveau },
-                { { T("Voir", "See"), function() NS.fenetre.Ouvrir() end } }, classe .. niveau)
+                { { T("Voir", "See"), function() NS.fenetre.Ouvrir("defis") end } }, classe .. niveau)
         end
     else
         C_Timer.After(1, function() pcall(Metiers) end)

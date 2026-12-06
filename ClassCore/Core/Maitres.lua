@@ -68,7 +68,7 @@ local TYPE = {
     Preparer = function(p, etat)
         local pt = M.PlusProche(p.classe)
         if not pt then
-            print("|cffffd100ClassCore|r " .. T("Aucun maître connu sur ce continent.", "No known trainer on this continent."))
+            NS.Dire(T("Aucun maître connu sur ce continent.", "No known trainer on this continent."))
             return false
         end
         etat.point = { carte = pt.carte, x = pt.x, y = pt.y, nom = pt.nom }

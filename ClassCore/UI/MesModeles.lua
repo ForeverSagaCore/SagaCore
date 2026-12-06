@@ -32,7 +32,12 @@ local function Liste(cle, classe)
     return db[cle][classe or ""]
 end
 
-local function Dire(texte) print("|cffffd100ClassCore|r " .. texte) end
+-- Les messages dans la discussion : le nom de l'add-on a sa couleur de famille.
+local function Dire(texte)
+    if NS.Dire then NS.Dire(texte) return end
+    local S = NS.suite or _G.CoreSuite
+    print(((S and S.Signe and S.Signe("ClassCore")) or "ClassCore") .. " " .. tostring(texte))
+end
 
 local function Propre(nom)
     nom = tostring(nom or ""):gsub("[|;\n\r]", " "):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
@@ -44,19 +49,47 @@ local function CodeValide(code)
     return type(code) == "string" and #code > 0 and #code <= 160 and code:match("^[A-Ca-z0-9]+$") ~= nil
 end
 
+-- La cle d'un modele : ce qu'il est (son ordre de points, son nom), jamais
+-- son rang dans la liste, qui change a chaque modele recu ou supprime.
+function M.CleMes(e) return "mes|" .. tostring(e and e.code or "") .. "|" .. tostring(e and e.nom or "") end
+function M.CleRecu(e) return "recu|" .. tostring(e and e.code or "") end
+
+-- Reprise des anciennes cles ("mes:2", "recu:1") : le modele qui est a ce
+-- rang aujourd'hui, celui que la page montrait comme suivi.
+function M.CleAncienne(classe, genre, rang)
+    if genre == "mes" then
+        local e = Liste("mesModeles", classe)[rang]
+        return e and M.CleMes(e) or nil
+    elseif genre == "recu" then
+        local e = Liste("modelesRecus", classe)[rang]
+        return e and M.CleRecu(e) or nil
+    end
+    return nil
+end
+
 -- Pour Ta.Modeles : mes modeles puis ceux recus, chacun avec sa cle.
 function M.Liste(classe)
     local l = {}
     for i, e in ipairs(Liste("mesModeles", classe)) do
-        table.insert(l, { m = { code = e.code, nom = e.nom, activite = "mes", sousActivite = e.activite }, cle = "mes:" .. i, index = i })
+        table.insert(l, { m = { code = e.code, nom = e.nom, activite = "mes", sousActivite = e.activite }, cle = M.CleMes(e), index = i })
     end
     for i, e in ipairs(Liste("modelesRecus", classe)) do
-        table.insert(l, { m = { code = e.code, nom = e.nom, activite = "recus", auteur = e.auteur, sousActivite = e.activite }, cle = "recu:" .. i, index = i })
+        table.insert(l, { m = { code = e.code, nom = e.nom, activite = "recus", auteur = e.auteur, sousActivite = e.activite }, cle = M.CleRecu(e), index = i })
     end
     return l
 end
 
+-- Le modele suivi de cette classe est-il celui-ci ?
+local function EstSuivi(classe, cle)
+    local ta = Ta()
+    local c = ta and ta.choix and ta.choix[classe or ""]
+    return type(c) == "table" and c.cle ~= nil and c.cle == cle
+end
+
 local function Rafraichir()
+    -- La liste des modeles de la page est relue (un modele ajoute ou retire).
+    local ta = Ta()
+    if ta and ta.pageActive then ta.pageActive.cacheModeles = nil end
     local F = NS.fenetre
     if F and F.w and F.w.Rendre then pcall(F.w.Rendre) end
 end
@@ -71,52 +104,76 @@ local function Simulation()
 end
 
 -- ---------------------------------------------------------------------------
--- La fenetre de dialogue (au-dessus de tout) : un titre, une explication,
--- un champ de texte, une liste d'activites (facultative), deux boutons.
+-- La fenetre de dialogue : une fenetre de la charte qui surgit au premier
+-- plan (titre = l'add-on), un en-tete, une explication d'une ligne, un champ
+-- de texte, une liste d'activites (facultative), deux boutons dans le pied.
+-- Le double carre de la manette y entre, comme dans les autres petites
+-- fenetres de la suite.
 -- ---------------------------------------------------------------------------
+
+local NOM_DIALOGUE = "ClassCoreDialogueModele"
+local LARGEUR_DIALOGUE, HAUTEUR_DIALOGUE = 680, 196
+local HAUTEUR_LIGNE = 20
 
 local dlg
 local function Dialogue()
     if dlg then return dlg end
-    local ok, f = pcall(CreateFrame, "Frame", "ClassCoreDialogueModele", UIParent, "BackdropTemplate")
-    if not ok or not f then f = CreateFrame("Frame", "ClassCoreDialogueModele", UIParent) end
-    f:SetSize(640, 170)
-    f:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
-    f:SetFrameStrata("FULLSCREEN_DIALOG")
-    f:SetToplevel(true)
-    f:EnableMouse(true)
-    if f.SetBackdrop then
-        f:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-            tile = true, tileSize = 32, edgeSize = 32, insets = { left = 11, right = 12, top = 12, bottom = 11 } })
+    local charte = NS.charte
+    local f
+    if charte and charte.Fenetre then
+        f = charte.Fenetre(NOM_DIALOGUE, LARGEUR_DIALOGUE, HAUTEUR_DIALOGUE, { portrait = false, surgit = true })
+    else
+        f = CreateFrame("Frame", NOM_DIALOGUE, UIParent)
+        f:SetSize(LARGEUR_DIALOGUE, HAUTEUR_DIALOGUE)
+        f:SetFrameStrata("FULLSCREEN_DIALOG")
+        f:SetToplevel(true)
+        f:EnableMouse(true)
+        f.zone, f.pied = f, f
     end
-    f.titre = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    f.titre:SetPoint("TOP", f, "TOP", 0, -18)
-    f.texte = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    f.texte:SetPoint("TOPLEFT", f, "TOPLEFT", 22, -42)
-    f.texte:SetPoint("RIGHT", f, "RIGHT", -22, 0)
+    f:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
+    if f.titre then f.titre:SetText("ClassCore") end
+    local zone = f.zone or f
+    local ecart = (charte and charte.ECART) or 8
+    f.entete = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.entete:SetPoint("TOPLEFT", zone, "TOPLEFT", 0, 0)
+    f.entete:SetPoint("RIGHT", zone, "RIGHT", 0, 0)
+    f.entete:SetJustifyH("LEFT")
+    f.entete:SetWordWrap(false)
+    f.texte = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    f.texte:SetPoint("TOPLEFT", f.entete, "BOTTOMLEFT", 0, -ecart)
+    f.texte:SetPoint("RIGHT", zone, "RIGHT", 0, 0)
     f.texte:SetJustifyH("LEFT")
     f.texte:SetWordWrap(false)
     f.champ = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
-    f.champ:SetSize(584, 22)
-    f.champ:SetPoint("TOPLEFT", f, "TOPLEFT", 28, -66)
+    f.champ:SetHeight(HAUTEUR_LIGNE + 2)
+    -- Le cadre du champ deborde de 6 a gauche : il s'aligne sur les textes.
+    f.champ:SetPoint("TOPLEFT", f.texte, "BOTTOMLEFT", 6, -ecart)
+    f.champ:SetPoint("RIGHT", zone, "RIGHT", 0, 0)
     f.champ:SetAutoFocus(false)
     f.champ:SetMaxLetters(400)
     f.champ:SetScript("OnEscapePressed", function() f:Hide() end)
-    f.champ:SetScript("OnEnterPressed", function() if f.ok:IsEnabled() then f.ok:Click() end end)
+    f.champ:SetScript("OnEnterPressed", function() if f.ok:IsShown() and f.ok:IsEnabled() then f.ok:Click() end end)
     f.ligneActivite = CreateFrame("Frame", nil, f)
-    f.ligneActivite:SetSize(590, 26)
-    f.ligneActivite:SetPoint("TOPLEFT", f.champ, "BOTTOMLEFT", -6, -8)
+    f.ligneActivite:SetHeight(26)
+    f.ligneActivite:SetPoint("TOPLEFT", f.champ, "BOTTOMLEFT", -6, -ecart)
+    f.ligneActivite:SetPoint("RIGHT", zone, "RIGHT", 0, 0)
     f.libActivite = f.ligneActivite:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    f.libActivite:SetPoint("LEFT", f.ligneActivite, "LEFT", 6, 0)
-    f.ok = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    f.ok:SetSize(120, 22)
-    f.ok:SetPoint("BOTTOMRIGHT", f, "BOTTOM", -6, 18)
-    f.annuler = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    f.annuler:SetSize(120, 22)
-    f.annuler:SetPoint("BOTTOMLEFT", f, "BOTTOM", 6, 18)
+    f.libActivite:SetPoint("LEFT", f.ligneActivite, "LEFT", 0, 0)
+    if charte and charte.BoutonDePied and f.pied ~= f then
+        f.annuler = charte.BoutonDePied(f, T("Annuler", "Cancel"), 110)
+        f.ok = charte.BoutonDePied(f, T("Valider", "OK"), 110, f.annuler)
+    else
+        f.annuler = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+        f.annuler:SetSize(110, 22)
+        f.annuler:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 8)
+        f.ok = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+        f.ok:SetSize(110, 22)
+        f.ok:SetPoint("RIGHT", f.annuler, "LEFT", -ecart, 0)
+    end
     f.annuler:SetScript("OnClick", function() f:Hide() end)
     f:Hide()
-    table.insert(UISpecialFrames, "ClassCoreDialogueModele")
+    table.insert(UISpecialFrames, NOM_DIALOGUE)
+    do local S = NS.suite or _G.CoreSuite if S and S.ToucheDEntree then pcall(S.ToucheDEntree, f, NOM_DIALOGUE) end end
     dlg = f
     return f
 end
@@ -125,7 +182,7 @@ end
 -- nil : pas de liste), ok, annuler, auValider(texte, activite) }
 local function Ouvrir(o)
     local f = Dialogue()
-    f.titre:SetText(o.titre or "")
+    f.entete:SetText(o.titre or "")
     f.texte:SetText(o.texte or "")
     f.champ:SetText(o.valeur or "")
     f.activite = o.activite
@@ -182,9 +239,11 @@ function M.Enregistrer(nomDeDepart, activiteDeDepart)
             local nom = Propre(texte)
             if nom == "" then Dire(T("Donne-lui un nom.", "Give it a name.")) return false end
             local l = Liste("mesModeles", classe)
-            table.insert(l, { nom = nom, activite = activite or "solo", code = code, quand = time and time() or 0 })
+            local e = { nom = nom, activite = activite or "solo", code = code, quand = time and time() or 0 }
+            table.insert(l, e)
+            -- Enregistre sur son clic : il devient le modele suivi.
             local ta = Ta()
-            ta.choix[classe or ""] = { activite = "mes", cle = "mes:" .. #l }
+            ta.choix[classe or ""] = { activite = "mes", cle = M.CleMes(e) }
             Dire(string.format(T("modèle « %s » enregistré.", "build « %s » saved."), nom))
             Rafraichir()
         end })
@@ -195,9 +254,16 @@ function M.Supprimer(m)
     local cle = m.modele.activite == "recus" and "modelesRecus" or "mesModeles"
     local l = Liste(cle, classe)
     if m.index and l[m.index] then
-        local nom = l[m.index].nom
+        local e = l[m.index]
+        local nom = e.nom
+        local cleDuModele = cle == "modelesRecus" and M.CleRecu(e) or M.CleMes(e)
         table.remove(l, m.index)
-        Ta().choix[classe or ""] = {}
+        -- Le modele supprime n'est plus suivi ; le filtre d'activite reste.
+        if EstSuivi(classe, cleDuModele) then
+            local c = Ta().choix[classe or ""]
+            c.cle = nil
+            Ta().choix[classe or ""] = c
+        end
         Dire(string.format(T("modèle « %s » supprimé.", "build « %s » deleted."), nom or "?"))
     end
     Rafraichir()
@@ -209,9 +275,11 @@ function M.Garder(m)
     local e = m.index and recus[m.index]
     if not e then return end
     local l = Liste("mesModeles", classe)
-    table.insert(l, { nom = e.nom, activite = e.activite or "solo", code = e.code, auteur = e.auteur, quand = time and time() or 0 })
+    local garde = { nom = e.nom, activite = e.activite or "solo", code = e.code, auteur = e.auteur, quand = time and time() or 0 }
+    table.insert(l, garde)
     table.remove(recus, m.index)
-    Ta().choix[classe or ""] = { activite = "mes", cle = "mes:" .. #l }
+    -- Garde sur son clic : il reste le modele suivi, sous sa nouvelle cle.
+    Ta().choix[classe or ""] = { activite = "mes", cle = M.CleMes(garde) }
     Dire(string.format(T("modèle « %s » gardé dans Mes modèles.", "build « %s » kept in My builds."), e.nom or "?"))
     Rafraichir()
 end
@@ -229,7 +297,7 @@ function M.Exporter()
     local s, classe, suite = Simulation()
     if not s or #suite == 0 then Dire(T("Place d'abord des points dans la simulation.", "Place some points in the simulation first.")) return end
     local code = Ta().Coder(suite)
-    if not code then return end
+    if not code then Dire(T("Cet arbre ne peut pas s'exporter.", "This tree cannot be exported.")) return end
     local c = Ta().choix[classe or ""] or {}
     local nom, activite = T("Mon modèle", "My build"), c.activite
     -- Le modele choisi, s'il est exactement la simulation : son nom et son activite.
@@ -240,8 +308,8 @@ function M.Exporter()
     end
     if activite == "mes" or activite == "recus" or not activite then activite = "solo" end
     Ouvrir({ titre = T("Exporter la simulation", "Export the simulation"),
-        texte = string.format(T("Copie ce code (Cmd+C). Pour le proposer à tous : %s, « Proposer un modèle ».",
-            "Copy this code (Cmd+C). To suggest it to everyone : %s, « Suggest a build »."), LIEN_PROPOSER),
+        texte = string.format(T("Copie ce code (Ctrl+C, Cmd+C sur Mac). Le proposer à tous : %s",
+            "Copy this code (Ctrl+C, Cmd+C on Mac). Suggest it to everyone : %s"), LIEN_PROPOSER),
         valeur = CodeEchange(classe, activite, nom, code), selectionner = true,
         annuler = T("Fermer", "Close") })
 end
@@ -277,8 +345,8 @@ function M.Importer()
     local s, classe = Simulation()
     if not s then Dire(T("Ouvre la simulation d'abord.", "Open the simulation first.")) return end
     Ouvrir({ titre = T("Importer un modèle", "Import a build"),
-        texte = T("Colle un code ClassCore ou un lien wowforevertalent, talentsforever ou Warcraft Tavern (Cmd+V).",
-            "Paste a ClassCore code or a wowforevertalent, talentsforever or Warcraft Tavern link (Cmd+V)."),
+        texte = T("Colle un code ClassCore ou un lien wowforevertalent, talentsforever, Warcraft Tavern (Ctrl+V).",
+            "Paste a ClassCore code or a wowforevertalent, talentsforever, Warcraft Tavern link (Ctrl+V)."),
         valeur = "", ok = T("Importer", "Import"),
         auValider = function(texte)
             local e = Lire(texte)
@@ -325,13 +393,17 @@ function M.Partager(m)
     local canal = M.CanalDePartage()
     if not canal then Dire(T("ni guilde ni groupe : personne avec qui partager.", "no guild nor group : nobody to share with.")) return end
     local code = m.modele.code
-    if not CodeValide(code) then return end
+    if not CodeValide(code) then Dire(T("ce modèle ne peut pas être partagé.", "this build cannot be shared.")) return end
     local classe = Ta().sim.classe or (NS.fenetre and NS.fenetre.Profil() or {}).classe
     local message = "M1;" .. tostring(classe) .. ";" .. tostring(m.modele.sousActivite or "solo") .. ";" .. Propre(m.modele.nom) .. ";" .. code
     if #message > 250 then Dire(T("modèle trop long pour être partagé.", "build too long to share.")) return end
-    if Envoyer(message, canal) then
+    local ok, envoye = Envoyer(message, canal)
+    if ok and envoye ~= false then
         local qui = canal == "GUILD" and T("ta guilde", "your guild") or T("ton groupe", "your group")
         Dire(string.format(T("modèle « %s » partagé avec %s.", "build « %s » shared with %s."), m.modele.nom or "?", qui))
+    else
+        Dire(T("le partage n'a pas pu partir, réessaie dans un instant.", "the build could not be sent, try again in a moment."))
+        if NS.base and NS.base.NoterIncident then NS.base.NoterIncident("partage", envoye) end
     end
 end
 
@@ -351,7 +423,18 @@ do
         local l = Liste("modelesRecus", classe)
         for _, e in ipairs(l) do if e.code == code then return end end
         table.insert(l, 1, { nom = Propre(nom), activite = activite, code = code, auteur = court, quand = time and time() or 0 })
-        while #l > MAX_RECUS do table.remove(l) end
         Dire(string.format(T("modèle de talents « %s » reçu de %s : page Talents, Modèles reçus.", "talent build « %s » received from %s : Talents page, Received builds."), Propre(nom), court))
+        -- Au-dela de la limite : le plus ancien part, jamais le modele suivi,
+        -- et le joueur le sait.
+        local i = #l
+        while #l > MAX_RECUS and i >= 1 do
+            if EstSuivi(classe, M.CleRecu(l[i])) then i = i - 1
+            else
+                local parti = table.remove(l, i)
+                Dire(string.format(T("modèle reçu « %s » retiré (%d au plus).", "received build « %s » removed (%d at most)."), tostring(parti and parti.nom or "?"), MAX_RECUS))
+                i = math.min(i, #l)
+            end
+        end
+        Rafraichir()
     end)
 end

@@ -53,11 +53,18 @@ function H.EnChamp()
     return dedans and genre == "pvp" or false
 end
 
--- Les rubriques, dans l'ordre : { { titre, lignes = { { texte, droite, couleur } } } }.
+-- Les rubriques, dans l'ordre : { { titre, lignes = { { texte, droite, couleur, niveau, perso } } } }.
+-- niveau 2 : une ligne sous la precedente (un retrait de plus) ; perso :
+-- un nom de personnage { nom, classe = couleur de sa classe si connue }.
 function H.Rubriques()
     local r = {}
     local function Rubrique(titre) local x = { titre = titre, lignes = {} } table.insert(r, x) return x end
-    local function Ligne(x, texte, droite, couleur) table.insert(x.lignes, { texte = texte, droite = droite, couleur = couleur }) end
+    local function Ligne(x, texte, droite, couleur, niveau) table.insert(x.lignes, { texte = texte, droite = droite, couleur = couleur, niveau = niveau }) end
+    local function CouleurDeClasse(nom)
+        local classe = NS.champ and NS.champ.ClasseDe and NS.champ.ClasseDe(nom)
+        local cc = classe and _G.RAID_CLASS_COLORS and _G.RAID_CLASS_COLORS[classe]
+        return cc and { cc.r, cc.g, cc.b } or nil
+    end
 
     -- Champ de bataille en cours : duree et objectifs (les textes du haut de l'ecran).
     if H.EnChamp() then
@@ -74,7 +81,15 @@ function H.Rubriques()
         if NS.champ then
             -- En Alterac, les minuteurs des tours sont dans leur rubrique.
             local quel = NS.bataille and NS.bataille.Quel()
-            for _, l in ipairs(NS.champ.Lignes({ captures = quel ~= "alterac" and quel ~= "arathi" })) do Ligne(x, l.texte, nil, l.couleur) end
+            for _, l in ipairs(NS.champ.Lignes({ captures = quel ~= "alterac" and quel ~= "arathi" })) do
+                if l.libelle and l.nom then
+                    -- Un porteur : son libelle, son nom a la couleur de sa classe, le reste a droite.
+                    table.insert(x.lignes, { texte = l.libelle, droite = l.droite,
+                        perso = { nom = l.nom, classe = l.couleurNom, repli = l.couleurCamp } })
+                else
+                    Ligne(x, l.texte, nil, l.couleur)
+                end
+            end
             local moi = NS.champ.MesChiffres()
             if moi then
                 Ligne(x, T("Vos chiffres", "Your numbers"), string.format("%d %s  ·  %d %s  ·  %d %s", moi.cm or 0, T("CG", "KB"),
@@ -151,13 +166,15 @@ function H.Rubriques()
         end
 
         -- Cibles du jour : rendement decroissant de la prochaine victoire.
-        local cibles = V.Cibles(8)
+        local cibles = V.Cibles()
         if #cibles > 0 then
             local c = Rubrique(T("Cibles du jour", "Today's targets"))
             for _, e in ipairs(cibles) do
                 local prochaine = V.Rendement(e.n + 1)
-                Ligne(c, e.nom, e.n .. T("  ·  prochaine ", "  ·  next ") .. math.floor(prochaine * 100) .. " %",
-                    prochaine > 0 and nil or { 0.6, 0.6, 0.6 })
+                local gris = prochaine <= 0 and { 0.6, 0.6, 0.6 } or nil
+                local droite = e.n .. T("  ·  prochaine ", "  ·  next ") .. math.floor(prochaine * 100) .. " %"
+                if gris then droite = "|cff999999" .. droite .. "|r" end
+                table.insert(c.lignes, { texte = "", droite = droite, couleur = gris, perso = { nom = e.nom, classe = CouleurDeClasse(e.nom) } })
             end
         end
     end
@@ -189,7 +206,7 @@ function H.Rubriques()
         local x2 = Rubrique(T("Quêtes JcJ", "PvP quests"))
         for _, e in ipairs(q) do
             Ligne(x2, e.titre, e.complete and T("À rendre", "To turn in") or nil, e.complete and { 0.31, 0.82, 0.41 } or { 1, 0.82, 0 })
-            for _, o in ipairs(e.objectifs) do Ligne(x2, "   " .. o.texte, nil, o.fait and { 0.5, 0.5, 0.5 } or { 0.85, 0.85, 0.85 }) end
+            for _, o in ipairs(e.objectifs) do Ligne(x2, o.texte, nil, o.fait and { 0.5, 0.5, 0.5 } or { 0.85, 0.85, 0.85 }, 2) end
         end
     end
     return r

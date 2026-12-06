@@ -12,6 +12,10 @@ local L = NS.L
 local LARGEUR = 300
 local panneau
 local enCours = false
+-- Ce que le panneau a montre depuis l'ouverture de la boite : rien ne
+-- disparait pendant l'activite, un envoi fait reste, en vert.
+local memoire = { ordre = {}, parCle = {} }
+local VERT = { 0.31, 0.82, 0.41 }
 
 local function Lire(nom) return NS.Lecture(nom) end
 local function Conteneur(nom) return Lire("C_Container." .. nom) or Lire(nom) end
@@ -132,8 +136,14 @@ local function Preparer(envoi)
             enCours = false
             local vider = Lire("ClearCursor")
             if vider then NS.Appeler(vider) end
-            if not ok then NS.base.NoterIncident("courrier", continuer) end
-            NS.Dire(string.format(L.MAIL_PREPARED, envoi.nom))
+            -- Jamais « envoi prepare » quand une etape a echoue : l'erreur est
+            -- dite (la boite pleine l'a deja ete par son etape).
+            if not ok then
+                NS.base.NoterIncident("courrier", continuer)
+                NS.Dire(L.MAIL_NOT_POSSIBLE)
+            elseif continuer ~= false then
+                NS.Dire(string.format(L.MAIL_PREPARED, envoi.nom))
+            end
             return
         end
         if plusTard then plusTard(0.25, Suivante) else Suivante() end
@@ -174,21 +184,55 @@ local function Ligne(rang)
     return l
 end
 
+-- Retient les envois de maintenant ; ceux montres avant et qui ne sont plus
+-- a faire (envoyes) restent, marques faits.
+local function Retenir(envois)
+    local presents = {}
+    for _, envoi in ipairs(envois) do
+        local d = memoire.parCle[envoi.cle]
+        if not d then
+            d = { cle = envoi.cle, nom = envoi.nom, lignes = {}, ordre = {} }
+            memoire.parCle[envoi.cle] = d
+            table.insert(memoire.ordre, envoi.cle)
+        end
+        for _, ligne in ipairs(envoi.lignes) do
+            local k = tostring(ligne.objet) .. ":" .. tostring(ligne.quete)
+            presents[envoi.cle .. "|" .. k] = true
+            if not d.lignes[k] then table.insert(d.ordre, k) end
+            d.lignes[k] = { objet = ligne.objet, quantite = ligne.quantite, quete = ligne.quete, titre = ligne.titre }
+        end
+    end
+    for cle, d in pairs(memoire.parCle) do
+        for k, ligne in pairs(d.lignes) do ligne.fait = not presents[cle .. "|" .. k] end
+    end
+end
+
+-- Le corps du panneau : une seule police et une seule taille (celles du corps).
+local function Corps(fs)
+    if NS.charte and NS.charte.ClasseCorps then NS.charte.ClasseCorps(fs) end
+end
+
 function courrier.Actualiser()
     local boite = _G.MailFrame
     if not boite or not boite:IsShown() then
         if panneau then panneau:Hide() end
         return
     end
-    local envois = courrier.Envois()
-    if #envois == 0 then
+    Retenir(courrier.Envois())
+    if #memoire.ordre == 0 then
         if panneau then panneau:Hide() end
         return
     end
     if not panneau then Construire() end
     for _, l in ipairs(panneau.lignes) do l:Hide() end
     local y, rang = 0, 0
-    for _, envoi in ipairs(envois) do
+    for _, cle in ipairs(memoire.ordre) do
+        local d = memoire.parCle[cle]
+        -- Ce qui reste a envoyer a ce destinataire.
+        local aFaire = { cle = d.cle, nom = d.nom, lignes = {} }
+        for _, k in ipairs(d.ordre) do
+            if not d.lignes[k].fait then table.insert(aFaire.lignes, d.lignes[k]) end
+        end
         -- Une ligne titre par destinataire, avec son bouton.
         rang = rang + 1
         local t = Ligne(rang)
@@ -200,15 +244,18 @@ function courrier.Actualiser()
         t.texte:SetPoint("LEFT", t, "LEFT", 0, 0)
         t.texte:SetPoint("RIGHT", t.bouton, "LEFT", -6, 0)
         t.texte:SetFontObject("GameFontNormal")
-        t.texte:SetText(string.format(L.MAIL_FOR, envoi.nom))
+        Corps(t.texte)
+        t.texte:SetText(string.format(L.MAIL_FOR, (NS.NomEnCouleur or NS.NomCourt)(d.cle)))
         t.bouton:SetText(L.MAIL_PREPARE)
         t.bouton:SetWidth((t.bouton.GetTextWidth and t.bouton:GetTextWidth() or 60) + 24)
-        local e = envoi
-        t.bouton:SetScript("OnClick", function() pcall(Preparer, e) end)
+        t.bouton:SetScript("OnClick", function() pcall(Preparer, aFaire) end)
+        -- Tout est parti : le bouton reste a sa place, eteint.
+        t.bouton:SetEnabled(#aFaire.lignes > 0)
         t.bouton:Show()
         t:Show()
         y = y + 24
-        for _, ligne in ipairs(envoi.lignes) do
+        for _, k in ipairs(d.ordre) do
+            local ligne = d.lignes[k]
             rang = rang + 1
             local l = Ligne(rang)
             l:ClearAllPoints()
@@ -220,8 +267,10 @@ function courrier.Actualiser()
             l.texte:SetPoint("LEFT", l.icone, "RIGHT", 6, 0)
             l.texte:SetPoint("RIGHT", l, "RIGHT", 0, 0)
             l.texte:SetFontObject("GameFontHighlightSmall")
+            Corps(l.texte)
             l.texte:SetText(string.format("%s x%d  |cff8c8c8c(%s)|r", NS.ref.NomDObjet(ligne.objet), ligne.quantite,
                 ligne.titre or ""))
+            if ligne.fait then l.texte:SetTextColor(VERT[1], VERT[2], VERT[3]) else l.texte:SetTextColor(1, 1, 1) end
             l.bouton:Hide()
             l:Show()
             y = y + 20
@@ -246,7 +295,9 @@ function courrier.Installer()
         pcall(f.RegisterEvent, f, e)
     end
     f:SetScript("OnEvent", function(_, evenement)
+        if evenement == "MAIL_SHOW" then memoire = { ordre = {}, parCle = {} } end
         if evenement == "MAIL_CLOSED" then
+            memoire = { ordre = {}, parCle = {} }
             if panneau then panneau:Hide() end
             return
         end

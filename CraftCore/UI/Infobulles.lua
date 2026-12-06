@@ -206,9 +206,16 @@ local function Ajouter(tooltip, donnees)
 
     dejaMis[tooltip] = objet
     local S = NS.suite or _G.CoreSuite
-    tooltip:AddDoubleLine((S and S.Signe) and S.Signe("CraftCore") or "CraftCore", courrier > 0 and string.format(L.TIP_LINE_MAIL or L.TIP_LINE, sacs, banque, courrier, autres)
-        or string.format(L.TIP_LINE, sacs, banque, autres),
-        1, 0.82, 0, 1, 1, 1)
+    local compte = courrier > 0 and string.format(L.TIP_LINE_MAIL or L.TIP_LINE, sacs, banque, courrier, autres)
+        or string.format(L.TIP_LINE, sacs, banque, autres)
+    -- La signature de l'add-on, la meme dans toutes les infobulles de la
+    -- suite (Suite.EnTete), puis ce que CraftCore en sait.
+    if S and S.EnTete then
+        S.EnTete(tooltip, "CraftCore")
+        tooltip:AddLine(compte, 1, 1, 1)
+    else
+        tooltip:AddDoubleLine("CraftCore", compte, 1, 0.82, 0, 1, 1, 1)
+    end
     if projets then
         local noms = {}
         for nom, manque in pairs(projets) do table.insert(noms, { nom = nom, manque = manque }) end
@@ -222,9 +229,9 @@ local function Ajouter(tooltip, donnees)
                 break
             end
             if entree.manque > 0 then
-                tooltip:AddLine(string.format(L.TIP_USEFUL_MISSING, entree.nom, entree.manque), 0.25, 0.85, 0.35)
+                tooltip:AddLine(string.format(L.TIP_USEFUL_MISSING, entree.nom, entree.manque), 0.31, 0.82, 0.41)
             else
-                tooltip:AddLine(string.format(L.TIP_USEFUL, entree.nom), 0.25, 0.85, 0.35)
+                tooltip:AddLine(string.format(L.TIP_USEFUL, entree.nom), 0.31, 0.82, 0.41)
             end
         end
     end
@@ -375,9 +382,13 @@ do
         if not (cle and NS.inventaire.BoiteConnue) then return end
         local envoyes, restes, releve = NS.inventaire.BoiteConnue(cle)
         local L = NS.L
-        tt:AddLine(" ")
         local S = NS.suite or _G.CoreSuite
-        tt:AddLine((S and S.Signe) and S.Signe("CraftCore") or "CraftCore", 1, 0.82, 0)
+        if S and S.EnTete then
+            S.EnTete(tt, "CraftCore")
+        else
+            tt:AddLine(" ")
+            tt:AddLine("CraftCore", 1, 0.82, 0)
+        end
         local rien = true
         if #envoyes > 0 then
             rien = false
@@ -385,8 +396,13 @@ do
             table.sort(envoyes, function(a, b) return NS.inventaire.NomDObjet(a.objet) < NS.inventaire.NomDObjet(b.objet) end)
             for _, e in ipairs(envoyes) do
                 local icone = NS.Appeler(NS.jeu.iconeObjet, e.objet)
+                local r, g, b = 1, 1, 1
+                if NS.objets and NS.objets.CouleurDuNom then
+                    local okC, rr, gg, bb = pcall(NS.objets.CouleurDuNom, e.objet)
+                    if okC and rr then r, g, b = rr, gg, bb end
+                end
                 tt:AddDoubleLine("  " .. (icone and ("|T" .. icone .. ":12:12:0:0|t ") or "") .. NS.inventaire.NomDObjet(e.objet) .. " x" .. e.n,
-                    e.de and NS.inventaire.NomCourt(e.de) or "", 1, 1, 1, 0.6, 0.6, 0.6)
+                    e.de and NS.inventaire.NomCourt(e.de) or "", r, g, b, 0.6, 0.6, 0.6)
             end
         end
         local liste = {}
@@ -403,10 +419,15 @@ do
             table.sort(liste, function(a, b) return NS.inventaire.NomDObjet(a.objet) < NS.inventaire.NomDObjet(b.objet) end)
             for _, e in ipairs(liste) do
                 local icone = NS.Appeler(NS.jeu.iconeObjet, e.objet)
-                tt:AddLine("  " .. (icone and ("|T" .. icone .. ":12:12:0:0|t ") or "") .. NS.inventaire.NomDObjet(e.objet) .. " x" .. e.n, 0.85, 0.85, 0.85)
+                local r, g, b = 0.85, 0.85, 0.85
+                if NS.objets and NS.objets.CouleurDuNom then
+                    local okC, rr, gg, bb = pcall(NS.objets.CouleurDuNom, e.objet)
+                    if okC and rr then r, g, b = rr, gg, bb end
+                end
+                tt:AddLine("  " .. (icone and ("|T" .. icone .. ":12:12:0:0|t ") or "") .. NS.inventaire.NomDObjet(e.objet) .. " x" .. e.n, r, g, b)
             end
         end
-        if rien then tt:AddLine(L.MAIL_TIP_NOTHING, 0.6, 0.6, 0.6, true) end
+        if rien then tt:AddLine(L.MAIL_TIP_NOTHING, 0.6, 0.6, 0.6) end
         tt:Show()
     end
     local branche = false

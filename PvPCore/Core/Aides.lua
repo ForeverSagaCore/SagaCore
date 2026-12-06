@@ -171,7 +171,7 @@ _G.CoreSuiteAides = {
     },
     PvPCore = {
         intro = { "Le JcJ : carte de champ de bataille flottante, honneur du jour, rang, files, objectifs, marques et quêtes JcJ.",
-                  "PvP : floating battleground map, today's honor, rank, queues, objectives, marks and PvP quests." },
+                  "PvP : floating battleground map, today's honour, rank, queues, objectives, marks and PvP quests." },
     },
     FriendsCore = {
         intro = { "Une petite aide : les add-ons d'autres auteurs qui complètent la suite, et les passerelles qui leur confient une tâche (itinéraires détaillés).",

@@ -63,9 +63,13 @@ function A.Envoyer(texte)
         return false
     end
     local envoi = NS.Lecture("C_ChatInfo.SendChatMessage", "SendChatMessage")
-    if not envoi then return false end
-    local ok = pcall(envoi, texte, canal)
-    return ok
+    local ok = envoi and pcall(envoi, texte, canal)
+    if not ok then
+        NS.Dire(T("Le jeu a refusé l'annonce : utilisez une macro (page Macros).",
+            "The game refused the call : use a macro (Macros page)."))
+        return false
+    end
+    return true
 end
 
 -- ---------------------------------------------------------------------------
@@ -299,8 +303,13 @@ function A.Catalogue(quel, variantes)
         local v = variantes[quel .. ":" .. l.cle]
         if not PAR_VARIANTE[v] or (PAR_VARIANTE[v].goulet and quel ~= "goulet") then v = "inc3" end
         local def = PAR_VARIANTE[v]
-        Ajouter(quel .. ":" .. l.cle .. ":" .. v, def.court .. " " .. A.Abreger(l.nom), A.Texte(l.nom, v), ICONES[v], l.nom)
+        -- Une macro par lieu, quelle que soit l'annonce choisie : changer
+        -- d'annonce met a jour la meme macro. Les anciennes cles (avec
+        -- l'annonce, versions 0.3.0 et avant) restent reconnues.
+        Ajouter(quel .. ":" .. l.cle, def.court .. " " .. A.Abreger(l.nom), A.Texte(l.nom, v), ICONES[v], l.nom)
         r[#r].lieu, r[#r].variante = l.cle, v
+        r[#r].anciennes = {}
+        for _, x in ipairs(A.VARIANTES) do table.insert(r[#r].anciennes, quel .. ":" .. l.cle .. ":" .. x.cle) end
     end
     for _, a in ipairs(A.APPELS[quel] or {}) do
         local texte = T(a.fr, a.en)
@@ -328,20 +337,43 @@ function A.Place()
     local mc, mp = MAXIS()
     return tonumber(compte) or 0, mc, tonumber(perso) or 0, mp
 end
--- L'index de notre macro (par sa cle), ou nil.
-function A.IndexDe(cle)
-    if not _G.GetMacroInfo then return nil end
+-- Les macros du jeu d'une entree du catalogue (sa cle, puis ses anciennes
+-- cles) : { { index, corps } }, dans l'ordre des macros du jeu. Une cle
+-- seule (texte) est aussi acceptee.
+function A.Macros(m)
+    local r = {}
+    if not _G.GetMacroInfo then return r end
+    local cles = {}
+    if type(m) == "table" then
+        cles[m.cle] = true
+        for _, c in ipairs(m.anciennes or {}) do cles[c] = true end
+    else
+        cles[m] = true
+    end
     local compte, mc, perso = A.Place()
-    local marque = "#PvPCore " .. cle .. "\n"
     local function Voir(i)
         local _, _, corps = NS.Appeler(_G.GetMacroInfo, i)
-        if type(corps) == "string" and corps:sub(1, #marque) == marque then return i end
+        if type(corps) ~= "string" then return end
+        local cle = corps:match("^#PvPCore ([^\n]+)\n")
+        if cle and cles[cle] then table.insert(r, { index = i, corps = corps }) end
     end
-    for i = 1, compte do local x = Voir(i) if x then return x end end
-    for i = 1, perso do local x = Voir(mc + i) if x then return x end end
-    return nil
+    for i = 1, compte do Voir(i) end
+    for i = 1, perso do Voir(mc + i) end
+    return r
 end
-function A.Existe(cle) return A.IndexDe(cle) ~= nil end
+-- L'index de notre macro (la premiere trouvee), ou nil.
+function A.IndexDe(m)
+    local l = A.Macros(m)
+    return l[1] and l[1].index or nil
+end
+function A.Existe(m) return A.IndexDe(m) ~= nil end
+-- Vrai si une macro existe mais n'ecrit plus l'annonce choisie (ancienne
+-- annonce ou plusieurs macros pour le meme lieu).
+function A.AMettreAJour(m)
+    local l = A.Macros(m)
+    if #l == 0 then return false end
+    return #l > 1 or l[1].corps ~= m.corps
+end
 
 -- Cree (ou remet a jour) une macro du catalogue, hors combat ; parPerso :
 -- dans les macros du personnage. Rend vrai, ou faux et la raison.
@@ -350,10 +382,13 @@ function A.CreerMacro(m, parPerso)
     if not (_G.CreateMacro and _G.GetMacroInfo) then return false, T("Macros indisponibles.", "Macros unavailable.") end
     local S = _G.CoreSuite
     local icone = (S and S.IconeDeMacro) and S.IconeDeMacro({ icone = m.icone }) or 134400
-    local index = A.IndexDe(m.cle)
+    -- Deja creee (meme sous une ancienne cle) : remise a jour sur place,
+    -- jamais de seconde macro.
+    local index = A.IndexDe(m)
     if index then
-        local ok = pcall(_G.EditMacro, index, m.nom, icone, m.corps)
-        return ok, nil
+        local ok = _G.EditMacro and pcall(_G.EditMacro, index, m.nom, icone, m.corps)
+        if not ok then return false, T("Le jeu a refusé la mise à jour de la macro.", "The game refused to update the macro.") end
+        return true, nil
     end
     local compte, mc, perso, mp = A.Place()
     if parPerso and perso >= mp then
@@ -366,11 +401,15 @@ function A.CreerMacro(m, parPerso)
     if not (ok and nouvel) then return false, T("Le jeu a refusé la macro.", "The game refused the macro.") end
     return true, nil
 end
+-- Supprime la macro d'une entree, et toutes ses anciennes (anciennes cles,
+-- doublons) : de la derniere a la premiere, les index restent justes.
 function A.SupprimerMacro(m)
     if Combat() then return false, T("Impossible en combat.", "Not possible in combat.") end
-    local index = A.IndexDe(m.cle)
-    if index and _G.DeleteMacro then pcall(_G.DeleteMacro, index) end
-    return true
+    if not _G.DeleteMacro then return false, T("Macros indisponibles.", "Macros unavailable.") end
+    local l = A.Macros(m)
+    for i = #l, 1, -1 do pcall(_G.DeleteMacro, l[i].index) end
+    if A.Existe(m) then return false, T("Le jeu a refusé de supprimer la macro.", "The game refused to delete the macro.") end
+    return true, nil
 end
 
 -- ---------------------------------------------------------------------------

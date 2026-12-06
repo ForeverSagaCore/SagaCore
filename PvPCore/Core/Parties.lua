@@ -99,12 +99,12 @@ function P.Rubriques()
         local b = parChamp[champ]
         table.insert(bilan.lignes, { texte = champ, droite = string.format("%d %s  ·  %d %s  ·  %d %%", b.v, T("V", "W"), b.d, T("D", "L"),
             math.floor(b.v * 100 / b.n + 0.5)) })
-        table.insert(bilan.lignes, { texte = "   " .. T("En moyenne", "On average"), couleur = { 0.75, 0.75, 0.75 },
+        table.insert(bilan.lignes, { texte = T("En moyenne", "On average"), couleur = { 0.75, 0.75, 0.75 }, niveau = 2,
             droite = H.Duree(b.duree / b.n) .. "  ·  " .. H.Lisible(b.honneur / b.n) .. " " .. T("honneur", "honour") })
     end
     table.insert(r, bilan)
     local dernieres = { titre = T("Dernières parties", "Last matches"), lignes = {} }
-    for i = #liste, math.max(1, #liste - 9), -1 do
+    for i = #liste, 1, -1 do
         local p = liste[i]
         local issue, couleur = P.Issue(p)
         table.insert(dernieres.lignes, { texte = issue .. "  ·  " .. p.champ .. (p.score and ("  ·  " .. p.score) or ""), couleur = couleur, droite = Chiffres(p) })

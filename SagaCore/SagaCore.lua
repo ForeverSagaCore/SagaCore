@@ -7,7 +7,11 @@
 -- melange), puis recharge l'interface. Toujours actif, independant des
 -- suites. Prive.  /saga : la meme fenetre.
 
-local ADDONS = { "CraftCore", "QuestCore", "MapCore", "LegacyCore", "StuffCore", "FriendsCore", "AuraCore", "PvPCore", "GloryCore", "ClassCore" }
+-- Toute la suite, CalendarCore compris (sinon sa copie normale reste chargee
+-- en Dev ou en Live, avec sa propre copie du socle). CalendarCoreInbox et
+-- 00_Saga ne sont que des fichiers de donnees, partages par les trois suites :
+-- ils restent comme ils sont.
+local ADDONS = { "CraftCore", "QuestCore", "MapCore", "LegacyCore", "StuffCore", "FriendsCore", "AuraCore", "PvPCore", "GloryCore", "ClassCore", "CalendarCore" }
 local PRIVES = { "TradeCore" }   -- ta version seulement (jamais publie)
 local SUFFIXES = { normale = "", dev = "Dev", live = "Live" }
 
@@ -53,8 +57,8 @@ local function EtatActuel()
     end
     local modes = {}
     for m in pairs(vus) do table.insert(modes, m) end
-    if #modes == 0 then return "aucune suite chargee" end
-    if #modes > 1 then return "|cffff4040melange de versions|r" end
+    if #modes == 0 then return "aucune suite chargée" end
+    if #modes > 1 then return "|cffff4040mélange de versions|r" end
     local m = modes[1]
     if m == "normale" then return "|cffffd100Ma version|r" end
     if m == "dev" then return "|cffff8000Dev|r" end
@@ -187,12 +191,12 @@ end
 
 local function Rafraichir()
     local f = Fenetre()
-    f.etat:SetText("Chargee : " .. EtatActuel())
+    f.etat:SetText("Chargée : " .. EtatActuel())
     PoserCases(f)
     function f.MajLegende()
         local n = 0
         for m, oui in pairs(Coches()) do if oui and Existe(m .. "Live") then n = n + 1 end end
-        f.legendeLive:SetText(n == 0 and "complete (rien de coche)" or (n == 1 and "le module coche" or (n .. " modules coches")))
+        f.legendeLive:SetText(n == 0 and "complète (rien de coché)" or (n == 1 and "le module coché" or (n .. " modules cochés")))
     end
     f.MajLegende()
     local v = Version("CraftCoreLive")
@@ -242,7 +246,7 @@ end
 
 local function Aide(tt)
     tt:AddLine("Forever SagaCore")
-    tt:AddLine("Chargee : " .. EtatActuel(), 1, 1, 1)
+    tt:AddLine("Chargée : " .. EtatActuel(), 1, 1, 1)
     tt:AddLine("Clic : changer de version", 0.7, 0.7, 0.7)
 end
 

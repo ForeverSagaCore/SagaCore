@@ -22,8 +22,47 @@ local LARGEUR_LISTE = 170
 -- Ecart du menu au filet, et du filet au contenu : le meme que CraftCore.
 local ECART_MENU = 14
 local HAUTEUR_LIGNE = 20
-local RETRAIT = 16
-local ESPACE_SECTION = 14
+-- Largeur utile d'une page (contenu et Parametres), place de la barre de
+-- defilement comprise.
+local LARGEUR_CONTENU = LARGEUR - LARGEUR_LISTE - 2 * NS.charte.MARGE - 60
+-- Un niveau de hierarchie et l'espace avant un titre : ceux de la charte.
+local RETRAIT = NS.charte.RETRAIT
+local ESPACE_SECTION = NS.charte.ESPACE_SECTION
+-- Place prise par le + / - de depliage et par l'icone (ou le rond) au debut
+-- d'une ligne : un texte s'aligne sous celui d'une ligne a icone.
+local PAS_MARQUEUR = 18
+local PAS_ICONE = 20
+-- Puces des explications : retrait de la puce, puis de la suite du texte.
+local PAS_PUCE = 12
+local LARGEUR_PUCE = 10
+-- Boutons et champs poses sur une ligne : une seule hauteur, celle de la ligne.
+local HAUTEUR_BOUTON_LIGNE = HAUTEUR_LIGNE
+
+-- Un nom de personnage a la couleur exacte de sa classe (le pretre en blanc),
+-- le meme partout ou QuestCore l'ecrit dans un texte.
+function NS.NomEnCouleur(cle)
+    local nom = NS.NomCourt(cle)
+    local p = NS.base and NS.base.PersoParCle and NS.base.PersoParCle(cle)
+    local c = p and p.classe and _G.RAID_CLASS_COLORS and _G.RAID_CLASS_COLORS[p.classe]
+    if not (c and c.r) then return nom end
+    return string.format("|cff%02x%02x%02x%s|r", math.floor(c.r * 255 + 0.5), math.floor(c.g * 255 + 0.5),
+        math.floor(c.b * 255 + 0.5), nom)
+end
+local function CouleurDeClasse(cle)
+    local p = NS.base and NS.base.PersoParCle and NS.base.PersoParCle(cle)
+    local c = p and p.classe and _G.RAID_CLASS_COLORS and _G.RAID_CLASS_COLORS[p.classe]
+    if c and c.r then return { c.r, c.g, c.b } end
+    return nil
+end
+
+-- Une aide raccourcie (une ligne) quand la langue en a une, sinon le texte
+-- d'origine : jamais un texte anglais a la place d'une traduction.
+local function Court(cle)
+    local court = cle .. "_SHORT"
+    local t = NS.LANGUES and NS.langue and NS.LANGUES[NS.langue]
+    if NS.langue == "enUS" or (t and t[court]) then return L[court] or L[cle] end
+    return L[cle]
+end
 
 local cadre
 local etat = { cle = nil, ouvertes = {} }
@@ -123,7 +162,7 @@ local function Poser(contenu, index, y, options)
         l.marqueur:SetTexture(options.deplie and "Interface\\Buttons\\UI-MinusButton-Up"
             or "Interface\\Buttons\\UI-PlusButton-Up")
         l.marqueur:Show()
-        x = x + 18
+        x = x + PAS_MARQUEUR
     else
         l.marqueur:Hide()
     end
@@ -137,11 +176,11 @@ local function Poser(contenu, index, y, options)
         else
             l.icone:Hide()
         end
-        x = x + 20
+        x = x + PAS_ICONE
     elseif options.icone then
         l.icone:SetTexture(options.icone)
         l.icone:Show()
-        x = x + 20
+        x = x + PAS_ICONE
     else
         l.icone:Hide()
     end
@@ -151,9 +190,14 @@ local function Poser(contenu, index, y, options)
     l.gauche:SetFontObject(options.police or "GameFontHighlightSmall")
     l.gauche:SetText(options.texte or "")
     local c = options.couleur or { 1, 1, 1 }
-    -- Pleine opacite : une ligne reprise d'un texte explicatif (40 %) ne
+    -- Pleine opacite : une ligne reprise d'un texte explicatif (50 %) ne
     -- doit pas le rester.
     l.gauche:SetTextColor(c[1], c[2], c[3], 1)
+    -- Un nom de personnage (a la couleur de sa classe) : la police des noms
+    -- de la suite, jamais encre. Remis a zero a chaque pose.
+    l.gauche.nomDePerso = options.nomDePerso and true or nil
+    l.gauche.couleurPropre = options.nomDePerso and true or nil
+    if options.nomDePerso then l.gauche.encre, l.gauche.couleurOrigine = nil, nil end
     local hauteurLigne = HAUTEUR_LIGNE
     if options.section and NS.charte.TitreDeSection(l.gauche, l.filet) then hauteurLigne = HAUTEUR_LIGNE + 6 end
     l:SetHeight(hauteurLigne)
@@ -200,14 +244,16 @@ local function Poser(contenu, index, y, options)
             cadreBarre:SetFrameLevel(b:GetFrameLevel() + 2)
             b.texte = cadreBarre:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
             b.texte:SetPoint("CENTER", b, "CENTER", 0, 0)
-            local fichier, _, drapeaux = b.texte:GetFont()
-            if fichier then b.texte:SetFont(NS.Police(fichier), 9, drapeaux) end
+            b.texte:SetWordWrap(false)
             b.texte:SetShadowOffset(1, -1)
             l.barre = b
         end
+        -- Le texte de la barre : la police et la taille du corps (la barre
+        -- n'est pas encree, elle prend donc la classe ici).
+        if NS.charte.ClasseCorps then NS.charte.ClasseCorps(l.barre.texte) end
         l.barre:ClearAllPoints()
         l.barre:SetPoint("RIGHT", l, "RIGHT", -28, 0)
-        l.barre:SetSize(options.barreHaute and 200 or 170, options.barreHaute and 12 or 10)
+        l.barre:SetSize(options.barreHaute and 200 or 170, options.barreHaute and 16 or 14)
         l.barre:SetValue(options.barre)
         local c = options.couleurBarre
         if not c then
@@ -235,7 +281,7 @@ local function Poser(contenu, index, y, options)
         local b = l.boutons[rang]
         if not b then
             b = CreateFrame("Button", nil, l, "UIPanelButtonTemplate")
-            b:SetHeight(18)
+            b:SetHeight(HAUTEUR_BOUTON_LIGNE)
             l.boutons[rang] = b
         end
         b:SetText(def[1])
@@ -280,6 +326,31 @@ local function Titre(contenu, index, y, texte, boutons)
     if y > 0 then y = y + ESPACE_SECTION end
     y = Poser(contenu, index, y, { texte = texte, section = true, filet = true, boutons = boutons, boutonsADroite = true })
     return y + 6
+end
+
+-- Un reglage oui / non sur une ligne : une case a cocher du jeu, calee a
+-- droite, son libelle a sa gauche. Jamais un bouton dont le texte change au
+-- clic. La ligne ne doit pas avoir de boutons cales a droite.
+local function CaseSurLigne(l, texte, coche, auClic)
+    local c = l.caseReglage
+    if not c then
+        c = CreateFrame("CheckButton", nil, l, "UICheckButtonTemplate")
+        c:SetSize(24, 24)
+        c.libelle = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        c.libelle:SetPoint("RIGHT", c, "LEFT", -2, 0)
+        c.libelle:SetJustifyH("RIGHT")
+        c.libelle:SetWordWrap(false)
+        l.caseReglage = c
+    end
+    c:ClearAllPoints()
+    c:SetPoint("RIGHT", l, "RIGHT", -4, 0)
+    c.libelle:SetText(texte or "")
+    c.libelle:SetTextColor(1, 1, 1)
+    c:SetChecked(coche and true or false)
+    c:SetScript("OnClick", function(self) auClic(self:GetChecked() and true or false) end)
+    c:Show()
+    l.gauche:SetPoint("RIGHT", c.libelle, "LEFT", -12, 0)
+    return c
 end
 
 -- ---------------------------------------------------------------------------
@@ -347,8 +418,8 @@ local function OutilsDeRecherche(contenu)
     o = {}
     -- La case : biseau d'un bouton d'action du jeu, icone de l'objet dedans.
     local case = CreateFrame("Button", nil, contenu)
-    -- Meme hauteur que les boutons de la ligne du titre (18).
-    case:SetSize(18, 18)
+    -- Meme hauteur que les boutons de la ligne du titre.
+    case:SetSize(HAUTEUR_BOUTON_LIGNE, HAUTEUR_BOUTON_LIGNE)
     case.icone = case:CreateTexture(nil, "ARTWORK")
     case.icone:SetAllPoints()
     case.biseau = case:CreateTexture(nil, "OVERLAY")
@@ -377,7 +448,7 @@ local function OutilsDeRecherche(contenu)
     -- Le champ : celui de recherche du jeu, a defaut un champ simple.
     local ok, champ = pcall(CreateFrame, "EditBox", nil, contenu, "SearchBoxTemplate")
     if not ok or not champ then champ = CreateFrame("EditBox", nil, contenu, "InputBoxTemplate") end
-    champ:SetSize(150, 18)
+    champ:SetSize(150, HAUTEUR_BOUTON_LIGNE)
     champ:SetAutoFocus(false)
     champ:SetMaxLetters(60)
     champ:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
@@ -512,7 +583,7 @@ local function RendreRecherche(contenu, p, index, y)
                 detail = string.format(L.SEARCH_WITH, detail, table.concat(noms, ", "))
             end
             index = index + 1
-            y = Poser(contenu, index, y, { retrait = RETRAIT + 20, texte = detail, couleur = { 0.75, 0.75, 0.75 } })
+            y = Poser(contenu, index, y, { retrait = RETRAIT * 2, texte = detail, couleur = { 0.75, 0.75, 0.75 } })
         end
         y = y + 4
     end
@@ -602,7 +673,8 @@ local function RendreQuetes(contenu, p, index, y)
                     fen.Rendre()
                 end })
             if ouverte then
-                local retrait2 = RETRAIT * 2 + 18
+                -- Un niveau sous le texte de la quete (apres son rond).
+                local retrait2 = RETRAIT * 2 + PAS_ICONE
                 for _, o in ipairs(q.objectifs or {}) do
                     index = index + 1
                     y = Poser(contenu, index, y, { retrait = retrait2, texte = "- " .. tostring(o.texte or ""),
@@ -633,41 +705,74 @@ local function RendreQuetes(contenu, p, index, y)
                 if NS.parcours then
                     local suite = NS.parcours.Suite(p, id)
                     local cleP = p.cle
-                    index = index + 1
-                    -- Une seule quete : pas de "toute la suite".
-                    y = Poser(contenu, index, y + 2, { retrait = retrait2, boutons = SansSuiteSiSeule(#suite, {
-                        { string.format(L.ROUTE_MAKE_CHAIN, #suite), function()
-                            local pc = NS.parcours.CreerSuite(cleP, p, idQuete)
-                            if pc then
-                                etat.page = "parcours"
-                                etat.ouvertes["pc" .. pc.id] = true
-                            end
-                            ParcoursChange()
-                        end, #suite > 0 },
-                        { L.ROUTE_ADD, function()
-                            etat.ajoutParcours = (etat.ajoutParcours ~= idQuete) and idQuete or nil
-                            fen.Rendre()
-                        end },
-                    }) }) + 2
-                    if etat.ajoutParcours == idQuete then
-                        local choix = {}
-                        for _, pc in ipairs(NS.parcours.Liste(cleP)) do
-                            if pc.genre == "selection" then
-                                local idP = pc.id
-                                table.insert(choix, { pc.nom, function()
-                                    NS.parcours.Ajouter(cleP, idP, idQuete)
-                                    etat.ajoutParcours = nil
-                                    ParcoursChange()
-                                end })
+                    -- Ajouter a un parcours : les parcours libres et « Nouveau
+                    -- parcours » dans la liste deroulante de la suite (jamais
+                    -- une rangee d'un bouton par parcours).
+                    local choix, actions = {}, {}
+                    for _, pc in ipairs(NS.parcours.Liste(cleP)) do
+                        if pc.genre == "selection" then
+                            local idP = pc.id
+                            table.insert(choix, { "p" .. tostring(idP), pc.nom })
+                            actions["p" .. tostring(idP)] = function()
+                                NS.parcours.Ajouter(cleP, idP, idQuete)
+                                ParcoursChange()
                             end
                         end
-                        table.insert(choix, { L.ROUTE_NEW, function()
-                            NS.parcours.CreerSelection(cleP, p, idQuete)
-                            etat.ajoutParcours = nil
-                            ParcoursChange()
+                    end
+                    table.insert(choix, { "nouveau", L.ROUTE_NEW })
+                    actions.nouveau = function()
+                        NS.parcours.CreerSelection(cleP, p, idQuete)
+                        ParcoursChange()
+                    end
+                    local S = _G.CoreSuite
+                    local avecListe = S and S.ListeDeroulante ~= nil
+                    local boutons = { { string.format(L.ROUTE_MAKE_CHAIN, #suite), function()
+                        local pc = NS.parcours.CreerSuite(cleP, p, idQuete)
+                        if pc then
+                            etat.page = "parcours"
+                            etat.ouvertes["pc" .. pc.id] = true
+                        end
+                        ParcoursChange()
+                    end, #suite > 0 } }
+                    if not avecListe then
+                        table.insert(boutons, { L.ROUTE_ADD, function()
+                            etat.ajoutParcours = (etat.ajoutParcours ~= idQuete) and idQuete or nil
+                            fen.Rendre()
                         end })
+                    end
+                    index = index + 1
+                    -- Une seule quete : pas de "toute la suite".
+                    y = Poser(contenu, index, y + 2, { retrait = retrait2, boutons = SansSuiteSiSeule(#suite, boutons) }) + 2
+                    if avecListe then
+                        local l = contenu.lignes[index]
+                        if not l.listeAjout then
+                            l.listeAjout = S.ListeDeroulante(l, function() return l.choixAjout or {} end,
+                                function() return nil end,
+                                function(v) local f = l.actionsAjout and l.actionsAjout[v] if f then f() end end)
+                        end
+                        l.choixAjout, l.actionsAjout = choix, actions
+                        local li = l.listeAjout
+                        li:ClearAllPoints()
+                        local premier = l.boutons and l.boutons[1]
+                        if premier and premier:IsShown() then
+                            li:SetPoint("LEFT", premier, "RIGHT", 6, 0)
+                        else
+                            li:SetPoint("LEFT", l, "LEFT", 2 + retrait2, 0)
+                        end
+                        if li.Rendre then pcall(li.Rendre) end
+                        -- Rien n'est choisi d'office : la liste dit ce qu'elle fait.
+                        if li.bouton and li.bouton.libelle then li.bouton.libelle:SetText(L.ROUTE_ADD) end
+                        li:Show()
+                        y = y + 4
+                    elseif etat.ajoutParcours == idQuete then
+                        -- Sans la liste de la suite : le repli d'origine.
+                        local rangee = {}
+                        for _, c in ipairs(choix) do
+                            local v = c[1]
+                            table.insert(rangee, { c[2], function() etat.ajoutParcours = nil actions[v]() end })
+                        end
                         index = index + 1
-                        y = Poser(contenu, index, y, { retrait = retrait2 + 12, boutons = choix }) + 2
+                        y = Poser(contenu, index, y, { retrait = retrait2 + RETRAIT, boutons = rangee }) + 2
                     end
                 end
                 local donneurs = NS.ref.Donneurs(id)
@@ -740,7 +845,7 @@ local function RendreEchanges(contenu, p, index, y)
     for _, b in ipairs(donner) do
         index = index + 1
         y = Poser(contenu, index, y, { retrait = RETRAIT, icone = NS.ref.IconeDObjet(b.objet),
-            texte = string.format(L.FOR_QUEST, NS.ref.NomDObjet(b.objet), NS.NomCourt(b.cle),
+            texte = string.format(L.FOR_QUEST, NS.ref.NomDObjet(b.objet), NS.NomEnCouleur(b.cle),
                 NS.ref.NomDeQuete(b.quete, b.perso), b.n, b.requis),
             droite = (b.sacs + b.banque) .. " (" .. Origine(b.sacs, b.banque) .. ")",
             couleurDroite = { 0.31, 0.82, 0.41 }, survol = SurvolObjet(b.objet) })
@@ -757,7 +862,7 @@ local function RendreEchanges(contenu, p, index, y)
         y = Poser(contenu, index, y, { retrait = RETRAIT, icone = NS.ref.IconeDObjet(b.objet),
             texte = NS.ref.NomDObjet(b.objet) .. " : " .. NS.ref.NomDeQuete(b.quete, p) .. " ("
                 .. b.n .. "/" .. b.requis .. ")",
-            droite = string.format(L.FROM_CHAR, NS.NomCourt(b.cle), b.sacs + b.banque, Origine(b.sacs, b.banque)),
+            droite = string.format(L.FROM_CHAR, NS.NomEnCouleur(b.cle), b.sacs + b.banque, Origine(b.sacs, b.banque)),
             couleurDroite = { 1, 0.82, 0 }, survol = SurvolObjet(b.objet) })
     end
     return index, y
@@ -912,12 +1017,13 @@ local function RendreCommunes(contenu, index, y)
                 index = index + 1
                 y = Poser(contenu, index, y, { retrait = RETRAIT * 2,
                     etatQuete = (e.q.complete == true) and true or (e.q.complete == -1 and -1 or false),
-                    texte = NS.NomCourt(e.p.cle), couleur = { 0.9, 0.9, 0.9 },
+                    texte = NS.NomCourt(e.p.cle), couleur = CouleurDeClasse(e.p.cle) or { 0.9, 0.9, 0.9 },
+                    nomDePerso = CouleurDeClasse(e.p.cle) ~= nil,
                     droite = texteEtat, couleurDroite = couleurEtat })
                 if ouverte then
                     for _, o in ipairs(e.q.objectifs or {}) do
                         index = index + 1
-                        y = Poser(contenu, index, y, { retrait = RETRAIT * 3 + 18,
+                        y = Poser(contenu, index, y, { retrait = RETRAIT * 3 + PAS_ICONE,
                             texte = "- " .. tostring(o.texte or ""),
                             couleur = o.fait and { 0.31, 0.82, 0.41 } or { 0.85, 0.85, 0.85 } })
                     end
@@ -1150,10 +1256,6 @@ local function RendreParcours(contenu, p, index, y, filtre)
                     etat.renommer = (etat.renommer ~= idP) and idP or nil
                     fen.Rendre()
                 end },
-                { pc.carte and L.ROUTE_MAP_ON or L.ROUTE_MAP_OFF, function()
-                    pc.carte = not pc.carte
-                    ParcoursChange()
-                end },
                 { confirmer and L.ROUTE_DELETE_CONFIRM or L.ROUTE_DELETE, function()
                     if confirmer then
                         if guideIci then NS.suite.Arreter("joueur") end
@@ -1170,6 +1272,16 @@ local function RendreParcours(contenu, p, index, y, filtre)
                     fen.Rendre()
                 end } or nil,
             } }) + 4
+            -- Montre sur la carte : une case (le libelle « Sur la carte » de
+            -- chaque langue, sans son « oui »).
+            do
+                local texte = L.ROUTE_MAP_ON or ""
+                texte = string.match(texte, "^(.-)%s*:") or string.match(texte, "^(.-)：") or texte
+                CaseSurLigne(contenu.lignes[index], texte, pc.carte == true, function(oui)
+                    pc.carte = oui
+                    ParcoursChange()
+                end)
+            end
         end
         y = y + 6
     end
@@ -1322,7 +1434,7 @@ local function LigneQuetePage(contenu, p, index, y, q, retrait)
     if q.suivante then droite = nil end
     local rr, gg, bb = NS.ref.CouleurDeNiveau(q.niveau, p.niveau)
     local options = { retrait = retrait, texte = (q.rang and (q.rang .. ". ") or "")
-            .. (q.donjon and (NS.ref.IconeDonjon(18) .. " ") or "") .. string.format("[%d] %s", q.niveau, NS.ref.NomDeQuete(id, p)),
+            .. (q.donjon and (NS.ref.IconeDonjon(16) .. " ") or "") .. string.format("[%d] %s", q.niveau, NS.ref.NomDeQuete(id, p)),
         couleur = q.suivante and GRIS_SUITE or { rr, gg, bb }, droite = droite, couleurDroite = couleurDroite, decalageDroite = 28,
         survol = SurvolEtape(p, id),
         auClic = function()
@@ -1333,7 +1445,7 @@ local function LigneQuetePage(contenu, p, index, y, q, retrait)
     -- l'icone de l'objet pour celles qu'un objet lance ; les autres gardent
     -- la meme marge (textes alignes).
     if q.suivante then
-        options.retrait = retrait + 20
+        options.retrait = retrait + PAS_ICONE
     elseif q.etat == "faite" then
         -- Faite : cochee, la coche du jeu.
         options.icone = "Interface\\RaidFrame\\ReadyCheck-Ready"
@@ -1344,12 +1456,12 @@ local function LigneQuetePage(contenu, p, index, y, q, retrait)
     elseif q.etat == "objet" then
         options.icone = NS.ref.IconeDObjet((NS.pages.SourceDObjet(id)))
     else
-        options.retrait = retrait + 20
+        options.retrait = retrait + PAS_ICONE
     end
     index = index + 1
     y = Poser(contenu, index, y, options)
     if not ouverte then return index, y end
-    local sous = retrait + 20
+    local sous = retrait + PAS_ICONE
     -- D'ou elle vient : l'objet qui la lance, ou celui qui la donne.
     local objet, pnj, conteneur = NS.pages.SourceDObjet(id)
     local origine
@@ -1384,7 +1496,7 @@ local function LigneQuetePage(contenu, p, index, y, q, retrait)
             local function Ecrire(texte, retraitX, couleur, puce)
                 for rangM, morceau in ipairs(Decouper(contenu, texte, math.max(200, largeur - retraitX))) do
                     index = index + 1
-                    y = Poser(contenu, index, y, { retrait = retraitX + ((rangM > 1 and puce) and 10 or 0),
+                    y = Poser(contenu, index, y, { retrait = retraitX + ((rangM > 1 and puce) and LARGEUR_PUCE or 0),
                         texte = ((rangM == 1 and puce) and "• " or "") .. morceau, couleur = couleur })
                 end
             end
@@ -1398,7 +1510,7 @@ local function LigneQuetePage(contenu, p, index, y, q, retrait)
             for _, lx in ipairs(lignesX) do
                 if lx.conseil then
                     for _, m in ipairs(X.Morceaux(lx.texte)) do
-                        Ecrire(m.texte, sous + (m.puce and 28 or 16), { 1, 1, 1 }, m.puce)
+                        Ecrire(m.texte, sous + RETRAIT + (m.puce and PAS_PUCE or 0), { 1, 1, 1 }, m.puce)
                     end
                 elseif lx.rendu then
                     rendu = lx.texte
@@ -1406,15 +1518,15 @@ local function LigneQuetePage(contenu, p, index, y, q, retrait)
                     if not base then
                         base = true
                         index = index + 1
-                        y = Poser(contenu, index, y + 8, { retrait = sous + 16, texte = L.EXPLAIN_FROM_DB, couleur = GRIS }) + 2
+                        y = Poser(contenu, index, y + 8, { retrait = sous + RETRAIT, texte = L.EXPLAIN_FROM_DB, couleur = GRIS }) + 2
                     end
-                    Ecrire(lx.nom or lx.texte, sous + 28, { 1, 1, 1 }, true)
-                    if lx.detail then Ecrire(lx.detail, sous + 48, GRIS) end
+                    Ecrire(lx.nom or lx.texte, sous + RETRAIT + PAS_PUCE, { 1, 1, 1 }, true)
+                    if lx.detail then Ecrire(lx.detail, sous + RETRAIT * 2 + PAS_PUCE, GRIS) end
                 end
             end
             if rendu then
                 y = y + 6
-                Ecrire(rendu, sous + 16, { 0.31, 0.82, 0.41 })
+                Ecrire(rendu, sous + RETRAIT, { 0.31, 0.82, 0.41 })
             end
             y = y + 6
         end
@@ -1483,7 +1595,7 @@ local function Repli(contenu, p, index, y, cle, texte, quetes, retrait)
     y = Poser(contenu, index, y, { retrait = retrait, depliable = true, deplie = ouvert, texte = texte, couleur = GRIS,
         auClic = function() etat.ouvertes[cle] = not ouvert or nil fen.Rendre() end })
     if ouvert then
-        for _, q in ipairs(quetes) do index, y = LigneQuetePage(contenu, p, index, y, q, retrait + 18) end
+        for _, q in ipairs(quetes) do index, y = LigneQuetePage(contenu, p, index, y, q, retrait + RETRAIT) end
     end
     return index, y
 end
@@ -1499,7 +1611,7 @@ local function LigneDeZone(contenu, p, index, y, z, retrait, histoire)
     if z.vide then
         y = Poser(contenu, index, y, { retrait = retrait, texte = z.nom .. ici, couleur = { 1, 1, 1 } })
         index = index + 1
-        return index, Poser(contenu, index, y, { retrait = retrait + 18, texte = L.PAGES_HERE_EMPTY, couleur = GRIS })
+        return index, Poser(contenu, index, y, { retrait = retrait + RETRAIT, texte = L.PAGES_HERE_EMPTY, couleur = GRIS })
     end
     local options = { retrait = retrait, depliable = true, deplie = ouverte,
         texte = NiveauColore(z.niveau, p.niveau) .. z.nom
@@ -1517,7 +1629,7 @@ local function LigneDeZone(contenu, p, index, y, z, retrait, histoire)
     end
     y = Poser(contenu, index, y, options)
     if not ouverte then return index, y end
-    local dedans = retrait + 18
+    local dedans = retrait + RETRAIT
     local quetes, grises = QuetesDeLaPage(z, histoire)
     -- Toute la zone en un itineraire (il rejoint les itineraires, sans
     -- arreter le guidage en cours).
@@ -1565,31 +1677,36 @@ local function LigneDeZone(contenu, p, index, y, z, retrait, histoire)
     return index, y + 4
 end
 
+-- Une page qui n'a pas pu se calculer le dit, sous son titre (jamais vide).
+local function PageEnEchec(contenu, index, y, quoi, souci)
+    NS.base.NoterIncident(quoi, souci)
+    index = index + 1
+    y = Poser(contenu, index, y, { retrait = RETRAIT, texte = L.PAGE_FAILED or "", couleur = GRIS })
+    return index, y
+end
+
 local function RendrePageDeQuetes(contenu, p, index, y, page)
-    local ok, m = pcall(NS.pages.Modele, p)
-    if not ok then
-        NS.base.NoterIncident("pages", m)
-        return index, y
-    end
     local histoire = page == "histoire"
     index = index + 1
     if histoire then
-        -- Quetes qu'on ne peut plus prendre : comptees ou non (le reglage).
-        y = Titre(contenu, index, y, L.NAV_STORY, {
-            { NS.histoire.AvecRetirees() and L.STORY_HIDE_RETIRED or L.STORY_SHOW_RETIRED, function()
-                NS.histoire.PoserAvecRetirees(not NS.histoire.AvecRetirees())
-                fen.Rendre()
-            end },
-        })
+        -- Quetes qu'on ne peut plus prendre : comptees ou non (le reglage),
+        -- une case sur la ligne du titre.
+        y = Titre(contenu, index, y, L.NAV_STORY)
+        CaseSurLigne(contenu.lignes[index], L.SET_STORY_RETIRED, NS.histoire.AvecRetirees(), function(oui)
+            NS.histoire.PoserAvecRetirees(oui)
+            fen.Rendre()
+        end)
     else
         y = Titre(contenu, index, y, L.PAGES_TITLE_AVAIL)
     end
-    -- Ce que montre la page, et comment lire une ligne.
-    local aides = histoire and { L.PAGES_HELP_STORY, L.PAGES_HELP_COUNT, L.PAGES_HELP_CLICK }
-        or { L.PAGES_HELP_AVAIL, L.PAGES_HELP_COUNT_AVAIL, L.PAGES_HELP_CLICK }
+    local ok, m = pcall(NS.pages.Modele, p)
+    if not ok then return PageEnEchec(contenu, index, y, "pages", m) end
+    -- Ce que montre la page, et comment lire une ligne : une ligne chacune.
+    local aides = histoire and { Court("PAGES_HELP_STORY"), Court("PAGES_HELP_COUNT"), Court("PAGES_HELP_CLICK") }
+        or { Court("PAGES_HELP_AVAIL"), L.PAGES_HELP_COUNT_AVAIL, Court("PAGES_HELP_CLICK") }
     for _, texte in ipairs(aides) do
         index = index + 1
-        y = Poser(contenu, index, y, { retrait = 18, texte = texte, police = "GameFontDisableSmall", couleur = GRIS })
+        y = Poser(contenu, index, y, { retrait = RETRAIT, texte = texte, police = "GameFontDisableSmall", couleur = GRIS })
     end
     y = y + 8
     -- La zone ou l'on est, toujours en tete, meme vide.
@@ -1610,16 +1727,18 @@ local function RendrePageDeQuetes(contenu, p, index, y, page)
             local ouvert = etat.ouvertes[cleC]
             if ouvert == nil then ouvert = c.ici or (rang == 1 and not m.ici) end
             index = index + 1
-            y = Poser(contenu, index, y + 6, { retrait = 0, depliable = true, deplie = ouvert, filet = true,
-                police = "GameFontNormal", couleur = { 1, 0.82, 0 },
+            -- Le continent : un titre de section repliable (le gabarit des
+            -- titres, comme les groupes de parcours), son compte en gris.
+            y = Poser(contenu, index, y + ESPACE_SECTION, { retrait = 0, depliable = true, deplie = ouvert,
+                section = true, filet = true,
                 texte = c.nom .. "   |cff8c8c8c" .. string.format(L.PAGES_TO_TAKE, total) .. "|r",
                 auClic = function() etat.ouvertes[cleC] = not ouvert fen.Rendre() end }) + 2
             if ouvert then
                 if #zones == 0 then
                     index = index + 1
-                    y = Poser(contenu, index, y, { retrait = 18, texte = L.PAGES_NONE_HERE, couleur = GRIS })
+                    y = Poser(contenu, index, y, { retrait = RETRAIT, texte = L.PAGES_NONE_HERE, couleur = GRIS })
                 end
-                for _, z in ipairs(zones) do index, y = LigneDeZone(contenu, p, index, y, z, 18, histoire) end
+                for _, z in ipairs(zones) do index, y = LigneDeZone(contenu, p, index, y, z, RETRAIT, histoire) end
             end
         end
     end
@@ -1669,7 +1788,7 @@ local function LigneDeRecompenses(p, id)
         local qualite = select(3, NS.Appeler(info, objet))
         local c = qualite and _G.ITEM_QUALITY_COLORS and _G.ITEM_QUALITY_COLORS[qualite]
         local hex = c and c.hex or "|cffffffff"
-        table.insert(morceaux, string.format("|T%s:14|t %s%s|r", tostring(NS.ref.IconeDObjet(objet)), hex,
+        table.insert(morceaux, string.format("|T%s:16|t %s%s|r", tostring(NS.ref.IconeDObjet(objet)), hex,
             NS.ref.NomDObjet(objet)))
     end
     return string.format(L.DUNGEON_REWARDS, table.concat(morceaux, "   "))
@@ -1732,7 +1851,7 @@ RendreDonjonOuvert = function(contenu, p, d, index, y)
         local connu = installe and NS.donjons.NomDansLeJournal(d) ~= nil
         if not l.journal then
             l.journal = CreateFrame("Button", nil, l, "UIPanelButtonTemplate")
-            l.journal:SetHeight(18)
+            l.journal:SetHeight(HAUTEUR_BOUTON_LIGNE)
             if l.journal.SetMotionScriptsWhileDisabled then l.journal:SetMotionScriptsWhileDisabled(true) end
             l.journal:SetScript("OnLeave", function() GameTooltip:Hide() end)
         end
@@ -1803,7 +1922,8 @@ RendreDonjonOuvert = function(contenu, p, d, index, y)
                 fen.Rendre()
             end })
         if not ouverte then return end
-        local sous = retrait + RETRAIT + 18
+        -- Un niveau sous le texte de la quete (apres son icone).
+        local sous = retrait + PAS_ICONE + RETRAIT
         -- Maillon d'une suite : la quete du donjon qu'il debloque.
         if q.pour then
             index = index + 1
@@ -1838,7 +1958,7 @@ RendreDonjonOuvert = function(contenu, p, d, index, y)
             if #noms > 0 then
                 index = index + 1
                 y = Poser(contenu, index, y, { retrait = sous, texte = string.format(L.DUNGEON_AFTER, table.concat(noms, ", ")),
-                    couleur = { 0.7, 0.7, 0.7 }, police = "GameFontDisableSmall" })
+                    couleur = { 0.7, 0.7, 0.7 } })
             end
         end
         local recompenses = LigneDeRecompenses(p, id)
@@ -1865,7 +1985,7 @@ RendreDonjonOuvert = function(contenu, p, d, index, y)
     if #avant == 0 then
         index = index + 1
         y = Poser(contenu, index, y, { retrait = RETRAIT * 2, texte = L.DUNGEON_KIT_EMPTY,
-            couleur = { 0.6, 0.6, 0.6 }, police = "GameFontDisableSmall" })
+            couleur = { 0.6, 0.6, 0.6 } })
     end
     for _, q in ipairs(avant) do Quete(q, RETRAIT * 2) end
     -- 3. Celles qui se prennent dans l'instance : indiquees, pas guidees.
@@ -1891,18 +2011,16 @@ end
 local function RendreDonjons(contenu, p, index, y)
     if not (NS.donjons and NS.donjons.Disponible()) then
         index = index + 1
-        y = Poser(contenu, index, y + 8, { retrait = 18, texte = L.DUNGEON_NO_BASE, couleur = { 0.6, 0.6, 0.6 } })
-        return index, y
-    end
-    local ok, liste = pcall(NS.donjons.Liste, p)
-    if not ok then
-        NS.base.NoterIncident("donjons", liste)
+        y = Poser(contenu, index, y + 8, { retrait = RETRAIT, texte = L.DUNGEON_NO_BASE, couleur = { 0.6, 0.6, 0.6 } })
         return index, y
     end
     index = index + 1
     y = Titre(contenu, index, y, L.NAV_DUNGEONS)
+    local ok, liste = pcall(NS.donjons.Liste, p)
+    if not ok then return PageEnEchec(contenu, index, y, "donjons", liste) end
     index = index + 1
-    y = Poser(contenu, index, y, { retrait = 18, texte = L.DUNGEON_HELP, police = "GameFontDisableSmall" }) + 4
+    y = Poser(contenu, index, y, { retrait = RETRAIT, texte = Court("DUNGEON_HELP"), police = "GameFontDisableSmall",
+        couleur = { 0.6, 0.6, 0.6 } }) + 4
     local zoneIci = NS.Appeler(NS.Lecture("GetRealZoneText"))
     local raids = false
     for _, d in ipairs(liste) do
@@ -2193,7 +2311,7 @@ local function RendreSuites(contenu, p, index, y, quoi)
     if not suivi then return Explication(contenu, index, y, L.PERM_NOT_FOLLOWED) end
     local ok, tout = pcall(src.Tout, p)
     if not ok or type(tout) ~= "table" then
-        if not ok then NS.base.NoterIncident("suites", tout) end
+        if not ok then return PageEnEchec(contenu, index, y, "suites", tout) end
         return index, y
     end
     -- Le bilan du suivi : faisable maintenant (le chiffre de l'onglet rond),
@@ -2211,8 +2329,9 @@ local function RendreSuites(contenu, p, index, y, quoi)
             local ouvert = etat.ouvertes[cleS] ~= false
             local total = sec.total or 0
             index = index + 1
-            y = Poser(contenu, index, y + 6, { retrait = 0, depliable = true, deplie = ouvert, filet = true,
-                police = "GameFontNormal", couleur = { 1, 0.82, 0 }, texte = sec.titre,
+            -- La partie : un titre de section repliable (le gabarit des titres).
+            y = Poser(contenu, index, y + ESPACE_SECTION, { retrait = 0, depliable = true, deplie = ouvert,
+                section = true, filet = true, texte = sec.titre,
                 droite = total > 0 and (CM.Pourcent(sec.faites or 0, total) .. " %") or nil,
                 couleurDroite = (total > 0 and (sec.faites or 0) >= total) and { 0.31, 0.82, 0.41 } or { 1, 1, 1 },
                 auClic = function()
@@ -2222,12 +2341,12 @@ local function RendreSuites(contenu, p, index, y, quoi)
             if ouvert then
                 if sec.vide then
                     index = index + 1
-                    y = Poser(contenu, index, y, { retrait = 18, texte = sec.vide, couleur = GRIS })
+                    y = Poser(contenu, index, y, { retrait = RETRAIT, texte = sec.vide, couleur = GRIS })
                 end
                 local maintenant, plusTard, faites = CM.Grouper(sec)
                 if #maintenant == 0 and #(sec.chaines or {}) > 0 then
                     index = index + 1
-                    y = Poser(contenu, index, y, { retrait = 18, texte = L.PERM_NOTHING_NOW, couleur = GRIS })
+                    y = Poser(contenu, index, y, { retrait = RETRAIT, texte = L.PERM_NOTHING_NOW, couleur = GRIS })
                 end
                 -- Les groupes du suivi ; le nombre : les quetes deroulees dessous.
                 local function Groupe(titre, liste, couleur)
@@ -2235,11 +2354,11 @@ local function RendreSuites(contenu, p, index, y, quoi)
                     local nG = 0
                     for _, c in ipairs(liste) do nG = nG + select(2, CM.LignesDeSuite(c)) end
                     index = index + 1
-                    y = Poser(contenu, index, y + 4, { retrait = 18, police = "GameFontNormalSmall", couleur = couleur,
+                    y = Poser(contenu, index, y + 4, { retrait = RETRAIT, police = "GameFontNormalSmall", couleur = couleur,
                         texte = titre .. " (" .. nG .. ")" }) + 2
                     for _, c in ipairs(liste) do
                         for _, l in ipairs((CM.LignesDeSuite(c))) do
-                            index, y = LigneQuetePage(contenu, p, index, y, QueteDEtape(l.e, l.rang, l.suivante), 36)
+                            index, y = LigneQuetePage(contenu, p, index, y, QueteDEtape(l.e, l.rang, l.suivante), RETRAIT * 2)
                         end
                         y = y + 4
                     end
@@ -2408,26 +2527,59 @@ local function ConstruireReglages(parent)
     local panneau = CreateFrame("Frame", nil, parent)
     panneau.lignes = {}
     local y = 0
+    -- Titre de section : les memes espacements que Titre() des autres pages
+    -- (ESPACE_SECTION avant, ligne de titre, filet en bas, 6 apres).
     local function Titre(texte)
+        if y > 0 then y = y + ESPACE_SECTION end
+        local hauteur = HAUTEUR_LIGNE + 6
         local f = panneau:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        f:SetPoint("TOPLEFT", panneau, "TOPLEFT", 0, -y)
+        f:SetPoint("LEFT", panneau, "TOPLEFT", 0, -(y + hauteur / 2))
+        f:SetWordWrap(false)
         f:SetText(texte)
         local filet = panneau:CreateTexture(nil, "ARTWORK")
         filet:SetHeight(1)
         filet:SetColorTexture(0.54, 0.39, 0.17, 0.6)
-        filet:SetPoint("TOPLEFT", panneau, "TOPLEFT", 0, -(y + 22))
-        filet:SetPoint("RIGHT", panneau, "RIGHT", 0, 0)
+        filet:SetPoint("TOPLEFT", panneau, "TOPLEFT", 0, -(y + hauteur))
+        filet:SetPoint("RIGHT", panneau, "RIGHT", -8, 0)
         -- La police des titres de la suite, comme les autres pages.
         table.insert(panneau.lignes, function() pcall(NS.charte.TitreDeSection, f, filet) end)
-        y = y + 34
+        y = y + hauteur + 6
     end
+    -- Le libelle d'un reglage, a gauche, sur une seule ligne : il s'arrete
+    -- avant la colonne des controles, cales a droite.
     local function Libelle(texte)
         local f = panneau:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         f:SetPoint("TOPLEFT", panneau, "TOPLEFT", RETRAIT, -(y + 5))
-        f:SetWidth(200)
+        f:SetPoint("TOPRIGHT", panneau, "TOPRIGHT", -230, -(y + 5))
         f:SetJustifyH("LEFT")
+        f:SetWordWrap(false)
         f:SetText(texte)
         return f
+    end
+    -- Un reglage oui / non : une case a cocher du jeu, calee a droite, comme
+    -- dans le panneau Options de la suite (le meme controle aux deux endroits).
+    local function Case(texte, lire, poser, actif)
+        local libelle = Libelle(texte)
+        local case = CreateFrame("CheckButton", nil, panneau, "UICheckButtonTemplate")
+        case:SetSize(24, 24)
+        case:SetPoint("TOPRIGHT", panneau, "TOPRIGHT", -8, -y)
+        case:SetScript("OnClick", function(self)
+            pcall(poser, self:GetChecked() and true or false)
+            pcall(NS.suivi.Appliquer)
+            for _, f in ipairs(panneau.lignes) do pcall(f) end
+            pcall(fen.Rendre)
+        end)
+        table.insert(panneau.lignes, function()
+            local ok, v = pcall(lire)
+            case:SetChecked(ok and v and true or false)
+            if actif then
+                local libre = actif()
+                case:SetEnabled(libre)
+                libelle:SetAlpha(libre and 1 or 0.5)
+            end
+        end)
+        y = y + 30
+        return case
     end
     local function Bouton(texte, largeur, ancre, dx)
         local b = CreateFrame("Button", nil, panneau, "UIPanelButtonTemplate")
@@ -2456,7 +2608,9 @@ local function ConstruireReglages(parent)
         -- La valeur entre deux fleches, le controle commun de la suite.
         local S = _G.CoreSuite
         if S and S.Curseur then
-            local cu = S.Curseur(panneau, mini, maxi, pas, lire, function(v) poser(v) NS.suivi.Appliquer() end, format)
+            -- Fleche simple : un pas ; fleche double : cinq pas.
+            local cu = S.Curseur(panneau, mini, maxi, pas, lire, function(v) poser(v) NS.suivi.Appliquer() end, format,
+                nil, pas * 5)
             cu:SetPoint("TOPRIGHT", panneau, "TOPRIGHT", -8, -y)
             cu.surParchemin = function() return NS.charte.Fond and NS.charte.Fond() == "parchemin" end
             table.insert(panneau.lignes, cu.Rendre)
@@ -2530,7 +2684,7 @@ local function ConstruireReglages(parent)
     -- Parametrage par defaut de la suite : une case ; cochee, les fonds sont grises.
     local function Libre() local S = _G.CoreSuite return not (S and S.ParDefaut and S.ParDefaut()) end
     do
-        local libelle = Libelle((GetLocale and GetLocale() == "frFR") and "Paramétrage par défaut" or "Default setup")
+        local libelle = Libelle(L.SET_DEFAULT_SETUP)
         local case = CreateFrame("CheckButton", nil, panneau, "UICheckButtonTemplate")
         case:SetSize(24, 24)
         case:SetPoint("TOPRIGHT", panneau, "TOPRIGHT", -8, -y)
@@ -2545,27 +2699,23 @@ local function ConstruireReglages(parent)
     end
     Choix(L.SET_BACKGROUND, "fond", function() return NS.charte.OptionsDeFond() end,
         function() return { fond = NS.charte.FondComplet() } end, function(v) NS.charte.PoserFondComplet(v) end, Libre)
-    y = y + 8
     Titre(L.SET_MAP)
+    -- (Le fondu de la carte en courant est celui de toute la suite : plus de
+    -- reglage ici, il ne faisait plus rien.)
     local function OptionCarte(texte, cle)
-        Choix(texte, cle, { { true, L.YES }, { false, L.NO } }, function() return NS.pageCarte.Reglages() end,
-            function(v)
-                NS.pageCarte.Reglages()[cle] = v
-                NS.carte.Invalider()
-                pcall(NS.pageCarte.Rendre)
-            end)
+        Case(texte, function() return NS.pageCarte.Reglages()[cle] end, function(v)
+            NS.pageCarte.Reglages()[cle] = v
+            NS.carte.Invalider()
+            pcall(NS.pageCarte.Rendre)
+        end)
     end
     OptionCarte(L.MAPPAGE_OPT_REVEAL, "reveler")
     OptionCarte(L.MAPPAGE_OPT_OTHERS, "autres")
-    OptionCarte(L.MAPPAGE_OPT_FADE, "fondu")
     OptionCarte(L.MAPPAGE_OPT_AVAILABLE, "disponibles")
     OptionCarte(L.MAPPAGE_OPT_ETA, "temps")
-    y = y + 8
     Titre(L.SET_STORY)
-    Choix(L.SET_STORY_RETIRED, "histoireRetirees", { { true, L.YES }, { false, L.NO } },
-        function() return { histoireRetirees = NS.histoire.AvecRetirees() } end,
+    Case(L.SET_STORY_RETIRED, function() return NS.histoire.AvecRetirees() end,
         function(v) NS.histoire.PoserAvecRetirees(v) end)
-    y = y + 8
     Titre(L.SET_TRACKER)
     -- Fond des suivis (quetes et recolte), commun a la suite.
     Choix(L.SET_TRACK_BG, "fondSuivis", { { "gris", L.SET_BG_GREY }, { "parchemin", L.SET_BG_PARCHMENT_T } },
@@ -2580,8 +2730,7 @@ local function ConstruireReglages(parent)
         0.05, 0, 1, PctTexte)
     Reglage(L.SET_ALPHA_HOVER, function() return S().alphaSurvol end, function(v) S().alphaSurvol = v end,
         0.05, 0.1, 1, PctTexte)
-    Choix(L.SET_PARTY, "groupe", { { true, L.YES }, { false, L.NO } },
-        function() return { groupe = NS.groupe.Actif() } end, function(v) NS.groupe.PoserActif(v) end)
+    Case(L.SET_PARTY, function() return NS.groupe.Actif() end, function(v) NS.groupe.PoserActif(v) end)
     -- Couleur du cadeau des dons partiels (le vert reste celui du don complet).
     Choix(L.SET_GIFT, "couleurDon", { { "violet", L.SET_GIFT_PURPLE }, { "bleu", L.SET_GIFT_BLUE },
         { "orange", L.SET_GIFT_ORANGE }, { "rouge", L.SET_GIFT_RED }, { "jaune", L.SET_GIFT_YELLOW } },
@@ -2595,19 +2744,16 @@ local function ConstruireReglages(parent)
         function(v) NS.suivi.MasquerNatif(v) end)
     -- Avec CraftCore : souder le suivi des quetes sous celui de la recolte.
     if NS.suivi.CraftCorePresent() then
-        Choix(L.SET_WELD, "souder", { { true, L.YES }, { false, L.NO } }, nil,
-            function(v) NS.suivi.Souder(v) end)
-        Choix(L.SET_SAME_ALPHA, "memeOpacite", { { true, L.YES }, { false, L.NO } })
+        Case(L.SET_WELD, function() return S().souder end, function(v) NS.suivi.Souder(v) end)
+        Case(L.SET_SAME_ALPHA, function() return S().memeOpacite end, function(v) S().memeOpacite = v end)
     end
     -- Ancrer : la fenetre ne bouge plus (sauf en mode Edition du jeu).
-    Choix(L.SET_LOCK, "ancre", { { true, L.YES }, { false, L.NO } },
-        function() return { ancre = NS.suite and NS.suite.Ancree and NS.suite.Ancree("QuestCoreSuivi") or false } end,
+    Case(L.SET_LOCK, function() return NS.suite and NS.suite.Ancree and NS.suite.Ancree("QuestCoreSuivi") or false end,
         function(v) if NS.suite and NS.suite.PoserAncre then NS.suite.PoserAncre("QuestCoreSuivi", v) end end)
     local centrer = Bouton(L.SET_CENTER_BUTTON, 90, Libelle(L.SET_CENTER), 8)
     ADroite(centrer)
     centrer:SetScript("OnClick", function() NS.suivi.Centrer() end)
     y = y + 30
-    y = y + 8
     -- Mode developpeur : groupe simule, pour travailler l'affichage en groupe.
     -- Prive : seulement sur le poste de l'auteur (/sagacore prive).
     if NS.suite and NS.suite.Prive and NS.suite.Prive() then
@@ -2621,12 +2767,10 @@ local function ConstruireReglages(parent)
         if not NS.groupe.SimulerAvancee() then NS.Dire(L.SET_DEV_STEP_NONE) end
     end)
     y = y + 30
-    y = y + 8
     end
     -- Bandeau des quetes : ce qui vient d'avancer, quelques secondes a l'ecran.
     Titre(L.SET_BANNER)
-    Choix(L.SET_BANNER_SHOW, "actif", { { true, L.YES }, { false, L.NO } },
-        function() return NS.bandeau.Reglages() end, function(v) NS.bandeau.Reglages().actif = v end)
+    Case(L.SET_BANNER_SHOW, function() return NS.bandeau.Reglages().actif end, function(v) NS.bandeau.Reglages().actif = v end)
     local function B() return NS.bandeau.Reglages() end
     local function Secondes(v)
         local t = string.format("%.2f", v):gsub("0+$", ""):gsub("%.$", "")
@@ -2643,22 +2787,23 @@ local function ConstruireReglages(parent)
     ADroite(apercu)
     apercu:SetScript("OnClick", function() NS.bandeau.Apercu() end)
     y = y + 30
-    local placer = Bouton(L.SET_BANNER_MOVE, 90, Libelle(L.SET_BANNER_PLACE), 8)
-    local recentrer = Bouton(L.SET_BANNER_CENTER, 90, placer, 8)
-    ADroite(placer, recentrer)
-    local function Libeller()
-        placer:SetText(NS.bandeau.EnPlacement() and L.SET_BANNER_LOCK or L.SET_BANNER_MOVE)
-    end
-    placer:SetScript("OnClick", function() NS.bandeau.Placer() Libeller() end)
+    -- Deplacer le bandeau : une case (cochee pendant qu'on le place), plus
+    -- un bouton du libelle a changer au clic. Recentrer sur sa propre ligne.
+    Case(L.SET_BANNER_MOVE, function() return NS.bandeau.EnPlacement() end, function(v)
+        if (v and true or false) ~= (NS.bandeau.EnPlacement() and true or false) then NS.bandeau.Placer() end
+    end)
+    local recentrer = Bouton(L.SET_BANNER_CENTER, 90, Libelle(L.SET_BANNER_PLACE), 8)
+    ADroite(recentrer)
     recentrer:SetScript("OnClick", function() NS.bandeau.Recentrer() end)
-    table.insert(panneau.lignes, Libeller)
     y = y + 30
     y = y + 6
+    -- L'aide du bas : une seule ligne.
     local aide = panneau:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     aide:SetPoint("TOPLEFT", panneau, "TOPLEFT", RETRAIT, -y)
-    aide:SetPoint("RIGHT", panneau, "RIGHT", -8, 0)
+    aide:SetPoint("TOPRIGHT", panneau, "TOPRIGHT", -8, -y)
     aide:SetJustifyH("LEFT")
-    aide:SetText(L.SET_HELP)
+    aide:SetWordWrap(false)
+    aide:SetText(Court("SET_HELP"))
 
     panneau:SetHeight(y + (aide:GetStringHeight() or 14) + 12)
     panneau:SetScript("OnShow", function() for _, f in ipairs(panneau.lignes) do f() end end)
@@ -2831,10 +2976,10 @@ function fen.PageVoisine(pas)
     fen.Rendre()
 end
 
--- LT / RT : les onglets de droite (Equipement, Carte), puis retour aux quetes.
+-- LT / RT : les onglets de droite de l'add-on. QuestCore n'en a plus
+-- (l'equipement est dans StuffCore, la carte s'ouvre par ses boutons) :
+-- une seule entree, LT / RT ne changent rien ici.
 local ONGLETS = { "quetes" }
--- LT / RT : Quetes (les pages du menu), Equipement, Carte ; s'arrete aux
--- bouts (les add-ons : Vue + LB / RB).
 function fen.OngletVoisin(pas)
     local index = 1
     for rang, cle in ipairs(ONGLETS) do if cle == etat.page then index = rang break end end
@@ -2947,7 +3092,7 @@ local function Construire()
     defilement:SetPoint("TOPLEFT", trait, "TOPRIGHT", ECART_MENU, 0)
     defilement:SetPoint("BOTTOMRIGHT", cadre.zone, "BOTTOMRIGHT", -18, 0)
     local contenu = CreateFrame("Frame", nil, defilement)
-    contenu:SetSize(LARGEUR - LARGEUR_LISTE - 2 * NS.charte.MARGE - 60, 1)
+    contenu:SetSize(LARGEUR_CONTENU, 1)
     defilement:SetScrollChild(contenu)
     cadre.contenu = contenu
     cadre.defilement = defilement
@@ -2974,7 +3119,9 @@ local function Construire()
     reglages:SetPoint("BOTTOMRIGHT", cadre.zone, "BOTTOMRIGHT", -18, 6)
     reglages:EnableMouseWheel(true)
     local panneauReglages = ConstruireReglages(reglages)
-    panneauReglages:SetWidth(LARGEUR - LARGEUR_LISTE - 2 * NS.charte.MARGE - ECART_MENU * 2 - 46)
+    -- La meme largeur utile que les autres pages (le panneau part 2 plus a
+    -- droite : son bord droit tombe au meme endroit).
+    panneauReglages:SetWidth(LARGEUR_CONTENU - 2)
     reglages:SetScrollChild(panneauReglages)
     local PAS = 30
     reglages:SetScript("OnMouseWheel", function(self, sens)
@@ -3152,7 +3299,6 @@ do
             { "section", L.SET_MAP },
             Carte(L.MAPPAGE_OPT_REVEAL, "reveler"),
             Carte(L.MAPPAGE_OPT_OTHERS, "autres"),
-            Carte(L.MAPPAGE_OPT_FADE, "fondu"),
             Carte(L.MAPPAGE_OPT_AVAILABLE, "disponibles"),
             Carte(L.MAPPAGE_OPT_ETA, "temps"),
             { "section", L.SET_STORY },
@@ -3192,9 +3338,10 @@ do
             function() return B().disparition end, function(v) B().disparition = v end })
         table.insert(liste, { "valeur", L.SET_BANNER_FADE_TIME, function() return B().fondu end, function(v) B().fondu = v end, 0.25, 0.25, 3, Secondes })
         table.insert(liste, { "bouton", L.SET_BANNER_TRY, L.SET_BANNER_PREVIEW, function() NS.bandeau.Apercu() end })
-        table.insert(liste, { "bouton", L.SET_BANNER_PLACE,
-            function() return NS.bandeau.EnPlacement() and L.SET_BANNER_LOCK or L.SET_BANNER_MOVE end, function() NS.bandeau.Placer() end })
-        table.insert(liste, { "bouton", "", L.SET_BANNER_CENTER, function() NS.bandeau.Recentrer() end })
+        table.insert(liste, { "case", L.SET_BANNER_MOVE, function() return NS.bandeau.EnPlacement() end, function(v)
+            if (v and true or false) ~= (NS.bandeau.EnPlacement() and true or false) then NS.bandeau.Placer() end
+        end })
+        table.insert(liste, { "bouton", L.SET_BANNER_PLACE, L.SET_BANNER_CENTER, function() NS.bandeau.Recentrer() end })
         return liste
     end }
 end

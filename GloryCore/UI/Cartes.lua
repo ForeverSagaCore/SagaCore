@@ -4,8 +4,9 @@ local _, NS = ...
 -- roche du jeu et son degrade), un peu transparent, liseré d'or ; anneaux
 -- d'avancement, petites tuiles de chiffres. Les cartes sont sombres : leurs
 -- textes gardent leurs couleurs (jamais a l'encre du parchemin).
--- La couleur dit l'etat, jamais la categorie : or en cours, vert fini,
--- gris rien a faire ; violet pour l'XP ; couleur de classe pour les noms.
+-- La couleur dit l'avancement, jamais la categorie (voir Couleur dans
+-- Fenetre.lua) : vert fini ; pour un personnage, la couleur de sa classe ;
+-- sinon par paliers rouge, orange, or, vert tendre ; gris rien a faire.
 
 NS.cartes = {}
 local C = NS.cartes
@@ -25,27 +26,6 @@ C.VIOLET = { 0.71, 0.55, 0.85 }
 C.ECART = 10
 
 local function Parchemin() return NS.charte and NS.charte.Fond and NS.charte.Fond() == "parchemin" end
-
--- Couleur d'un avancement : or en cours, vert fini, gris sans rien.
-function C.Etat(fait, total)
-    if not total or total <= 0 then return C.VIDE end
-    if fait >= total then return C.VERT end
-    return OR_JEU
-end
-
--- Les chiffres en valeur : la police du jeu, a la taille des titres (15).
-local function PoliceChiffres()
-    if _G.GloryCoreChiffres then return "GloryCoreChiffres" end
-    if not CreateFont then return "GameFontNormal" end
-    local f = CreateFont("GloryCoreChiffres")
-    local fichier, _, drapeaux = (GameFontNormal or GameFontHighlight):GetFont()
-    local taille = (NS.charte and NS.charte.TAILLE_TITRE) or 15
-    if fichier then f:SetFont(NS.Police and NS.Police(fichier) or fichier, taille, drapeaux) end
-    f:SetShadowOffset(1, -1)
-    f:SetShadowColor(0, 0, 0, 1)
-    return "GloryCoreChiffres"
-end
-C.PoliceChiffres = PoliceChiffres
 
 local function Texte(parent, police, couleur, justif)
     local fs = parent:CreateFontString(nil, "OVERLAY", police or "GameFontHighlightSmall")

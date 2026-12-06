@@ -78,8 +78,11 @@ TYPES.service = (function()
     local Etapes = t.Etapes
     t.Etapes = function(p, etat)
         local e = Etapes(p, etat)
-        e[1].titre = NS.L and NS.L.GO_TITLE or p.nom
-        e[1].guidage = p.nom
+        -- Rien a nommer si le type de point n'a pas rendu d'etape.
+        if type(e) == "table" and type(e[1]) == "table" then
+            e[1].titre = NS.L and NS.L.GO_TITLE or p.nom
+            e[1].guidage = p.nom
+        end
         return e
     end
     return t

@@ -16,14 +16,14 @@ L.TREE_SPENT = "  (%d points)"
 L.TIER = "Rangée %d"
 L.LEVEL = "Niveau %d"
 L.LOCKED_LEVEL = "L'héritage se débloque au niveau %d (ce personnage : %d)."
-L.NO_DATA_HERE = "Rien de relevé pour ce personnage : ouvrez une fois votre fenêtre Héritage, puis /reload."
-L.NO_DATA_OTHER = "Pas encore relevé : connectez-vous une fois sur ce personnage avec LegacyCore activé."
+L.NO_DATA_HERE = "Rien de relevé : ouvrez une fois votre fenêtre Héritage, puis /reload."
+L.NO_DATA_OTHER = "Pas encore relevé : connectez-vous une fois sur ce personnage."
 L.POINTS_SPENT = "Points dépensés : %d / %d"
 L.POINTS_FREE = "%d à dépenser"
 L.READ_ON = "Relevé le %s"
 L.DONE_MARK = "Fait"
 L.TODO_MARK = "À faire"
-L.CHALLENGES_NOTE = "Calculé d'après vos personnages connus (QuestCore, CraftCore, LegacyCore). La fenêtre Héritage du jeu fait foi."
+L.CHALLENGES_NOTE = "Calculé d'après vos personnages connus de la suite. La fenêtre Héritage du jeu fait foi."
 L.CHALLENGES_CLASSES = "Classes : niveaux 25, 45 et 60"
 L.CHALLENGES_TRADES = "Métiers de fabrication : 150, 225 et 300"
 L.BEST_CHAR = "Le plus proche : %s, niveau %d"
@@ -38,11 +38,11 @@ L.PROF_171 = "Alchimie"
 L.PROF_197 = "Couture"
 L.PROF_202 = "Ingénierie"
 L.PROF_333 = "Enchantement"
-L.ADVICE_NOTE = "Les choix les plus répandus dans les guides de la communauté (lancement de WoW Forever). Noms des talents traduits par nos soins ; les vrais noms du jeu sont dans Mes arbres."
+L.ADVICE_NOTE = "Les choix les plus répandus dans les guides de la communauté ; noms exacts des talents dans Mes arbres."
 L.ADVICE = {
     { "Monter de niveau (Aventure)",
         { "Bien reposé 5/5", "L'XP de repos s'accumule plus vite et plus haut. Ouvre l'accès à Talentueux." },
-        { "Talentueux 5/5", "Points de talent dès le niveau 5 au lieu de 10 : cinq points de talent de plus pendant la montée. Inutile au 60." },
+        { "Talentueux 5/5", "Points de talent dès le niveau 5 au lieu de 10 : cinq de plus pendant la montée. Inutile au 60." },
         { "Frisson de l'aventure", "Un peu de vie et de mana à chaque ennemi tué, en extérieur seulement. Pour les points restants." } },
     { "Rerolls qui volent souvent",
         { "Guide de terrain 3/3, puis Grand voyageur", "Vols à moitié prix et monture de vol plus rapide, à la place de Frisson de l'aventure." } },
@@ -55,7 +55,7 @@ L.ADVICE = {
         { "Renfort", "Moins d'usure de l'équipement à la mort." },
         { "Pour l'honneur ou Diplomate", "Plus d'honneur, ou plus de réputation." } },
     { "À savoir",
-        { "Réinitialisation chez le maître de classe", "Les points sont communs au compte mais dépensés par personnage : au 60, réinitialisez pour passer de la montée à votre arbre de fin de jeu." } },
+        { "Réinitialisation chez le maître de classe", "Points du compte, dépensés par personnage : au 60, réinitialisez pour votre arbre de fin de jeu." } },
 }
 L.PAD_SUITE = "Add-ons"
 L.CHALLENGE_CLICK_ROUTE = "Clic : guider vers le niveau %d (QuestCore)"
@@ -74,7 +74,7 @@ L.TIMELINE_LEVELS = "Temps par niveau : %s"
 L.LONGEST_LEVEL = "Le plus long : niveau %d (%s)"
 L.AVERAGE_LEVEL = "Moyenne : %s par niveau"
 L.TIMELINE_NO_TIME = "Pas encore de temps relevé pour ce personnage : connectez-vous une fois dessus."
-L.TIMELINE_NOTE = "Chaque colonne est un niveau, sa hauteur le temps passé dessus. |cff4da847En vert, les niveaux terminés|r ; |cff4285e6en bleu, le niveau en cours|r ; |cff999999en gris, les niveaux atteints avant|r l'installation (temps inconnu)."
+L.TIMELINE_NOTE = "Une colonne par niveau, haute du temps passé : |cff4da847terminé|r, |cff4285e6en cours|r, |cff999999atteint avant LegacyCore|r."
 L.TIMELINE_ACCOUNT = "Chronologie du compte"
 L.TIMELINE_EMPTY = "Rien encore : chaque niveau gagné par vos personnages viendra s'inscrire ici."
 L.LEVELS_TWO = "Niveaux %d et %d"
@@ -94,3 +94,6 @@ L.OPEN_LEGACY_OTHER = "Connectez-vous sur %s pour dépenser ses points."
 L.MENU_LEGACY = "Héritage"
 L.MENU_FAMILY = "Mes personnages"
 L.MENU_HELP = "Aide"
+L.CHARACTERS_NOTE = "Cliquez sur un personnage pour voir ses arbres."
+L.PAD_ZONE_IN = "Naviguer dans la page"
+L.PAD_ZONE_OUT = "Sortir de la page"

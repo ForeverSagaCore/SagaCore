@@ -87,7 +87,9 @@ local function Construire()
     defilement:SetScrollChild(contenu)
     cadre.defilement = defilement
 
-    local texte = contenu:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    -- Le corps de la charte (une seule police, une seule taille dans la suite).
+    local texte = contenu:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    if NS.charte.ClasseCorps then NS.charte.ClasseCorps(texte) end
     texte:SetPoint("TOPLEFT", contenu, "TOPLEFT", 0, 0)
     texte:SetWidth(largeurTexte)
     texte:SetJustifyH("LEFT")
@@ -114,6 +116,7 @@ local function Construire()
     case:SetSize(22, 22)
     case:SetPoint("LEFT", cadre.pied, "LEFT", -4, 0)
     local libelle = cadre.pied:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    if NS.charte.ClasseCorps then NS.charte.ClasseCorps(libelle) end
     libelle:SetPoint("LEFT", case, "RIGHT", 2, 1)
     libelle:SetText(L.SETTING_GUIDE)
     case:SetHitRectInsets(0, -180, 0, 0)
@@ -378,15 +381,18 @@ local function ConstruireBoite()
     cadre.etape:SetPoint("RIGHT", zone, "RIGHT", 0, 0)
     cadre.etape:SetJustifyH("LEFT")
 
-    cadre.texte = cadre:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    cadre.texte = cadre:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    if NS.charte.ClasseCorps then NS.charte.ClasseCorps(cadre.texte) end
     cadre.texte:SetPoint("TOPLEFT", cadre.etape, "BOTTOMLEFT", 0, -NS.charte.ECART)
     cadre.texte:SetPoint("RIGHT", zone, "RIGHT", 0, 0)
     cadre.texte:SetJustifyH("LEFT")
     cadre.texte:SetJustifyV("TOP")
 
     cadre.manette = cadre:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    if NS.Explication then NS.Explication(cadre.manette) end
     cadre.manette:SetPoint("BOTTOMLEFT", zone, "BOTTOMLEFT", 0, 0)
     cadre.manette:SetJustifyH("LEFT")
+    cadre.manette:SetWordWrap(false)
 
     local suivant = NS.charte.BoutonDePied(cadre, "", 110)
     suivant:SetScript("OnClick", function() didacticiel.Pas(1) end)

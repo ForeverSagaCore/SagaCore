@@ -25,7 +25,7 @@ local LIGNES_PAR_COLONNE = 5
 local L
 
 -- ---------------------------------------------------------------------------
--- Navigation : trois scenarios a essayer (choisis dans le menu de gauche)
+-- Presentation de la page, au choix du joueur (liste deroulante de la page) :
 --   1 : les origines dans le menu de gauche, une a la fois ;
 --   2 : les origines en onglets au-dessus des emplacements ;
 --   3 : toutes les origines dans une seule liste, triee par gain, chaque
@@ -159,9 +159,17 @@ local function CreerLigneCandidat(parent, index)
     ligne.fond:SetColorTexture(0.35, 0.28, 0.12, 0.5)
     ligne.fond:Hide()
 
-    ligne.icone = ligne:CreateTexture(nil, "ARTWORK")
-    ligne.icone:SetSize(18, 18)
-    ligne.icone:SetPoint("TOPLEFT", ligne, "TOPLEFT", 2, -4)
+    -- L'icone dans l'encadrement des icones carrees de la suite : un petit
+    -- porteur qui se montre et se cache avec elle.
+    local porteur = CreateFrame("Frame", nil, ligne)
+    porteur:SetSize(18, 18)
+    porteur:SetPoint("TOPLEFT", ligne, "TOPLEFT", 2, -4)
+    ligne.icone = porteur:CreateTexture(nil, "ARTWORK")
+    ligne.icone:SetAllPoints(porteur)
+    local S = NS.suite or _G.CoreSuite
+    if S and S.HabillerIcone then pcall(S.HabillerIcone, porteur, ligne.icone) end
+    hooksecurefunc(ligne.icone, "Hide", function() porteur:Hide() end)
+    hooksecurefunc(ligne.icone, "Show", function() porteur:Show() end)
 
     -- Deux lignes : le nom en entier, puis l'etat dessous. Rien n'est coupe
     -- par la largeur de la colonne.
@@ -292,8 +300,7 @@ function equipement.Construire(contenu, bandeau)
     depot = okCase and cree or CreateFrame("Button", nil, bandeau)
     depot:SetPoint("TOPRIGHT", bandeau, "TOPRIGHT", -14, -26)
     depot:SetSize(37, 37)
-    -- Case pour glisser a la souris : la manette ne s'y arrete pas.
-    depot.horsNavigation = true
+    -- A la manette aussi : A y depose l'objet tenu, X la vide (clic droit).
     depot:EnableMouse(true)
     depot:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     depot.vide = depot:CreateTexture(nil, "BACKGROUND")
@@ -382,17 +389,26 @@ end
 -- Rendu
 -- ---------------------------------------------------------------------------
 
+-- Le titre du bandeau et la ligne « contre » dessous : une ligne chacun,
+-- jamais coupes en deux (un nom trop long finit par des points).
+local function TitreDuBandeau(bandeau)
+    if bandeau.titre then return end
+    bandeau.titre = bandeau:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    bandeau.titre:SetPoint("TOPLEFT", bandeau, "TOPLEFT", 8, -6)
+    bandeau.titre:SetPoint("RIGHT", bandeau, "RIGHT", -120, 0)
+    bandeau.titre:SetJustifyH("LEFT")
+    bandeau.titre:SetWordWrap(false)
+    bandeau.contre = bandeau:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    bandeau.contre:SetPoint("TOPLEFT", bandeau.titre, "BOTTOMLEFT", 0, -2)
+    bandeau.contre:SetPoint("RIGHT", bandeau, "RIGHT", -120, 0)
+    bandeau.contre:SetJustifyH("LEFT")
+    bandeau.contre:SetWordWrap(false)
+end
+
 local function RendreBandeau(bandeau, porte, choisis)
     if #choisis == 0 then
         bandeau:Show()
-        if not bandeau.titre then
-            bandeau.titre = bandeau:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-            bandeau.titre:SetPoint("TOPLEFT", bandeau, "TOPLEFT", 8, -6)
-            bandeau.titre:SetPoint("RIGHT", bandeau, "RIGHT", -120, 0)
-            bandeau.titre:SetJustifyH("LEFT")
-            bandeau.contre = bandeau:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-            bandeau.contre:SetPoint("TOPLEFT", bandeau.titre, "BOTTOMLEFT", 0, -2)
-        end
+        TitreDuBandeau(bandeau)
         bandeau.titre:SetText("")
         bandeau.contre:SetText(L.GEAR_PICK)
         for _, ligne in ipairs(bandeau.stats or {}) do ligne:Hide() end
@@ -400,15 +416,7 @@ local function RendreBandeau(bandeau, porte, choisis)
         return
     end
     bandeau:Show()
-
-    if not bandeau.titre then
-        bandeau.titre = bandeau:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        bandeau.titre:SetPoint("TOPLEFT", bandeau, "TOPLEFT", 8, -6)
-        bandeau.titre:SetPoint("RIGHT", bandeau, "RIGHT", -120, 0)
-        bandeau.titre:SetJustifyH("LEFT")
-        bandeau.contre = bandeau:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        bandeau.contre:SetPoint("TOPLEFT", bandeau.titre, "BOTTOMLEFT", 0, -2)
-    end
+    TitreDuBandeau(bandeau)
 
     local noms = {}
     for _, c in ipairs(choisis) do table.insert(noms, c.nom or "") end
@@ -951,7 +959,7 @@ function equipement.Rendre(contenu, bandeau)
         local niveauTexte = ""
         if c.niveau then
             local trop = c.niveau > (tonumber(fiche and fiche.niveau) or 0)
-            niveauTexte = "  " .. (trop and "|cffff4040" or "|cff9d9d9d") .. string.format(L.LEVEL_SHORT or "niv. %d", c.niveau) .. "|r"
+            niveauTexte = "  " .. (trop and "|cffff4040" or "|cff9d9d9d") .. string.format(L.LEVEL_SHORT or ((_G.LEVEL or "") .. " %d"), c.niveau) .. "|r"
         end
         ligne.nom:SetText(((info and info.nom) or ("objet " .. tostring(c.id))) .. niveauTexte)
         -- La couleur de qualite telle quelle, opaque : une ligne reprise d'un
@@ -963,9 +971,9 @@ function equipement.Rendre(contenu, bandeau)
         local prov = c.provenance or ""
         -- Bague ou bijou : lequel des deux portes il vaut mieux remplacer.
         if r.remplace then
-            prov = prov .. "  |cffffd100" .. string.format(L.GEAR_REPLACE or "à la place de %s", r.remplace) .. "|r"
+            prov = prov .. "  |cffffd100" .. string.format(L.GEAR_REPLACE, r.remplace) .. "|r"
         elseif r.remplace == false then
-            prov = prov .. "  |cffffd100" .. (L.GEAR_REPLACE_EMPTY or "sur l'emplacement libre") .. "|r"
+            prov = prov .. "  |cffffd100" .. L.GEAR_REPLACE_EMPTY .. "|r"
         end
         ligne.etat:SetText(prov)
         ligne.etat:SetTextColor(0.62, 0.62, 0.62)
@@ -1005,11 +1013,16 @@ function equipement.Rendre(contenu, bandeau)
         ligne:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             if GameTooltip.SetItemByID then pcall(GameTooltip.SetItemByID, GameTooltip, cleChoix) end
+            local recette = c.recette and (CraftCoreDB.recettes or {})[tostring(c.recette)]
+            -- Ce qui est ajoute a l'infobulle du jeu dit qui le donne.
+            if palier or recette then
+                local S = NS.suite or _G.CoreSuite
+                local qui = (NS.ecran.EstStuff and NS.ecran.EstStuff(NS.ecran.page)) and "StuffCore" or "CraftCore"
+                if S and S.EnTete then S.EnTete(GameTooltip, qui) else GameTooltip:AddLine(" ") end
+            end
             if palier then
-                GameTooltip:AddLine(" ")
                 GameTooltip:AddLine("|T" .. palier.texture .. ":12|t " .. L[palier.cle], palier.couleur[1], palier.couleur[2], palier.couleur[3])
             end
-            local recette = c.recette and (CraftCoreDB.recettes or {})[tostring(c.recette)]
             if recette then NS.inventaire.ComposantsDansLInfobulle(GameTooltip, recette) end
             GameTooltip:Show()
         end)
@@ -1073,7 +1086,7 @@ function equipement.Rendre(contenu, bandeau)
     for suite = index + 1, #(liste.candidats or {}) do liste.candidats[suite]:Hide() end
     liste:SetHeight(math.max(y, 1))
 
-    -- Au plus deux objets compares a la fois.
+    -- Un seul objet compare a la fois.
     while #choisis > 1 do table.remove(choisis) end
     RendreBandeau(bandeau, porte, choisis)
     equipement.PoserBoutonDeProjet(bandeau, choisis, emplacementChoisi, contenu)

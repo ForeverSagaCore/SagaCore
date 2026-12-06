@@ -4,7 +4,7 @@ local _, NS = ...
 -- attend de chaque add-on. ClassCore peut ainsi vivre seul, avec la meme
 -- fenetre et les memes reglages que la suite complete.
 
-NS.VERSION = "2.5.6"
+NS.VERSION = "4.0.13" -- la meme que ClassCore.toc
 NS.base = {}
 local base = NS.base
 
@@ -31,8 +31,11 @@ function NS.Appeler(fn, ...)
     return unpack(r, 2, 15)
 end
 
+-- Un message dans la discussion : le nom de l'add-on a sa couleur de famille.
 function NS.Dire(texte)
-    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cffffd100ClassCore|r " .. tostring(texte)) end
+    local S = NS.suite or _G.CoreSuite
+    local signe = (S and S.Signe and S.Signe("ClassCore")) or "ClassCore"
+    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage(signe .. " " .. tostring(texte)) end
 end
 
 -- "Nom - Royaume", la meme cle que les autres add-ons de la suite.

@@ -41,7 +41,7 @@ end
 -- ---------------------------------------------------------------------------
 -- Seul contre la cible, et cycle de sorts.
 --
--- La pastille : au-dessus du portrait de la cible, facile, a risque ou a
+-- La pastille : a gauche du nom de la cible, facile, a risque ou a
 -- eviter seul. D'abord d'apres le niveau et le rang de la cible (elite,
 -- rare, crane) ; puis d'apres ce que vos combats ont appris : pour chaque
 -- ecart de niveau et rang, la vie perdue en moyenne et les morts. Rien n'est
@@ -594,7 +594,8 @@ do
         if not next(lu) then return false, T("Aucun sort lisible dans ce code.", "No readable spell in this code.") end
         local persos = C.Persos()
         for m, t in pairs(lu) do persos[m] = t end
-        C.Reglages().persoActif = true
+        -- Importer range le cycle ; le suivre reste le choix du joueur (la
+        -- case « Utiliser mon cycle a la place du conseille »).
         return true
     end
     -- Le cycle conseille de ce mode, recopie dans le votre pour le retoucher.
@@ -610,9 +611,37 @@ do
         C.Persos()[mode] = t
     end
     -- Enregistrement : chaque sort lance s'ajoute, dans l'ordre.
+    -- Rien ne se perd sans retour : un enregistrement termine sans aucun
+    -- sort rend le cycle d'avant ; un cycle efface se retablit (meme bouton)
+    -- tant que rien d'autre n'a ete pose pour ce mode.
     C.enregistre = nil
-    function C.Enregistrer(mode) C.enregistre = mode C.Persos()[mode] = {} end
-    function C.Terminer() C.enregistre = nil end
+    local avantEnregistrement, efface = nil, {}
+    function C.Enregistrer(mode)
+        avantEnregistrement = { mode = mode, liste = C.Persos()[mode] }
+        C.enregistre = mode
+        C.Persos()[mode] = {}
+    end
+    function C.Terminer()
+        local a = avantEnregistrement
+        avantEnregistrement = nil
+        if a and C.enregistre == a.mode and #C.Perso(a.mode) == 0 and type(a.liste) == "table" then
+            C.Persos()[a.mode] = a.liste
+        end
+        C.enregistre = nil
+    end
+    function C.Effacer(mode)
+        C.Terminer()
+        if #C.Perso(mode) > 0 then efface[mode] = C.Persos()[mode] end
+        C.Persos()[mode] = {}
+    end
+    function C.PeutRetablir(mode)
+        return type(efface[mode]) == "table" and #C.Perso(mode) == 0 and C.enregistre ~= mode
+    end
+    function C.Retablir(mode)
+        if not C.PeutRetablir(mode) then return end
+        C.Persos()[mode] = efface[mode]
+        efface[mode] = nil
+    end
 
     -- Une cible ou plusieurs : en combat, le changement ne compte qu'apres
     -- 3 secondes stables (la barre ne saute pas d'un mode a l'autre).
@@ -717,6 +746,9 @@ do
         b.conseil:SetPoint("TOPLEFT", b, "BOTTOMLEFT", 4, -14)
         b.conseil:SetShadowColor(0, 0, 0, 1)
         b.conseil:SetWordWrap(false)
+        -- Une ligne bornee : une raison trop longue est coupee, jamais
+        -- etiree loin de la barre.
+        b.conseil:SetWidth(360)
         b:Hide()
         barre = b
         return b
@@ -1355,16 +1387,8 @@ do
     -- reglages de l'anneau (dans l'icone, dehors ou aucune), cercle degressif
     -- ou progressif. Valeurs cachees en combat : le cadre de recharge du jeu
     -- les affiche lui-meme, comme dans l'anneau.
-    local function PoliceChiffres(t)
-        local taille = math.max(8, math.floor(t / 3 + 0.5))
-        local nom = "AuraCoreChiffres" .. taille
-        if not _G[nom] and CreateFont then
-            local f = CreateFont(nom)
-            local fichier, _, drapeaux = (NumberFontNormal or GameFontHighlight):GetFont()
-            f:SetFont(fichier, taille, drapeaux or "OUTLINE")
-        end
-        return _G[nom] and nom or "NumberFontNormalSmall"
-    end
+    -- La police des chiffres : la meme fonction que l'anneau.
+    local function PoliceChiffres(t) return NS.anneau.PoliceChiffres(t) end
     local function Court(reste)
         if reste >= 3600 then return tostring(math.floor(reste / 3600)) end
         if reste >= 60 then return tostring(math.floor(reste / 60)) end
@@ -1485,7 +1509,8 @@ do
         f.bordure:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
         f.bordure:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
         f.bordure:SetSize(t * 41 / 24, t * 41 / 24)
-        f.bordure:SetVertexColor(0.55, 0.75, 1)
+        -- L'anneau dore du jeu, comme toutes les icones rondes de la suite.
+        f.bordure:SetVertexColor(1, 1, 1)
         f:EnableMouse(true)
         f:RegisterForDrag("LeftButton")
         f:SetScript("OnDragStart", function() local h = b:GetScript("OnDragStart") if h then h(b) end end)
@@ -1825,20 +1850,30 @@ do
     -- Les recharges qui finissent font revenir leur sort : l'etat se relit
     -- 4 fois par seconde (la disposition, elle, ne bouge pas).
     local dernierChiffre, dernierMulti = 0, 0
+    -- Jamais d'echec silencieux : une panne du cycle est signalee, une fois
+    -- par souci different (la boucle tourne 4 fois par seconde).
+    local dernierSouci
+    local function Sur(fn)
+        local ok, souci = pcall(fn)
+        if not ok then
+            if souci ~= dernierSouci and NS.base and NS.base.NoterIncident then NS.base.NoterIncident("cycle", souci) end
+            dernierSouci = souci
+        end
+    end
     ev:SetScript("OnUpdate", function(_, ecoule)
         dernierChiffre = dernierChiffre + ecoule
-        if aRelire then aRelire = false pcall(C.Relire) end
+        if aRelire then aRelire = false Sur(C.Relire) end
         if aRedessiner or dernierChiffre >= 0.25 then
             aRedessiner, dernierChiffre = false, 0
-            pcall(C.Dessiner)
+            Sur(C.Dessiner)
         end
         dernierMulti = dernierMulti + ecoule
         if dernierMulti < 1 then return end
         dernierMulti = 0
         if InCombatLockdown() and C.Reglages().cibles == "auto" then
             local avant = etat.mode
-            pcall(C.Relire)
-            if etat.mode ~= avant then pcall(C.Dessiner) end
+            Sur(C.Relire)
+            if etat.mode ~= avant then Sur(C.Dessiner) end
         end
     end)
     -- La pastille et le cycle sont des cadres d'AuraCore : leurs infobulles

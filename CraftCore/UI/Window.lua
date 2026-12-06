@@ -17,14 +17,24 @@ local HAUTEUR_BANDEAU = 118
 local HAUTEUR_BARRE = 26
 local HAUTEUR_PASTILLES = 34
 local HAUTEUR_LIGNE = 20
-local MARGE = 12
+-- Les constantes communes viennent de la charte (UI/Charte.lua, chargee
+-- avant) : une seule source pour toutes les fenetres de CraftCore.
+local CHARTE = NS.charte or {}
+local MARGE = CHARTE.MARGE or 12
+-- Entre le menu de gauche et le contenu : le meme ecart que les fenetres a
+-- pages de la suite (14), plus large que l'ecart entre deux elements voisins.
 local ECART = 14
 local RETRAIT_LIBELLE = 10
 -- Retrait d'un niveau d'arborescence. Declare ici, avant toute page qui s'en
 -- sert : declare plus bas, la page des caisses le lisait vide et plantait au
 -- depli d'une caisse.
-local RETRAIT_PAR_NIVEAU = 16
-local ESPACE_SECTION = 14      -- avant chaque titre de section, dans toutes les pages
+local RETRAIT_PAR_NIVEAU = CHARTE.RETRAIT or 16
+local ESPACE_SECTION = CHARTE.ESPACE_SECTION or 14      -- avant chaque titre de section, dans toutes les pages
+-- Bord droit commun des controles d'une page (cases, listes, valeurs,
+-- boutons de la ligne de titre, recherche) : celui de la page Parametres.
+local BORD_DROIT = 10
+-- Une seule taille de case a cocher dans toute la fenetre : celle des Parametres.
+local TAILLE_CASE = 24
 -- Debut du titre d'une page (et de son filet) : le premier niveau de la page
 -- (icones des lignes, explications, cases, sous-titres) s'aligne dessus.
 -- Rien de la page ne commence plus a gauche.
@@ -370,26 +380,13 @@ local function LigneDeTableau(contenu, index)
     -- Les lignes servent tour a tour de titre et de ligne simple : changer de
     -- police efface aussi la taille posee a la main (sur parchemin), sinon un
     -- titre garde la taille de la ligne qu'il etait avant.
-    local poserObjet = ligne.nom.SetFontObject
-    ligne.nom.SetFontObject = function(fs, objet)
-        poserObjet(fs, objet)
-        local o = type(objet) == "string" and _G[objet] or objet
-        if type(o) == "table" and o.GetFont then
-            local fichier, taille, options = o:GetFont()
-            if fichier then fs:SetFont(NS.Police(fichier), taille, options) end
-        end
-    end
+    -- (gabarit commun de la charte).
+    NS.charte.PoliceStable(ligne.nom)
 
     -- Filet sous un titre de section : en retrait des deux bords, un pixel
-    -- d'ecran exact, le meme partout.
+    -- d'ecran exact, le meme partout (gabarit commun de la charte).
     ligne.filet = ligne:CreateTexture(nil, "ARTWORK")
-    ligne.filet:SetPoint("BOTTOMLEFT", ligne, "BOTTOMLEFT", 8, 0)
-    ligne.filet:SetPoint("BOTTOMRIGHT", ligne, "BOTTOMRIGHT", -8, 0)
-    if _G.PixelUtil and _G.PixelUtil.SetHeight then
-        _G.PixelUtil.SetHeight(ligne.filet, 1, 1)
-    else
-        ligne.filet:SetHeight(1)
-    end
+    NS.charte.Filet(ligne.filet, ligne)
     ligne.filet:Hide()
 
     ligne.total = ligne:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -583,11 +580,11 @@ local function PoserLigne(ligne, retrait, depliable, deplie, auClic)
     if ligne.cadreVisage then
         ligne.cadreVisage:Hide() ligne.visage:Hide() ligne.detail:Hide() ligne.droiteHaut:Hide()
     end
-    ligne.filet:ClearAllPoints()
-    ligne.filet:SetPoint("BOTTOMLEFT", ligne, "BOTTOMLEFT", 8, 0)
-    ligne.filet:SetPoint("BOTTOMRIGHT", ligne, "BOTTOMRIGHT", -8, 0)
+    NS.charte.Filet(ligne.filet, ligne)
     ligne.moins:Hide()
     ligne.plus:Hide()
+    if ligne.qteFleches then ligne.qteFleches:Hide() end
+    ligne.qteEtat = nil
     if ligne.fabriquer then ligne.fabriquer:Hide() end
     if ligne.guider then ligne.guider:Hide() end
     if ligne.boutonLigne then ligne.boutonLigne:Hide() end
@@ -693,6 +690,32 @@ local function PoserQuantite(ligne, valeur, auMoins, auPlus)
     ligne.quantite:Show()
     -- Le libelle s'arrete avant les boutons.
     AncrerLibelle(ligne, ligne.moins)
+end
+
+-- Une quantite a choisir sur une ligne : la valeur entre les fleches de la
+-- suite (S.Curseur, le meme controle que l'ajout a un projet et le rang
+-- vise de Monter un metier) : fleche simple 1 par 1, double 5 par 5, de 1
+-- a 999. `lire()` rend la quantite, `poser(v)` la change. Posee a gauche de
+-- la colonne d'etat, le libelle s'arrete avant.
+local function QuantiteEntreFleches(ligne, lire, poser)
+    local S = NS.suite or _G.CoreSuite
+    if not (S and S.Curseur) then return nil end
+    ligne.qteEtat = { lire = lire, poser = poser }
+    local c = ligne.qteFleches
+    if not c then
+        c = S.Curseur(ligne, 1, 999, 1,
+            function() local e = ligne.qteEtat return e and e.lire() end,
+            function(v) local e = ligne.qteEtat if e then e.poser(v) end end, nil, nil, 5)
+        c.surParchemin = function() return NS.charte.Fond and NS.charte.Fond() == "parchemin" end
+        ligne.qteFleches = c
+    end
+    c:ClearAllPoints()
+    c:SetPoint("RIGHT", ligne.total, "LEFT", -6, 0)
+    c:SetFrameLevel(ligne:GetFrameLevel() + 2)
+    c:Show()
+    if c.Rendre then c.Rendre() end
+    AncrerLibelle(ligne, c)
+    return c
 end
 
 -- Bouton d'action unique sur la ligne. Il porte un libelle plutot qu'un plus :
@@ -1124,13 +1147,25 @@ end
 -- la progression) : titres, lignes et paragraphes descendent d'un cran.
 local retraitCourant = 0
 
--- Police des titres de section sur parchemin : celle des titres du journal
--- de quetes, un peu plus petite (15) pour rester a l'echelle des lignes.
-local TAILLE_TITRE = 15
-local function PoliceDeTitre(fs)
-    fs:SetFontObject(_G.QuestTitleFont and "QuestTitleFont" or "GameFontNormalLarge")
-    local fichier, taille, options = fs:GetFont()
-    if fichier and taille and taille > TAILLE_TITRE then fs:SetFont(NS.Police(fichier), TAILLE_TITRE, options) end
+-- Police, couleur et filet d'un titre de section : le gabarit commun de la
+-- charte (charte.TitreDeSection), le meme dans toute la suite. Rend true sur
+-- parchemin.
+local function StyleDeSection(fs, filet)
+    fs.agrandir = false
+    return NS.charte.TitreDeSection(fs, filet)
+end
+
+-- Intertitre d'un metier dans une page (Stocks, choix des recettes d'un
+-- projet) : le meme style que les titres de section, filet compris, qui
+-- commence a `gauche`. Rend la hauteur prise.
+local function StyleDIntertitre(ligne, gauche)
+    StyleDeSection(ligne.nom, ligne.filet)
+    ligne.filet:ClearAllPoints()
+    ligne.filet:SetPoint("BOTTOMLEFT", ligne, "BOTTOMLEFT", gauche, 0)
+    ligne.filet:SetPoint("BOTTOMRIGHT", ligne, "BOTTOMRIGHT", -8, 0)
+    ligne.filet:Show()
+    ligne:SetHeight(HAUTEUR_LIGNE + 6)
+    return HAUTEUR_LIGNE + 6 + 6
 end
 
 local function TitreDeSection(contenu, index, y, texte, droite)
@@ -1158,21 +1193,14 @@ local function TitreDeSection(contenu, index, y, texte, droite)
     titre.total:SetWordWrap(false)
     titre.total:SetText(droite or "")
     titre:Show()
-    if NS.charte.Fond() == "parchemin" then
+    titre.nom:SetText(texte)
+    if StyleDeSection(titre.nom, titre.filet) then
         -- Sur parchemin : la police des titres du journal de quetes, et un
         -- filet d'encre dessous, comme une page du grimoire.
         titre:SetHeight(HAUTEUR_LIGNE + 6)
-        PoliceDeTitre(titre.nom)
-        titre.nom.agrandir = false
-        titre.nom:SetTextColor(0.14, 0.08, 0.03)
-        titre.nom:SetText(texte)
-        titre.filet:SetColorTexture(0.14, 0.08, 0.03, 0.45)
         titre.filet:Show()
         return index, y + HAUTEUR_LIGNE + 6 + 6
     end
-    titre.nom:SetFontObject("GameFontNormal")
-    titre.nom:SetTextColor(1, 0.82, 0)
-    titre.nom:SetText(texte)
     return index, y + HAUTEUR_LIGNE + 2
 end
 
@@ -1183,29 +1211,27 @@ local function EnTeteDePage(contenu, index, y, texte, droite)
     return index, y, contenu.lignes and contenu.lignes[index]
 end
 
+-- Un controle (bouton, recherche, liste) sur la ligne du titre de la page :
+-- cale a droite, toujours au meme bord, sur toutes les pages.
+local function ControleDeTitre(titre, element)
+    element:ClearAllPoints()
+    element:SetPoint("RIGHT", titre, "RIGHT", -BORD_DROIT, 2)
+end
+
 -- Style de titre pour un texte isole (pages de reglages).
 local function StyleDeTitre(fs)
     -- Le meme filet que sous les titres des autres pages.
     if not fs.filet then
         local parent = fs:GetParent()
         fs.filet = parent:CreateTexture(nil, "ARTWORK")
-        fs.filet:SetHeight(1)
+        if _G.PixelUtil and _G.PixelUtil.SetHeight then _G.PixelUtil.SetHeight(fs.filet, 1, 1) else fs.filet:SetHeight(1) end
         fs.filet:SetPoint("TOPLEFT", fs, "BOTTOMLEFT", 0, -5)
-        fs.filet:SetPoint("RIGHT", parent, "RIGHT", -10, 0)
+        fs.filet:SetPoint("RIGHT", parent, "RIGHT", -8, 0)
         -- Le filet appartient a la meme page que son titre.
         local registre = parent.registre
         if registre and registre[fs] ~= nil then registre[fs.filet] = registre[fs] end
     end
-    if NS.charte.Fond() == "parchemin" then
-        PoliceDeTitre(fs)
-        fs.agrandir = false
-        fs:SetTextColor(0.14, 0.08, 0.03)
-        fs.filet:SetColorTexture(0.14, 0.08, 0.03, 0.45)
-    else
-        fs:SetFontObject("GameFontNormal")
-        fs:SetTextColor(1, 0.82, 0)
-        fs.filet:SetColorTexture(1, 0.82, 0, 0.25)
-    end
+    StyleDeSection(fs, fs.filet)
     fs.filet:SetShown(fs:IsShown())
 end
 
@@ -1234,13 +1260,18 @@ end
 
 -- Texte sur plusieurs lignes au besoin, jamais tronque. Meme retrait que les
 -- lignes simples. `couleur` : { r, g, b } facultatif.
--- Texte explicatif (legendes, aides) : noir a 40 % sur le parchemin, blanc
--- a 40 % sur fond sombre. Partout le meme, avec les polices du jeu.
+-- Texte explicatif (legendes, aides) : noir a 50 % sur le parchemin, blanc
+-- a 50 % sur fond sombre, comme la charte. Partout le meme, avec les polices
+-- du jeu.
+local ALPHA_EXPLICATION = 0.5
+local function TeinteDExplication(fs)
+    local parchemin = NS.charte and NS.charte.Fond and NS.charte.Fond() == "parchemin"
+    if parchemin then fs:SetTextColor(0, 0, 0, ALPHA_EXPLICATION) else fs:SetTextColor(1, 1, 1, ALPHA_EXPLICATION) end
+end
 function NS.Explication(fs)
     if not fs then return end
     fs:SetFontObject("GameFontDisableSmall")
-    local parchemin = NS.charte and NS.charte.Fond and NS.charte.Fond() == "parchemin"
-    if parchemin then fs:SetTextColor(0, 0, 0, 0.4) else fs:SetTextColor(1, 1, 1, 0.4) end
+    TeinteDExplication(fs)
 end
 
 local function Paragraphe(contenu, y, texte, police, couleur, x)
@@ -1269,6 +1300,13 @@ local function Paragraphe(contenu, y, texte, police, couleur, x)
     local hauteur = p:GetStringHeight() or 14
     if hauteur < 12 then hauteur = 14 end
     return y + hauteur + 8
+end
+
+-- Sous-titre dans un bloc (un segment du plan, un metier d'un joueur du
+-- groupe, A acheter) : le meme partout, la petite police doree du jeu, le
+-- meme espace au-dessus, au retrait donne.
+local function SousTitre(contenu, y, texte, x)
+    return Paragraphe(contenu, y + 4, texte, "GameFontNormalSmall", nil, x)
 end
 
 local function CacherParagraphes(contenu)
@@ -1643,7 +1681,7 @@ local function RendreStocks(contenu, tous)
         local tete = NouvelleLigne(0, nil)
         local icone = NS.jeu.iconeObjet and NS.Appeler(NS.jeu.iconeObjet, tonumber(objet))
         if icone then tete.icone:SetTexture(icone) tete.icone:Show() else tete.icone:Hide() end
-        tete.nom:SetFontObject("GameFontNormal")
+        tete.nom:SetFontObject("GameFontHighlightSmall")
         if NS.objets and NS.objets.CouleurDuNom then tete.nom:SetTextColor(NS.objets.CouleurDuNom(tonumber(objet))) end
         tete.nom:SetText(inventaire.NomDObjet(objet))
         tete.sacs:SetText("") tete.banque:SetText("") tete.total:SetText("")
@@ -1683,7 +1721,7 @@ local function RendreStocks(contenu, tous)
         else
             local somme = NouvelleLigne(RETRAIT_PAR_NIVEAU, nil, 4)
             somme.icone:Hide()
-            somme.nom:SetFontObject("GameFontNormal")
+            somme.nom:SetFontObject("GameFontHighlightSmall")
             somme.nom:SetTextColor(1, 0.82, 0)
             somme.nom:SetText(L.COL_TOTAL)
             Colonnes(somme, tS, tB, tC, 0, tS + tB + tC)
@@ -1792,25 +1830,11 @@ local function RendreStocks(contenu, tous)
             premierInter = false
             local inter = NouvelleLigne(RETRAIT_PAR_NIVEAU, nil)
             if l.icone then inter.icone:SetTexture(l.icone) inter.icone:Show() else inter.icone:Hide() end
-            inter.nom.agrandir = false
-            if NS.charte.Fond() == "parchemin" then
-                PoliceDeTitre(inter.nom)
-                inter.nom:SetTextColor(0.14, 0.08, 0.03)
-                inter.filet:SetColorTexture(0.14, 0.08, 0.03, 0.45)
-            else
-                inter.nom:SetFontObject("GameFontNormal")
-                inter.nom:SetTextColor(1, 0.82, 0)
-                inter.filet:SetColorTexture(1, 0.82, 0, 0.25)
-            end
             inter.nom:SetText(l.intertitre)
-            inter.filet:ClearAllPoints()
-            inter.filet:SetPoint("BOTTOMLEFT", inter, "BOTTOMLEFT", RETRAIT_PAR_NIVEAU + 2, 0)
-            inter.filet:SetPoint("BOTTOMRIGHT", inter, "BOTTOMRIGHT", -8, 0)
-            inter.filet:Show()
+            local hauteurInter = StyleDIntertitre(inter, RETRAIT_PAR_NIVEAU + 2)
             inter.sacs:SetText("") inter.banque:SetText("") inter.total:SetText("")
-            inter:SetHeight(HAUTEUR_LIGNE + 6)
             inter:Show()
-            y = y + HAUTEUR_LIGNE + 6 + 6
+            y = y + hauteurInter
           else
             local objet, detail, nomFiche = tonumber(l.objet), l.detail, fiche.cle
             local cleObjet = l.objet
@@ -1867,14 +1891,17 @@ end
 
 -- Message seul au milieu d'une page, pose toujours de la meme facon.
 local function PoserMessage(contenu, texte, hauteur)
-    contenu.aVenir = contenu.aVenir or contenu:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+    contenu.aVenir = contenu.aVenir or contenu:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    -- Un message est une explication : sa police et sa teinte, au debut des
+    -- titres de la page comme toutes les explications.
+    NS.Explication(contenu.aVenir)
     contenu.aVenir:ClearAllPoints()
-    contenu.aVenir:SetPoint("TOPLEFT", contenu, "TOPLEFT", 2, -(hauteur or 0) - 4)
+    contenu.aVenir:SetPoint("TOPLEFT", contenu, "TOPLEFT", X_TITRE, -(hauteur or 0) - 4)
     -- La largeur n'est pas forcement resolue au premier affichage : on retombe
     -- sur la largeur prevue plutot que de calculer une largeur negative.
     local largeur = tonumber(contenu:GetWidth()) or 0
     if largeur < 40 then largeur = LARGEUR - LARGEUR_MENU - MARGE - ECART * 2 - 40 end
-    contenu.aVenir:SetWidth(largeur - 8)
+    contenu.aVenir:SetWidth(largeur - X_TITRE - 8)
     contenu.aVenir:SetJustifyH("LEFT")
     contenu.aVenir:SetText(texte)
     contenu.aVenir:Show()
@@ -1913,7 +1940,7 @@ local function RendreReglagesStuff(contenu)
                     nil, nil, 5)
                 contenu.curseurMarge.surParchemin = function() return NS.charte.Fond and NS.charte.Fond() == "parchemin" end
                 contenu.caseTousNiveaux = CreateFrame("CheckButton", nil, contenu, "UICheckButtonTemplate")
-                contenu.caseTousNiveaux:SetSize(24, 24)
+                contenu.caseTousNiveaux:SetSize(TAILLE_CASE, TAILLE_CASE)
                 contenu.caseTousNiveaux.libelle = contenu:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
                 contenu.caseTousNiveaux:SetScript("OnClick", function(self)
                     NS.base.ReglagesGeneraux().tousNiveauxEquipement = self:GetChecked() and true or nil
@@ -1925,42 +1952,42 @@ local function RendreReglagesStuff(contenu)
             end
             contenu.titreEquipReg:SetText(L.SETTING_GEAR)
             contenu.titreEquipReg:ClearAllPoints()
-            contenu.titreEquipReg:SetPoint("TOPLEFT", contenu, "TOPLEFT", 2, -(yy + 18))
+            contenu.titreEquipReg:SetPoint("TOPLEFT", contenu, "TOPLEFT", X_TITRE, -(yy + 18))
             contenu.titreEquipReg:Show()
             StyleDeTitre(contenu.titreEquipReg)
             yy = yy + 18 + 40
             contenu.libellePresentation:SetText(L.GEAR_PRES_LABEL)
             contenu.libellePresentation:ClearAllPoints()
-            contenu.libellePresentation:SetPoint("TOPLEFT", contenu, "TOPLEFT", RETRAIT_PAR_NIVEAU, -(yy + 7))
+            contenu.libellePresentation:SetPoint("TOPLEFT", contenu, "TOPLEFT", X_BLOC, -(yy + 7))
             contenu.libellePresentation:Show()
             contenu.listePresentation:ClearAllPoints()
-            contenu.listePresentation:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", -10, -yy)
+            contenu.listePresentation:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", -BORD_DROIT, -yy)
             contenu.listePresentation:Show()
             contenu.listePresentation.Rendre()
             yy = yy + 28
             contenu.textePresentation:SetText(L["GEAR_PRES_" .. NS.equipement.Scenario() .. "_TIP"])
             contenu.textePresentation:ClearAllPoints()
-            contenu.textePresentation:SetPoint("TOPLEFT", contenu, "TOPLEFT", RETRAIT_PAR_NIVEAU, -yy)
-            contenu.textePresentation:SetPoint("RIGHT", contenu, "RIGHT", -10, 0)
+            contenu.textePresentation:SetPoint("TOPLEFT", contenu, "TOPLEFT", X_BLOC, -yy)
+            contenu.textePresentation:SetPoint("RIGHT", contenu, "RIGHT", -BORD_DROIT, 0)
             contenu.textePresentation:Show()
             yy = yy + 24
             local tous = G.tousNiveauxEquipement == true
             contenu.libelleMarge:SetText(L.SETTING_GEAR_MARGIN)
             contenu.libelleMarge:ClearAllPoints()
-            contenu.libelleMarge:SetPoint("TOPLEFT", contenu, "TOPLEFT", RETRAIT_PAR_NIVEAU, -(yy + 7))
+            contenu.libelleMarge:SetPoint("TOPLEFT", contenu, "TOPLEFT", X_BLOC, -(yy + 7))
             contenu.libelleMarge:Show()
             contenu.libelleMarge:SetAlpha(tous and 0.4 or 1)
             contenu.curseurMarge:ClearAllPoints()
-            contenu.curseurMarge:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", -10, -yy)
+            contenu.curseurMarge:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", -BORD_DROIT, -yy)
             contenu.curseurMarge:SetShown(not tous)
             if contenu.curseurMarge.Rendre then contenu.curseurMarge.Rendre() end
             yy = yy + 32
             contenu.caseTousNiveaux.libelle:SetText(L.SETTING_GEAR_ALL_LEVELS)
             contenu.caseTousNiveaux.libelle:ClearAllPoints()
-            contenu.caseTousNiveaux.libelle:SetPoint("TOPLEFT", contenu, "TOPLEFT", RETRAIT_PAR_NIVEAU, -(yy + 6))
+            contenu.caseTousNiveaux.libelle:SetPoint("TOPLEFT", contenu, "TOPLEFT", X_BLOC, -(yy + 6))
             contenu.caseTousNiveaux.libelle:Show()
             contenu.caseTousNiveaux:ClearAllPoints()
-            contenu.caseTousNiveaux:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", -10, -yy)
+            contenu.caseTousNiveaux:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", -BORD_DROIT, -yy)
             contenu.caseTousNiveaux:SetChecked(tous)
             contenu.caseTousNiveaux:Show()
             contenu.dernierReglage = contenu.caseTousNiveaux
@@ -1977,11 +2004,11 @@ local function RendreReglages(contenu)
         -- Section "Affichage" : un titre, puis les cases au premier retrait,
         -- comme toutes les sections des autres pages.
         local titreAffichage = contenu:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        titreAffichage:SetPoint("TOPLEFT", contenu, "TOPLEFT", 2, 0)
+        titreAffichage:SetPoint("TOPLEFT", contenu, "TOPLEFT", X_TITRE, 0)
         titreAffichage:SetText(L.SETTING_DISPLAY)
         contenu.titreAffichage = titreAffichage
         local case = CreateFrame("CheckButton", nil, contenu, "UICheckButtonTemplate")
-        case:SetSize(24, 24)
+        case:SetSize(TAILLE_CASE, TAILLE_CASE)
         case:SetPoint("TOPLEFT", titreAffichage, "BOTTOMLEFT", RETRAIT_PAR_NIVEAU - 4, -6)
         local libelle = contenu:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         libelle:SetPoint("LEFT", case, "RIGHT", 2, 1)
@@ -2008,7 +2035,7 @@ local function RendreReglages(contenu)
     -- Didacticiel guide : desactive par defaut, il s'active ici.
     if not contenu.caseGuide then
         local case = CreateFrame("CheckButton", nil, contenu, "UICheckButtonTemplate")
-        case:SetSize(24, 24)
+        case:SetSize(TAILLE_CASE, TAILLE_CASE)
         case:SetPoint("TOPLEFT", contenu.caseNonApprises, "BOTTOMLEFT", 0, -6)
         local libelle = contenu:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         libelle:SetPoint("LEFT", case, "RIGHT", 2, 1)
@@ -2026,7 +2053,7 @@ local function RendreReglages(contenu)
         -- actifs par defaut, ils se coupent ici.
         local function Case(precedente, libelleTexte, cle)
             local c = CreateFrame("CheckButton", nil, contenu, "UICheckButtonTemplate")
-            c:SetSize(24, 24)
+            c:SetSize(TAILLE_CASE, TAILLE_CASE)
             c:SetPoint("TOPLEFT", precedente, "BOTTOMLEFT", 0, -6)
             local l = contenu:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
             l:SetPoint("LEFT", c, "RIGHT", 2, 1)
@@ -2129,7 +2156,7 @@ local function RendreReglages(contenu)
             -- Parametrage de l'interface : un titre, et la case du reglage par defaut.
             contenu.titreInterface = contenu:CreateFontString(nil, "OVERLAY", "GameFontNormal")
             contenu.caseDefaut = CreateFrame("CheckButton", nil, contenu, "UICheckButtonTemplate")
-            contenu.caseDefaut:SetSize(24, 24)
+            contenu.caseDefaut:SetSize(TAILLE_CASE, TAILLE_CASE)
             contenu.caseDefaut.libelle = contenu:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
             contenu.caseDefaut:SetScript("OnClick", function(self)
                 S.PoserParDefaut(self:GetChecked() and true or false)
@@ -2137,7 +2164,7 @@ local function RendreReglages(contenu)
             end)
             -- Fenetres effacees quand on se deplace (jamais en vol).
             contenu.caseFondu = CreateFrame("CheckButton", nil, contenu, "UICheckButtonTemplate")
-            contenu.caseFondu:SetSize(24, 24)
+            contenu.caseFondu:SetSize(TAILLE_CASE, TAILLE_CASE)
             contenu.caseFondu.libelle = contenu:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
             contenu.caseFondu:SetScript("OnClick", function(self)
                 if S.PoserFonduEnMarche then S.PoserFonduEnMarche(self:GetChecked() and true or false) end
@@ -2248,7 +2275,7 @@ local function RendreReglages(contenu)
         local largeur = (contenu:GetWidth() or 700)
         local yy = 0
         contenu.titreAffichage:ClearAllPoints()
-        contenu.titreAffichage:SetPoint("TOPLEFT", contenu, "TOPLEFT", 2, 0)
+        contenu.titreAffichage:SetPoint("TOPLEFT", contenu, "TOPLEFT", X_TITRE, 0)
         yy = yy + 40
         local paires = {
             { contenu.caseNonApprises, contenu.libelleNonApprises }, { contenu.caseGuide, contenu.libelleGuide },
@@ -2259,42 +2286,44 @@ local function RendreReglages(contenu)
         for _, pr in ipairs(paires) do
             local c, l = pr[1], pr[2]
             c:ClearAllPoints()
-            c:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", -10, -yy)
+            c:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", -BORD_DROIT, -yy)
             l:ClearAllPoints()
-            l:SetPoint("TOPLEFT", contenu, "TOPLEFT", RETRAIT_PAR_NIVEAU, -(yy + 6))
-            l:SetWidth(math.max(200, largeur - RETRAIT_PAR_NIVEAU - 60))
+            l:SetPoint("TOPLEFT", contenu, "TOPLEFT", X_BLOC, -(yy + 6))
+            l:SetWidth(math.max(200, largeur - X_BLOC - 60))
+            l:SetWordWrap(false)
             -- Le texte fait partie de la case : cliquer dessus coche aussi.
-            c:SetHitRectInsets(-(largeur - RETRAIT_PAR_NIVEAU - 40), 0, 0, 0)
+            c:SetHitRectInsets(-(largeur - X_BLOC - 40), 0, 0, 0)
             yy = yy + 30
         end
         -- Section Groupe.
         contenu.titreGroupe:ClearAllPoints()
-        contenu.titreGroupe:SetPoint("TOPLEFT", contenu, "TOPLEFT", 2, -(yy + 18))
+        contenu.titreGroupe:SetPoint("TOPLEFT", contenu, "TOPLEFT", X_TITRE, -(yy + 18))
         yy = yy + 18 + 40
         for _, c in ipairs({ contenu.casePartage, contenu.caseSimule }) do
             c:ClearAllPoints()
-            c:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", -10, -yy)
+            c:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", -BORD_DROIT, -yy)
             c.libelle:ClearAllPoints()
-            c.libelle:SetPoint("TOPLEFT", contenu, "TOPLEFT", RETRAIT_PAR_NIVEAU, -(yy + 6))
-            c.libelle:SetWidth(math.max(200, largeur - RETRAIT_PAR_NIVEAU - 60))
-            c:SetHitRectInsets(-(largeur - RETRAIT_PAR_NIVEAU - 40), 0, 0, 0)
+            c.libelle:SetPoint("TOPLEFT", contenu, "TOPLEFT", X_BLOC, -(yy + 6))
+            c.libelle:SetWidth(math.max(200, largeur - X_BLOC - 60))
+            c.libelle:SetWordWrap(false)
+            c:SetHitRectInsets(-(largeur - X_BLOC - 40), 0, 0, 0)
             yy = yy + 30
         end
         if contenu.titreInterface then
             contenu.titreInterface:ClearAllPoints()
-            contenu.titreInterface:SetPoint("TOPLEFT", contenu, "TOPLEFT", 2, -(yy + 18))
+            contenu.titreInterface:SetPoint("TOPLEFT", contenu, "TOPLEFT", X_TITRE, -(yy + 18))
             yy = yy + 18 + 40
             contenu.caseDefaut:ClearAllPoints()
-            contenu.caseDefaut:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", -10, -yy)
+            contenu.caseDefaut:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", -BORD_DROIT, -yy)
             contenu.caseDefaut.libelle:ClearAllPoints()
-            contenu.caseDefaut.libelle:SetPoint("TOPLEFT", contenu, "TOPLEFT", RETRAIT_PAR_NIVEAU, -(yy + 6))
-            contenu.caseDefaut:SetHitRectInsets(-(largeur - RETRAIT_PAR_NIVEAU - 40), 0, 0, 0)
+            contenu.caseDefaut.libelle:SetPoint("TOPLEFT", contenu, "TOPLEFT", X_BLOC, -(yy + 6))
+            contenu.caseDefaut:SetHitRectInsets(-(largeur - X_BLOC - 40), 0, 0, 0)
             yy = yy + 32
             contenu.caseFondu:ClearAllPoints()
-            contenu.caseFondu:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", -10, -yy)
+            contenu.caseFondu:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", -BORD_DROIT, -yy)
             contenu.caseFondu.libelle:ClearAllPoints()
-            contenu.caseFondu.libelle:SetPoint("TOPLEFT", contenu, "TOPLEFT", RETRAIT_PAR_NIVEAU, -(yy + 6))
-            contenu.caseFondu:SetHitRectInsets(-(largeur - RETRAIT_PAR_NIVEAU - 40), 0, 0, 0)
+            contenu.caseFondu.libelle:SetPoint("TOPLEFT", contenu, "TOPLEFT", X_BLOC, -(yy + 6))
+            contenu.caseFondu:SetHitRectInsets(-(largeur - X_BLOC - 40), 0, 0, 0)
             yy = yy + 32
         end
         for _, pr in ipairs({ { contenu.libelleFond, contenu.listeFond }, { contenu.libelleFondSuivis, contenu.listeFondSuivis },
@@ -2302,10 +2331,10 @@ local function RendreReglages(contenu)
             { contenu.libelleSauver, contenu.sauverCompo } }) do
           if pr[1] then
             pr[1]:ClearAllPoints()
-            pr[1]:SetPoint("TOPLEFT", contenu, "TOPLEFT", RETRAIT_PAR_NIVEAU, -(yy + 7))
+            pr[1]:SetPoint("TOPLEFT", contenu, "TOPLEFT", X_BLOC, -(yy + 7))
             if pr[2] then
                 pr[2]:ClearAllPoints()
-                pr[2]:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", -10, -yy)
+                pr[2]:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", -BORD_DROIT, -yy)
             end
             yy = yy + 32
           end
@@ -2376,6 +2405,8 @@ local function LigneCommerce(contenu, index, y, objet, retrait)
     l.icone:SetTexture(icone or "Interface\\Icons\\INV_Misc_QuestionMark")
     l.icone:Show()
     l.nom:SetText(objet and NS.inventaire.NomDObjet(objet) or "")
+    -- Un nom d'objet a toujours sa couleur de qualite, appris ou non.
+    if objet and NS.objets and NS.objets.CouleurDuNom then l.nom:SetTextColor(NS.objets.CouleurDuNom(objet)) end
     if objet and NS.commerce then
         local nom = NS.Appeler(NS.jeu.infoObjet, objet)
         if type(nom) ~= "string" then NS.commerce.Demander(objet) end
@@ -2618,7 +2649,9 @@ function RendreCommerceBas(contenu, index, y, fiche, gardees)
                 local rec = pc.recette and CraftCoreDB.recettes[tostring(pc.recette)]
                 local R = NS.recettes
                 GameTooltip:AddLine(" ")
-                GameTooltip:AddLine("CraftCore", 1, 0.82, 0)
+                -- La signature de l'add-on, a sa couleur de famille (Suite.Signe).
+                local Sg = NS.suite or _G.CoreSuite
+                GameTooltip:AddLine(Sg and Sg.Signe and Sg.Signe("CraftCore") or "CraftCore", 1, 0.82, 0)
                 if pc.rang > 0 then
                     GameTooltip:AddDoubleLine(L.TRADEHUB_TIP_RANK, string.format("%d  (%s %d)", pc.rang, L.TRADEHUB_TIP_YOURS, monRang),
                         1, 1, 1, pc.rang <= monRang and 0.31 or 0.9, pc.rang <= monRang and 0.82 or 0.3, pc.rang <= monRang and 0.41 or 0.3)
@@ -2755,8 +2788,10 @@ local function RendreCaisses(contenu)
             titre = titre .. "   |cff8c8c8c" .. string.format(L.CRATES_AT, nomDe(caisse.proprietaire)) .. "|r"
         end
         ligne.nom:SetText(titre)
-        if NS.objets.CouleurDuNom then ligne.nom:SetTextColor(NS.objets.CouleurDuNom(caisse.id)) end
+        -- La police d'abord, la couleur de qualite ensuite : changer de police
+        -- remettrait la couleur a zero.
         ligne.nom:SetFontObject("GameFontHighlightSmall")
+        if NS.objets.CouleurDuNom then ligne.nom:SetTextColor(NS.objets.CouleurDuNom(caisse.id)) end
         ligne.sacs:SetText("")
         ligne.banque:SetText("")
 
@@ -2844,9 +2879,10 @@ local function RendreCaisses(contenu)
                     end
                     l2.total:SetText(texte)
                 end
-                -- Le nom toujours a l'encre ordinaire : l'etat se lit a la
-                -- coche et au compte, jamais a une couleur de nom.
-                l2.nom:SetTextColor(1, 1, 1)
+                -- Un objet garde sa couleur de qualite (Marquer), comme
+                -- partout ; un pack sans objet connu reste a l'encre
+                -- ordinaire : l'etat se lit a la coche et au compte.
+                if not objet then l2.nom:SetTextColor(1, 1, 1) end
 
                 l2.total:SetWordWrap(false)
                 local objetSurvol = objet
@@ -3259,16 +3295,7 @@ local function EnTeteDeBloc(ligne)
     ligne.nom:ClearAllPoints()
     ligne.nom:SetPoint("LEFT", ligne.marqueur, "RIGHT", 6, 0)
     ligne.nom:SetPoint("RIGHT", ligne.total, "LEFT", -8, 0)
-    ligne.nom.agrandir = false
-    if NS.charte.Fond() == "parchemin" then
-        PoliceDeTitre(ligne.nom)
-        ligne.nom:SetTextColor(0.14, 0.08, 0.03)
-        ligne.filet:SetColorTexture(0.14, 0.08, 0.03, 0.45)
-    else
-        ligne.nom:SetFontObject("GameFontNormal")
-        ligne.nom:SetTextColor(1, 0.82, 0)
-        ligne.filet:SetColorTexture(1, 0.82, 0, 0.25)
-    end
+    StyleDeSection(ligne.nom, ligne.filet)
     ligne.filet:Show()
     ligne:SetHeight(HAUTEUR_LIGNE + 6)
     return HAUTEUR_LIGNE + 6 + 6
@@ -3436,14 +3463,14 @@ RendreChoixDeRecettes = function(contenu, idProjet, index, y)
         end)
         local icone = ICONES_METIERS[ligneMetier]
         if icone then titre.icone:SetTexture(icone) titre.icone:Show() else titre.icone:Hide() end
-        titre.nom:SetFontObject("GameFontNormal")
-        titre.nom:SetTextColor(1, 0.82, 0)
         titre.nom:SetText(NomMetier(ligneMetier))
+        -- Le meme intertitre de metier que la page des stocks.
+        local hauteurTitre = StyleDIntertitre(titre, RETRAIT_PAR_NIVEAU * 2 + 2)
         titre.sacs:SetText("") titre.banque:SetText("")
         titre.total:SetFontObject("GameFontDisableSmall") titre.total.pasExplication = true
         titre.total:SetText(string.format(L.PROJECTS_PICK_COUNT, #liste))
         titre:Show()
-        y = y + HAUTEUR_LIGNE
+        y = y + hauteurTitre
 
         if deplie then
             for _, entree in ipairs(liste) do
@@ -3503,7 +3530,7 @@ local function RendreListeDeProjets(contenu, progressions)
         index, y, titreG = EnTeteDePage(contenu, index, y, L.NAV_PROGRESSIONS)
         local ouvrir = BoutonAction(contenu, "ouvrirProgression", L.PROGRESSIONS_OPEN)
         ouvrir:ClearAllPoints()
-        if titreG then ouvrir:SetPoint("RIGHT", titreG, "RIGHT", -4, 2) else ouvrir:SetPoint("TOPLEFT", contenu, "TOPLEFT", 0, -y) end
+        if titreG then ControleDeTitre(titreG, ouvrir) else ouvrir:SetPoint("TOPLEFT", contenu, "TOPLEFT", 0, -y) end
         ouvrir:SetScript("OnClick", function() ecran.Montrer("progression") end)
         ouvrir:Show()
         gardees.ouvrirProgression = true
@@ -3517,7 +3544,7 @@ local function RendreListeDeProjets(contenu, progressions)
     index, y, titreP = EnTeteDePage(contenu, index, y, L.NAV_PROJECTS)
     local nouveau = BoutonAction(contenu, "nouveau", L.PROJECTS_NEW)
     nouveau:ClearAllPoints()
-    if titreP then nouveau:SetPoint("RIGHT", titreP, "RIGHT", -4, 2) else nouveau:SetPoint("TOPLEFT", contenu, "TOPLEFT", 0, -y) end
+    if titreP then ControleDeTitre(titreP, nouveau) else nouveau:SetPoint("TOPLEFT", contenu, "TOPLEFT", 0, -y) end
     nouveau:SetScript("OnClick", function()
         local projet = NS.projets.Creer(nil)
         if projet then
@@ -3862,7 +3889,7 @@ RendreRangsVises = function(contenu, index, y, gardees)
             table.sort(achats, function(a, b) return a.n > b.n end)
             if #achats > 0 then
                 y = y + 4
-                y = Paragraphe(contenu, y, L.PROG_BUY, "GameFontNormalSmall", nil, X_BLOC)
+                y = SousTitre(contenu, y, L.PROG_BUY, X_BLOC)
             end
             for _, a in ipairs(achats) do
                 index = index + 1
@@ -4050,8 +4077,9 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
     local VERT, OR, GRIS = { 0.31, 0.82, 0.41 }, { 1, 0.82, 0 }, { 0.62, 0.62, 0.62 }
     local fiche = NS.base.FicheAffichee()
     local cleObjectif = tostring(ligneMetier)
-    -- Trois rangs vises cumulables : assure (coche d'office), atteignable
-    -- avec les recettes, et un rang au choix. Un rang choisi atteint s'efface.
+    -- Trois rangs vises, au choix du joueur (rien n'est coche d'office) :
+    -- assure, atteignable avec les recettes, ou un rang au choix. Ils
+    -- s'excluent (voir Basculer). Un rang choisi atteint s'efface.
     local emp = catalogue.Emplacements(fiche, cleObjectif)
     if emp.choix and emp.choix <= rang and fiche then
         catalogue.PoserEmplacement(fiche, cleObjectif, "choix", nil)
@@ -4099,15 +4127,15 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
         local case = contenu.casesVise[k]
         if not case then
             case = CreateFrame("CheckButton", nil, contenu, "UICheckButtonTemplate")
-            case:SetSize(24, 24)
+            case:SetSize(TAILLE_CASE, TAILLE_CASE)
             contenu.casesVise[k] = Persistant(contenu, { "progression", "monter" }, case)
         end
         -- La case est toujours la, a la meme place : grisee quand ce rang
         -- n'est pas possible, pour voir d'un coup les trois choix.
         l.case = case
-        case:SetSize(28, 28)
+        case:SetSize(TAILLE_CASE, TAILLE_CASE)
         case:ClearAllPoints()
-        case:SetPoint("RIGHT", contenu, "TOPRIGHT", -8, -(y - HAUTEUR_LIGNE / 2))
+        case:SetPoint("RIGHT", contenu, "TOPRIGHT", -BORD_DROIT, -(y - HAUTEUR_LIGNE / 2))
         case:SetFrameLevel(l:GetFrameLevel() + 2)
         case:SetChecked(coche and true or false)
         case:SetEnabled(auClic ~= nil)
@@ -4194,44 +4222,6 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
         end
     end
 
-    -- Ce qui fait monter tout de suite et qu'on ne connait pas encore : les
-    -- recettes oranges au rang actuel (un point a coup sur), pas apprises,
-    -- avec ou les apprendre. Montre surtout quand rien de connu ne fait
-    -- plus monter.
-    do
-        local aApprendre = {}
-        for _, r in ipairs((catalogue.Pour(ligneMetier))) do
-            if not catalogue.EstApprise(r.id) then
-                local requis = catalogue.RangRequis(r)
-                local fin = catalogue.FinDuOrange(r)
-                -- Seulement ce qu'on sait ou apprendre (formateur, marchand,
-                -- quete, plan en main) : jamais une origine inconnue.
-                local okN, nature = pcall(catalogue.CommentApprendre, r)
-                local sure = (okN and (nature == "RECIPES_HOW_TRAINER" or nature == "RECIPES_HOW_VENDOR"
-                    or nature == "RECIPES_HOW_QUEST")) or (catalogue.EnMain and catalogue.EnMain(r))
-                if sure and requis and fin and requis <= rang and fin > rang then table.insert(aApprendre, { r = r, requis = requis }) end
-            end
-        end
-        table.sort(aApprendre, function(a, b)
-            if a.requis ~= b.requis then return a.requis > b.requis end
-            return tostring(a.r.nom) < tostring(b.r.nom)
-        end)
-        if #aApprendre > 0 then
-            local rienDeConnu = (atteignable or rang) <= rang
-            y = Paragraphe(contenu, y + 6, rienDeConnu and L.PROG_LEARN_NEEDED or L.PROG_LEARN_MORE, POLICE,
-                rienDeConnu and OR or nil, aligne)
-            for k, e in ipairs(aApprendre) do
-                if k > 6 then break end
-                local o = PoserOrigine(nil, e.r)
-                local ou = o and o.texte or ""
-                local icone = e.r.objetProduit and NS.Appeler(NS.jeu.iconeObjet, e.r.objetProduit) or nil
-                local l
-                index, y, l = LigneSimple(contenu, index, y, icone, tostring(e.r.nom or e.r.id), string.format(L.PROG_LEARN_WHERE, e.requis, ou))
-                if l then PoserOrigine(l, e.r) end
-            end
-        end
-    end
-
     -- Rien de vise : pas d'etapes. Elles suivent tous les rangs vises.
     local vises = {}
     for _, v in ipairs(catalogue.RangsVises(fiche, cleObjectif)) do if v > rang then table.insert(vises, v) end end
@@ -4273,13 +4263,13 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
                         .. (pt.distance and ("  |cffb3b3b3" .. string.format(L.CAP_DISTANCE, math.floor(pt.distance + 0.5)) .. "|r") or "")
                     y = Paragraphe(contenu, y, ligneTexte, POLICE, OR, aligne)
                     if pt.interets and #pt.interets > 0 then
-                        y = Paragraphe(contenu, y, table.concat(pt.interets, "  ·  "), POLICE, GRIS, aligne + 12)
+                        y = Paragraphe(contenu, y, table.concat(pt.interets, "  ·  "), POLICE, GRIS, aligne + RETRAIT_PAR_NIVEAU)
                     end
                     if niveauOk and NS.guidage and NS.guidage.MaitreDeMetier then
                         y = y + 2
                         local bp = BoutonAction(contenu, "progPalier" .. i, L.RANK_MAX_GUIDE)
                         bp:ClearAllPoints()
-                        bp:SetPoint("TOPLEFT", contenu, "TOPLEFT", aligne + 12, -y)
+                        bp:SetPoint("TOPLEFT", contenu, "TOPLEFT", aligne + RETRAIT_PAR_NIVEAU, -y)
                         local cible, nomM = pt, sien.nom
                         bp:SetScript("OnClick", function()
                             NS.guidage.MaitreDeMetier(ligneMetier, nomM, rangMax, cible)
@@ -4298,6 +4288,44 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
         y = Paragraphe(contenu, y + 6, L.GUIDE_NOTHING_TARGETED, "GameFontDisableSmall", nil, aligne)
         return index, y + 6
     end
+    -- Ce qui fait monter tout de suite et qu'on ne connait pas encore : les
+    -- recettes oranges au rang actuel (un point a coup sur), pas apprises,
+    -- avec ou les apprendre. Montre seulement quand un rang est vise (case
+    -- cochee par le joueur), surtout quand rien de connu ne fait plus monter.
+    do
+        local aApprendre = {}
+        for _, r in ipairs((catalogue.Pour(ligneMetier))) do
+            if not catalogue.EstApprise(r.id) then
+                local requis = catalogue.RangRequis(r)
+                local fin = catalogue.FinDuOrange(r)
+                -- Seulement ce qu'on sait ou apprendre (formateur, marchand,
+                -- quete, plan en main) : jamais une origine inconnue.
+                local okN, nature = pcall(catalogue.CommentApprendre, r)
+                local sure = (okN and (nature == "RECIPES_HOW_TRAINER" or nature == "RECIPES_HOW_VENDOR"
+                    or nature == "RECIPES_HOW_QUEST")) or (catalogue.EnMain and catalogue.EnMain(r))
+                if sure and requis and fin and requis <= rang and fin > rang then table.insert(aApprendre, { r = r, requis = requis }) end
+            end
+        end
+        table.sort(aApprendre, function(a, b)
+            if a.requis ~= b.requis then return a.requis > b.requis end
+            return tostring(a.r.nom) < tostring(b.r.nom)
+        end)
+        if #aApprendre > 0 then
+            local rienDeConnu = (atteignable or rang) <= rang
+            y = Paragraphe(contenu, y + 6, rienDeConnu and L.PROG_LEARN_NEEDED or L.PROG_LEARN_MORE, POLICE,
+                rienDeConnu and OR or nil, aligne)
+            -- Toute la liste, jamais coupee : la page defile.
+            for _, e in ipairs(aApprendre) do
+                local o = PoserOrigine(nil, e.r)
+                local ou = o and o.texte or ""
+                local icone = e.r.objetProduit and NS.Appeler(NS.jeu.iconeObjet, e.r.objetProduit) or nil
+                local l
+                index, y, l = LigneSimple(contenu, index, y, icone, tostring(e.r.nom or e.r.id), string.format(L.PROG_LEARN_WHERE, e.requis, ou))
+                if l then PoserOrigine(l, e.r) end
+            end
+        end
+    end
+
     if propose then
         y = Paragraphe(contenu, y + 6, string.format(L.GUIDE_PROPOSED, choix), POLICE, OR, aligne)
     end
@@ -4780,7 +4808,7 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
         if Etape(L.GUIDE_LEVEL, false) then
             for _, seg in ipairs(segments) do
             if #segments > 1 then
-                y = Paragraphe(contenu, y + 4, string.format(L.GUIDE_SEGMENT, seg.de, seg.vise), "GameFontNormalSmall", nil, aligne)
+                y = SousTitre(contenu, y, string.format(L.GUIDE_SEGMENT, seg.de, seg.vise), aligne)
             end
             -- Une ligne par recette a fabriquer. Une recette encore a
             -- apprendre ne fait pas une ligne a part : sous sa ligne, en
@@ -4931,7 +4959,9 @@ end
 
 local function MigrerProjetsDeProgression()
     if not (NS.projets and NS.projets.Tous) then return end
-    local fiche = NS.base.Personnage and NS.base.Personnage()
+    -- Les projets listes sont ceux du personnage affiche (Projects.lua, Base) :
+    -- leur rang vise va dans sa fiche a lui, jamais dans celle d'un autre.
+    local fiche = (NS.base.FicheAffichee and NS.base.FicheAffichee()) or (NS.base.Personnage and NS.base.Personnage())
     for _, projet in ipairs(NS.projets.Tous(true)) do
         if projet.progression == nil and NS.projets.EstDeProgression(projet) then
             local ligne, rang = MetierDuNom(fiche, projet.nom)
@@ -4943,11 +4973,23 @@ local function MigrerProjetsDeProgression()
         end
         if projet.progression then
             local cle = tostring(projet.progression)
+            local repris = false
             if fiche and tonumber(projet.rangVise) then
                 fiche.objectifsProgression = type(fiche.objectifsProgression) == "table" and fiche.objectifsProgression or {}
                 fiche.objectifsProgression[cle] = fiche.objectifsProgression[cle] or { choix = tonumber(projet.rangVise) }
+                repris = true
+            elseif fiche and type(fiche.objectifsProgression) == "table" and fiche.objectifsProgression[cle] then
+                repris = true
             end
-            NS.projets.Supprimer(projet.id)
+            -- Supprime seulement quand l'objectif est bien repris. Sans rang a
+            -- reprendre, l'ancien projet redevient un projet ordinaire : il
+            -- reste dans Mes projets, visible et supprimable, jamais perdu.
+            -- Sans fiche lisible (pas encore chargee), on reessaie plus tard.
+            if repris then
+                NS.projets.Supprimer(projet.id)
+            elseif fiche then
+                projet.progression = false
+            end
         end
     end
 end
@@ -4993,8 +5035,7 @@ local function RendreProgression(contenu, seulLigne)
         and fichePerso and fiche and fichePerso.cle == fiche.cle then
         local suivi = apiQ.SuiviPermanent("metiers")
         local b = BoutonAction(contenu, "suivreQuetesMetiers", suivi and L.PROG_UNFOLLOW_QUESTS or L.PROG_FOLLOW_QUESTS)
-        b:ClearAllPoints()
-        b:SetPoint("RIGHT", titreP, "RIGHT", -4, 2)
+        ControleDeTitre(titreP, b)
         b:SetScript("OnClick", function()
             pcall(apiQ.SuivrePermanent, "metiers", not apiQ.SuiviPermanent("metiers"))
             ecran.Montrer(ecran.page)
@@ -5007,16 +5048,17 @@ local function RendreProgression(contenu, seulLigne)
         end)
         b:SetScript("OnLeave", function() GameTooltip:Hide() end)
         b:Show()
-        y = y + 4
     end
     -- Monter ce metier : « Refaire le plan » recalcule les rangs vises a
     -- partir d'aujourd'hui (sacs, recettes connues, regles du moment). Seul
     -- le joueur le decide.
+    -- Seulement quand un rang est vise : sans rien de coche, il n'y a pas de
+    -- plan a refaire.
     if seulLigne ~= nil and titreP and catalogue.RangsVises and catalogue.RefaireLePlan
-        and fichePerso and fiche and fichePerso.cle == fiche.cle then
+        and fichePerso and fiche and fichePerso.cle == fiche.cle
+        and #(catalogue.RangsVises(fichePerso, seulLigne) or {}) > 0 then
         local b = BoutonAction(contenu, "refairePlan", L.PROG_REDO_PLAN)
-        b:ClearAllPoints()
-        b:SetPoint("RIGHT", titreP, "RIGHT", -4, 2)
+        ControleDeTitre(titreP, b)
         local ligneR = seulLigne
         b:SetScript("OnClick", function()
             for _, vise in ipairs(catalogue.RangsVises(fichePerso, ligneR) or {}) do
@@ -5032,7 +5074,6 @@ local function RendreProgression(contenu, seulLigne)
         end)
         b:SetScript("OnLeave", function() GameTooltip:Hide() end)
         b:Show()
-        y = y + 4
     end
     for _, m in ipairs(metiers) do
         local sien = fiche.metiers[tostring(m.ligne)]
@@ -5049,7 +5090,7 @@ local function RendreProgression(contenu, seulLigne)
         end or nil)
         local icone = ICONES_METIERS[m.ligne]
         if icone then ligne.icone:SetTexture(icone) ligne.icone:Show() else ligne.icone:Hide() end
-        ligne.nom:SetFontObject("GameFontNormal")
+        ligne.nom:SetFontObject("GameFontHighlightSmall")
         ligne.nom:SetTextColor(1, 0.82, 0)
         ligne.nom:SetText(catalogue.LibelleAvecNiveau(m.nom or catalogue.NomDuMetier(m.ligne) or "", m.rang, m.rangMax))
         ligne.sacs:SetText("")
@@ -5224,10 +5265,10 @@ local function TeinteStable(fs, r, g, b)
     if fs.SetShadowOffset then fs:SetShadowOffset(1, -1) end
 end
 -- En retrait (zero, inconnu, pas encore possible) : la teinte des textes
--- d'explication de la suite, noir ou blanc a 40 %.
+-- d'explication de la suite (la meme que NS.Explication), noir ou blanc a 50 %.
 local function TeinteEnRetrait(fs)
     TeinteStable(fs, 1, 1, 1)
-    if NS.charte.Fond() == "parchemin" then fs:SetTextColor(0, 0, 0, 0.4) else fs:SetTextColor(1, 1, 1, 0.4) end
+    TeinteDExplication(fs)
 end
 local VERT_ETAT, ROUGE_ETAT = { 0.31, 0.82, 0.41 }, { 0.9, 0.3, 0.3 }
 
@@ -5257,6 +5298,11 @@ end
 local function BlocInfobulle(tt, titre)
     FiletInfobulle(tt)
     tt:AddLine(titre, 1, 0.82, 0)
+end
+-- « CraftCore » a sa couleur de famille : la signature commune de la suite.
+local function SigneCraftCore()
+    local Sg = NS.suite or _G.CoreSuite
+    return (Sg and Sg.Signe and Sg.Signe("CraftCore")) or "|cffE07C3ECraftCore|r"
 end
 
 local function RendreRecettes(contenu)
@@ -5351,7 +5397,7 @@ local function RendreRecettes(contenu)
     recherche:ClearAllPoints()
     -- Au-dessus du filet du titre, a droite, comme partout dans la suite.
     local ligneTitre = contenu.lignes and contenu.lignes[indexTitre]
-    if ligneTitre then recherche:SetPoint("RIGHT", ligneTitre, "RIGHT", -8, 2)
+    if ligneTitre then ControleDeTitre(ligneTitre, recherche)
     else recherche:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", -8, -y) end
     if (recherche:GetText() or "") ~= (ecran.rechercheRecettes or "") then recherche:SetText(ecran.rechercheRecettes or "") end
     recherche:Show()
@@ -5375,7 +5421,7 @@ local function RendreRecettes(contenu)
     if contenu.listeOrigine then
         contenu.listeOrigine:ClearAllPoints()
         -- Sur la ligne des cases, centree sur elles, au bord droit.
-        contenu.listeOrigine:SetPoint("RIGHT", contenu, "TOPRIGHT", -8, -(y + 10))
+        contenu.listeOrigine:SetPoint("RIGHT", contenu, "TOPRIGHT", -BORD_DROIT, -(y + 10))
         if contenu.listeOrigine.Rendre then pcall(contenu.listeOrigine.Rendre) end
         contenu.listeOrigine:Show()
     end
@@ -5390,6 +5436,19 @@ local function RendreRecettes(contenu)
         { titre = L.LEGEND_SIGNS, morceaux = { { quete = true, texte = L.LEGEND_QUEST_ITEM } } },
     }
     for _, g in ipairs(ORDRE_ORIGINES) do table.insert(lignesLegende[2].morceaux, { rond = ICONES_ORIGINE[g], texte = L["ORIGIN_SHORT_" .. g] }) end
+    -- La colonne des mots de tete prend la largeur du plus long, mesuree a la
+    -- taille du corps (celle que la charte leur donne) : jamais coupe, dans
+    -- aucune langue.
+    contenu.mesureLegende = contenu.mesureLegende or contenu:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    local mesure = contenu.mesureLegende
+    mesure:Hide()
+    mesure:SetFontObject("GameFontDisableSmall")
+    if NS.charte.ClasseCorps then NS.charte.ClasseCorps(mesure) end
+    local largeurTete = 90
+    for _, ll in ipairs(lignesLegende) do
+        mesure:SetText(ll.titre or "")
+        largeurTete = math.max(largeurTete, math.ceil(mesure:GetStringWidth() or 0) + 6)
+    end
     for _, ll in ipairs(lignesLegende) do
         index = index + 1
         local leg = LigneDeTableau(contenu, index)
@@ -5401,11 +5460,11 @@ local function RendreRecettes(contenu)
         leg.sacs:SetText("") leg.banque:SetText("") leg.total:SetText("")
         leg.nom:ClearAllPoints()
         leg.nom:SetPoint("LEFT", leg, "LEFT", X0, 0)
-        leg.nom:SetWidth(90)
+        leg.nom:SetWidth(largeurTete)
         leg.nom:SetFontObject("GameFontDisableSmall")
         leg.nom:SetText(ll.titre)
         leg.signes = leg.signes or {}
-        local xL = X0 + 96
+        local xL = X0 + largeurTete + 6
         for k, m in ipairs(ll.morceaux) do
             local e = leg.signes[k]
             if not e then
@@ -5440,6 +5499,14 @@ local function RendreRecettes(contenu)
             e.f:ClearAllPoints()
             e.f:SetPoint("LEFT", premier, "RIGHT", 6, 0)
             e.f:SetText(m.texte or "")
+            if m.coche then
+                -- Mot de legende a la couleur de ce qu'il decrit (la coche).
+                local cP = COULEURS_POINTS[m.coche]
+                TeinteStable(e.f, cP[1], cP[2], cP[3])
+            else
+                e.f.couleurPropre = nil
+                NS.Explication(e.f)
+            end
             e.f:Show()
             xL = xL + 16 + 6 + math.ceil(e.f:GetStringWidth() or 40) + 18
         end
@@ -5690,7 +5757,7 @@ local function RendreRecettes(contenu)
             local objet = r.objetProduit
             if objet and GameTooltip.SetItemByID then pcall(GameTooltip.SetItemByID, GameTooltip, objet)
             else GameTooltip:SetText(r.nom or "") end
-            BlocInfobulle(GameTooltip, "|cffE07C3ECraftCore|r  " .. L.TT_POINTS)
+            BlocInfobulle(GameTooltip, SigneCraftCore() .. "  " .. L.TT_POINTS)
             local p = catalogue.PointsPossibles and catalogue.PointsPossibles(r, rangM or 0)
             if p then
                 GameTooltip:AddDoubleLine(L.COL_SURE_LONG, tostring(p.surs), 1, 1, 1, 1, 0.5, 0.25)
@@ -5804,7 +5871,7 @@ local function RendreRecettes(contenu)
                 l:SetScript("OnEnter", function(self)
                     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                     if GameTooltip.SetItemByID then pcall(GameTooltip.SetItemByID, GameTooltip, objetC) end
-                    BlocInfobulle(GameTooltip, "|cffE07C3ECraftCore|r  " .. L.TT_WHERE)
+                    BlocInfobulle(GameTooltip, SigneCraftCore() .. "  " .. L.TT_WHERE)
                     NS.inventaire.BesoinsDansLInfobulle(GameTooltip, { { objet = objetC, besoin = besoin } }, false)
                     GameTooltip:Show()
                 end)
@@ -5913,6 +5980,15 @@ end
 -- ---------------------------------------------------------------------------
 
 local function NomPerso(cle) return (tostring(cle or "?"):match("^(.-) %- ")) or tostring(cle) end
+-- Le meme nom, a la couleur de sa classe : ce que la page affiche.
+local function NomPersoCouleur(cle)
+    local fiche = type(CraftCoreDB) == "table" and type(CraftCoreDB.personnages) == "table"
+        and CraftCoreDB.personnages[cle] or nil
+    local c = fiche and CouleurDeClasseDe(fiche)
+    if type(c) ~= "table" or not c.r then return NomPerso(cle) end
+    local function O(v) return math.floor((tonumber(v) or 1) * 255 + 0.5) end
+    return string.format("|cff%02x%02x%02x%s|r", O(c.r), O(c.g), O(c.b), NomPerso(cle))
+end
 
 local function EtatDeCommande(c)
     if c.etat == "demandee" then return string.format(L.ORDER_STATE_CRAFT, NomPerso(c.fabricant)), { 1, 0.82, 0 } end
@@ -6144,35 +6220,38 @@ local function RendreBanquiers(contenu)
     index, y = TitreDeSection(contenu, index, y, nom .. " " .. bq.Famille(),
         releve and string.format(L.BK_SEEN, tostring(releve):sub(1, 16)) or L.BK_NEVER)
 
-    -- Ses specialites, sur deux colonnes.
+    -- Ses specialites : comme les Parametres, une par ligne, l'icone et le
+    -- libelle a gauche, la case au bord droit ; cliquer le libelle coche aussi.
     index, y = TitreDeSection(contenu, index, y, L.BK_TYPES)
-    local largeurC = math.floor(((tonumber(contenu:GetWidth()) or 600) - gauche - 20) / 2)
+    local largeurP = tonumber(contenu:GetWidth()) or 600
     for i, t in ipairs(bq.TYPES) do
         local cs = z.cases[i]
         if not cs then
             cs = CreateFrame("CheckButton", nil, z, "UICheckButtonTemplate")
-            cs:SetSize(24, 24)
+            cs:SetSize(TAILLE_CASE, TAILLE_CASE)
             cs.icone = z:CreateTexture(nil, "ARTWORK")
-            cs.icone:SetSize(18, 18)
-            cs.icone:SetPoint("LEFT", cs, "RIGHT", 2, 0)
+            cs.icone:SetSize(16, 16)
             cs.libelle = z:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
             cs.libelle:SetPoint("LEFT", cs.icone, "RIGHT", 6, 0)
             cs.libelle:SetJustifyH("LEFT")
             cs.libelle:SetWordWrap(false)
             z.cases[i] = cs
         end
-        local col, rang = (i - 1) % 2, math.floor((i - 1) / 2)
+        local yC = y + (i - 1) * 26
         cs:ClearAllPoints()
-        cs:SetPoint("TOPLEFT", contenu, "TOPLEFT", gauche + col * largeurC, -(y + rang * 26))
+        cs:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", -BORD_DROIT, -yC)
+        cs.icone:ClearAllPoints()
+        cs.icone:SetPoint("TOPLEFT", contenu, "TOPLEFT", X_BLOC, -(yC + 4))
         cs.icone:SetTexture(t.icone)
-        cs.libelle:SetWidth(largeurC - 60)
+        cs.libelle:SetPoint("RIGHT", cs, "LEFT", -8, 0)
         cs.libelle:SetText(string.format(L.BK_TYPE_LINE, L["BK_T_" .. t.cle] or t.cle, t.nom))
+        cs:SetHitRectInsets(-(largeurP - X_BLOC - 40), 0, 0, 0)
         cs:SetChecked(choisi.types[t.cle] == true)
         local cle, typ = choisi.cle, t.cle
         cs:SetScript("OnClick", function() bq.Basculer(cle, typ) ecran.Montrer("banquiers") end)
         cs:Show() cs.icone:Show() cs.libelle:Show()
     end
-    y = y + math.ceil(#bq.TYPES / 2) * 26 + 4
+    y = y + #bq.TYPES * 26 + 4
 
     -- Tout ce qu'il a, d'un coup d'oeil : par famille, chaque objet avec son
     -- nombre (banque, sacs et courrier ensemble ; le detail au survol). Ce
@@ -6231,7 +6310,7 @@ local function RendreBanquiers(contenu)
             entete:SetWidth(math.min(largeurCol * 2 - 22, 340) + 22 - 12)
             entete.objet = nil
             entete.icone:SetTexture(t.icone)
-            entete.nom:SetFontObject("GameFontNormal")
+            entete.nom:SetFontObject("GameFontHighlightSmall")
             entete.nom:SetText(L["BK_T_" .. t.cle] or t.cle)
             entete.nom:SetTextColor(1, 0.82, 0)
             entete.n:SetText(#liste == 0 and L.BK_KEEPS_NONE or "")
@@ -6291,11 +6370,13 @@ local function RendreBanquiers(contenu)
     index, y = TitreDeSection(contenu, index, y, L.BK_LEDGER, string.format(L.BK_LEDGER_COUNT, #registre))
     if not z.voirRegistre then
         z.voirRegistre = CreateFrame("Button", nil, z, "UIPanelButtonTemplate")
-        z.voirRegistre:SetSize(160, 22)
+        z.voirRegistre:SetHeight(20)
     end
     z.voirRegistre:ClearAllPoints()
     z.voirRegistre:SetPoint("TOPLEFT", contenu, "TOPLEFT", gauche, -y)
     z.voirRegistre:SetText(ouvert and L.BK_LEDGER_HIDE or L.BK_LEDGER_SHOW)
+    -- Meme gabarit que les boutons d'action des autres pages (BoutonAction).
+    z.voirRegistre:SetWidth(math.max(90, (z.voirRegistre:GetTextWidth() or 120) + 24))
     z.voirRegistre:SetEnabled(#registre > 0)
     local cleReg = choisi.cle
     z.voirRegistre:SetScript("OnClick", function()
@@ -6306,11 +6387,12 @@ local function RendreBanquiers(contenu)
     -- Ne plus etre banquier : en face, a droite, sur la meme ligne.
     if not z.retirer then
         z.retirer = CreateFrame("Button", nil, z, "UIPanelButtonTemplate")
-        z.retirer:SetSize(180, 22)
+        z.retirer:SetHeight(20)
     end
     z.retirer:SetText(L.BK_REMOVE)
+    z.retirer:SetWidth(math.max(90, (z.retirer:GetTextWidth() or 140) + 24))
     z.retirer:ClearAllPoints()
-    z.retirer:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", -10, -y)
+    z.retirer:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", -BORD_DROIT, -y)
     local cleR = choisi.cle
     z.retirer:SetScript("OnClick", function() bq.Retirer(cleR) ecran.banquierChoisi = nil ecran.Montrer("banquiers") end)
     z.retirer:Show()
@@ -6333,11 +6415,18 @@ end
 -- Avec mon groupe
 -- ---------------------------------------------------------------------------
 
+-- Un nom a la couleur de sa classe, ecrit partout de la meme facon (le code
+-- couleur dans le texte, que la charte approfondit sur le parchemin).
+local function NomEnCouleur(nom, c)
+    if type(c) ~= "table" or not c.r then return nom end
+    local function O(v) return math.floor((tonumber(v) or 1) * 255 + 0.5) end
+    return string.format("|cff%02x%02x%02x%s|r", O(c.r), O(c.g), O(c.b), tostring(nom))
+end
+
 local function NomDeJoueur(nom, classe)
     local seul = NS.groupe.NomSeul(nom)
     local c = classe and _G.RAID_CLASS_COLORS and _G.RAID_CLASS_COLORS[classe]
-    if c and c.colorStr then return "|c" .. c.colorStr .. seul .. "|r" end
-    return seul
+    return NomEnCouleur(seul, c)
 end
 
 -- Les commandes passees aux joueurs du groupe ou recues d'eux. Deux boutons
@@ -6348,7 +6437,7 @@ function RendreCommandesDuGroupe(contenu, index, y, gardees)
     if not groupe then return index, y end
     local liste = groupe.Commandes()
     if #liste == 0 then return index, y end
-    y = y + ESPACE_SECTION
+    -- L'espace avant le titre est celui de TitreDeSection, rien de plus.
     index, y = TitreDeSection(contenu, index, y, string.format(L.GROUP_ORDERS, #liste))
     local finies = 0
     for _, c in ipairs(liste) do
@@ -6420,6 +6509,8 @@ local function RendreGroupe(contenu)
     local groupe = NS.groupe
     local index, y = 0, 0
     local gardees = {}
+    -- Le titre de la page, puis son explication : comme toutes les pages.
+    index, y = EnTeteDePage(contenu, index, y, L.NAV_GROUP)
     y = Paragraphe(contenu, y, L.GROUP_INTRO, "GameFontDisableSmall")
     y = y + 6
     -- La commande en preparation : combien, puis Commander.
@@ -6437,9 +6528,9 @@ local function RendreGroupe(contenu)
         Marquer(l, true, "GameFontHighlightSmall", choix.objet)
         l.nom:SetText(NS.inventaire.NomDObjet(choix.objet))
         l.sacs:SetText("") l.banque:SetText("") l.total:SetText("")
-        PoserQuantite(l, choix.nombre,
-            function() choix.nombre = math.max(1, choix.nombre - 1) ecran.Montrer(ecran.page) end,
-            function() choix.nombre = choix.nombre + 1 ecran.Montrer(ecran.page) end)
+        -- Combien : entre les fleches de la suite (1 par 1, 5 par 5, 1 a 999).
+        QuantiteEntreFleches(l, function() return choix.nombre end,
+            function(v) choix.nombre = v ecran.Montrer(ecran.page) end)
         l:Show()
         y = y + HAUTEUR_LIGNE + 4
         local commander = BoutonAction(contenu, "gcommander", L.ORDER_PLACE)
@@ -6452,7 +6543,6 @@ local function RendreGroupe(contenu)
         renoncer:SetScript("OnClick", function() ecran.commandeGroupe = nil ecran.Montrer(ecran.page) end)
         gardees.gcommander, gardees.grenoncer = true, true
         y = RangeeDeBoutons(contenu, { commander, renoncer }, y + 2, RETRAIT_PAR_NIVEAU)
-        y = y + ESPACE_SECTION
     end
     -- Un joueur et ce qu'il sait fabriquer, par metier ; Commander seulement
     -- chez les autres.
@@ -6489,7 +6579,7 @@ local function RendreGroupe(contenu)
             table.sort(metiers, function(a, b) return a.nom < b.nom end)
             for _, e in ipairs(metiers) do
                 local rang = (e.m.rang and e.m.rang > 0) and string.format("  |cffffffff%d / %d|r", e.m.rang, e.m.rangMax or 0) or ""
-                y = Paragraphe(contenu, y + 4, e.nom .. rang, "GameFontNormalSmall", nil, X_BLOC)
+                y = SousTitre(contenu, y, e.nom .. rang, X_BLOC)
                 local objets = {}
                 for rid, objet in pairs(e.m.recettes or {}) do table.insert(objets, { rid = rid, objet = objet, nom = NS.inventaire.NomDObjet(objet) }) end
                 table.sort(objets, function(a, b) return a.nom < b.nom end)
@@ -6558,16 +6648,24 @@ local function RendreCommandes(contenu)
     local index, y = 0, 0
     local gardees = {}
     local commandes = NS.commandes
+    -- Listes posees par une visite precedente : chaque dessin repose les siennes.
+    if contenu.listePour then contenu.listePour:Hide() end
+    for _, li in pairs(contenu.listesConfier or {}) do li:Hide() end
+    -- Le titre de la page, puis son explication : comme toutes les pages.
+    index, y = EnTeteDePage(contenu, index, y, L.NAV_ORDERS)
     y = Paragraphe(contenu, y, L.ORDERS_INTRO, "GameFontDisableSmall")
     y = y + 6
 
     -- Nouvelle commande : chercher l'objet parmi les recettes connues d'au
-    -- moins un personnage, puis pour qui et combien.
+    -- moins un personnage, puis pour qui et combien. La recherche est sur la
+    -- ligne de son titre, a droite, comme dans Mes recettes.
+    local titreNouvelle
     index, y = TitreDeSection(contenu, index, y, L.ORDER_NEW)
+    titreNouvelle = contenu.lignes and contenu.lignes[index]
     if not contenu.rechercheCommande then
         local ok, champ = pcall(CreateFrame, "EditBox", nil, contenu, "SearchBoxTemplate")
         if not ok or not champ then champ = CreateFrame("EditBox", nil, contenu, "InputBoxTemplate") end
-        champ:SetSize(260, 20)
+        champ:SetSize(170, 20)
         champ:SetAutoFocus(false)
         champ:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
         champ:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
@@ -6581,11 +6679,16 @@ local function RendreCommandes(contenu)
         contenu.rechercheCommande = Persistant(contenu, "commandes", champ)
     end
     local champ = contenu.rechercheCommande
-    champ:ClearAllPoints()
-    champ:SetPoint("TOPLEFT", contenu, "TOPLEFT", X_TITRE, -y)
+    champ:SetWidth(170)
+    if titreNouvelle then
+        ControleDeTitre(titreNouvelle, champ)
+    else
+        champ:ClearAllPoints()
+        champ:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", -BORD_DROIT, -y)
+        y = y + 26
+    end
     if (champ:GetText() or "") ~= (ecran.rechercheCommande or "") then champ:SetText(ecran.rechercheCommande or "") end
     champ:Show()
-    y = y + 26
     local mots = {}
     for mot in string.gmatch(Simplifier(ecran.rechercheCommande or ""), "%S+") do table.insert(mots, mot) end
     if #mots > 0 and not ecran.commandeChoisie then
@@ -6601,8 +6704,8 @@ local function RendreCommandes(contenu)
         end
         table.sort(trouvees, function(a, b) return (a.recette.nom or "") < (b.recette.nom or "") end)
         if #trouvees == 0 then y = Paragraphe(contenu, y, L.ORDER_SEARCH_NONE, "GameFontDisableSmall") end
-        for k, t in ipairs(trouvees) do
-            if k > 8 then break end
+        -- Tous les resultats, jamais coupes : la page defile.
+        for _, t in ipairs(trouvees) do
             index = index + 1
             local l = LigneDeTableau(contenu, index)
             l:ClearAllPoints()
@@ -6621,7 +6724,7 @@ local function RendreCommandes(contenu)
             l.nom:SetText(t.recette.nom or tostring(cleRecette))
             l.sacs:SetText("") l.banque:SetText("")
             local noms = {}
-            for _, f in ipairs(t.qui) do table.insert(noms, NomPerso(f.cle)) end
+            for _, f in ipairs(t.qui) do table.insert(noms, NomPersoCouleur(f.cle)) end
             l.total:SetText(string.format(L.ORDER_KNOWN_BY, table.concat(noms, ", ")))
             l:Show()
             y = y + HAUTEUR_LIGNE
@@ -6641,28 +6744,40 @@ local function RendreCommandes(contenu)
         Marquer(l, true, "GameFontHighlightSmall", r.objetProduit)
         l.nom:SetText(r.nom or tostring(cleRecette))
         l.sacs:SetText("") l.banque:SetText("") l.total:SetText("")
-        PoserQuantite(l, ecran.commandeQuantite or 1,
-            function() ecran.commandeQuantite = math.max(1, (ecran.commandeQuantite or 1) - 1) ecran.Montrer(ecran.page) end,
-            function() ecran.commandeQuantite = (ecran.commandeQuantite or 1) + 1 ecran.Montrer(ecran.page) end)
+        -- Combien : entre les fleches de la suite (1 par 1, 5 par 5, 1 a 999).
+        QuantiteEntreFleches(l, function() return ecran.commandeQuantite or 1 end,
+            function(v) ecran.commandeQuantite = v ecran.Montrer(ecran.page) end)
         l:Show()
         y = y + HAUTEUR_LIGNE + 4
-        -- Pour qui : un bouton par personnage, le choisi coche.
-        y = Paragraphe(contenu, y, L.ORDER_FOR, "GameFontNormalSmall")
-        local boutons = {}
-        for _, f in ipairs(NS.base.TousLesPersonnages()) do
-            local cle = f.cle
-            if type(cle) == "string" and cle:find(" %- ") then
-                local choisi = ecran.commandePour == cle
-                local b = BoutonAction(contenu, "pour:" .. cle, (choisi and "|TInterface\\Buttons\\UI-CheckBox-Check:14|t " or "") .. NomPerso(cle))
-                b:SetScript("OnClick", function() ecran.commandePour = cle ecran.Montrer(ecran.page) end)
-                gardees["pour:" .. cle] = true
-                table.insert(boutons, b)
+        -- Pour qui : la liste deroulante commune de la suite (un personnage du
+        -- compte), libelle a gauche, liste au bord droit, comme les Parametres.
+        local lPour
+        index, y, lPour = LigneSimple(contenu, index, y, nil, L.ORDER_FOR, "")
+        local S = NS.suite or _G.CoreSuite
+        if lPour and S and S.ListeDeroulante then
+            if not contenu.listePour then
+                contenu.listePour = ListeCraft(S, contenu, function()
+                    local o = {}
+                    for _, f in ipairs(NS.base.TousLesPersonnages()) do
+                        if type(f.cle) == "string" and f.cle:find(" %- ") then table.insert(o, { f.cle, NomPerso(f.cle) }) end
+                    end
+                    return o
+                end, function() return ecran.commandePour end,
+                    function(v) ecran.commandePour = v end,
+                    function() ecran.Montrer(ecran.page) end)
+                Persistant(contenu, "commandes", contenu.listePour)
             end
+            lPour.icone:Hide()
+            contenu.listePour:ClearAllPoints()
+            contenu.listePour:SetPoint("RIGHT", lPour, "RIGHT", -BORD_DROIT, 0)
+            contenu.listePour:SetFrameLevel(lPour:GetFrameLevel() + 2)
+            contenu.listePour:Show()
+            if contenu.listePour.Rendre then pcall(contenu.listePour.Rendre) end
+            y = y + 6
         end
-        y = RangeeDeBoutons(contenu, boutons, y, RETRAIT_PAR_NIVEAU)
         local fabricant = commandes.MeilleurFabricant(cleRecette, ecran.commandeQuantite or 1, ecran.commandePour)
         if fabricant then
-            y = Paragraphe(contenu, y, string.format(L.ORDER_MAKER, NomPerso(fabricant),
+            y = Paragraphe(contenu, y, string.format(L.ORDER_MAKER, NomPersoCouleur(fabricant),
                 math.floor(commandes.Part(CraftCoreDB.personnages[fabricant] or {}, cleRecette,
                     ecran.commandeQuantite or 1) * 100 + 0.5)), "GameFontHighlightSmall")
         end
@@ -6688,7 +6803,6 @@ local function RendreCommandes(contenu)
     for _, c in ipairs(commandes.Liste()) do
         if c.etat == "recue" then table.insert(finies, c) else table.insert(enCours, c) end
     end
-    y = y + ESPACE_SECTION
     index, y = TitreDeSection(contenu, index, y, string.format(L.ORDERS_ACTIVE, #enCours))
     if #enCours == 0 then y = Paragraphe(contenu, y, L.ORDERS_NONE, "GameFontDisableSmall") end
     local moi = NS.ClePersonnage()
@@ -6706,7 +6820,7 @@ local function RendreCommandes(contenu)
         ligne:SetPoint("TOPLEFT", contenu, "TOPLEFT", 0, -y)
         ligne:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", 0, -y)
         local hauteur = EnTeteDeBloc(ligne)
-        ligne.nom:SetText(string.format(L.ORDER_TITLE, commandes.NomDeRecette(c.recette), c.quantite or 1, NomPerso(c.demandeur)))
+        ligne.nom:SetText(string.format(L.ORDER_TITLE, commandes.NomDeRecette(c.recette), c.quantite or 1, NomPersoCouleur(c.demandeur)))
         ligne.sacs:SetText("") ligne.banque:SetText("")
         local etat, couleur = EtatDeCommande(c)
         ligne.total:SetText(etat)
@@ -6725,17 +6839,40 @@ local function RendreCommandes(contenu)
         local boutons = {}
         local id = c.id
         if c.etat == "demandee" then
-            for _, f in ipairs(commandes.Connaisseurs(c.recette)) do
-                if f.cle ~= c.fabricant then
-                    local cle = f.cle
-                    local b = BoutonAction(contenu, "confier:" .. id .. ":" .. cle, string.format(L.ORDER_GIVE_TO, NomPerso(cle)))
-                    b:SetScript("OnClick", function()
-                        commandes.ConfierA(id, cle)
+            -- Confier a un autre : la liste deroulante commune de la suite
+            -- (ceux qui connaissent la recette, le fabricant actuel coche),
+            -- au lieu d'un bouton par personnage.
+            local connaisseurs = commandes.Connaisseurs(c.recette)
+            local S = NS.suite or _G.CoreSuite
+            if #connaisseurs > 1 and S and S.ListeDeroulante then
+                local lConf
+                index, y, lConf = LigneSimple(contenu, index, y + 2, nil, L.ORDER_CRAFTER_LABEL, "")
+                contenu.listesConfier = contenu.listesConfier or {}
+                local li = contenu.listesConfier[id]
+                if not li then
+                    li = ListeCraft(S, contenu, function()
+                        local o = {}
+                        for _, f in ipairs(commandes.Connaisseurs(c.recette)) do table.insert(o, { f.cle, NomPerso(f.cle) }) end
+                        return o
+                    end, function()
+                        for _, x in ipairs(commandes.Liste()) do if x.id == id then return x.fabricant end end
+                    end, function(v)
+                        for _, x in ipairs(commandes.Liste()) do
+                            if x.id == id and v ~= x.fabricant then commandes.ConfierA(id, v) end
+                        end
                         if NS.suivi and NS.suivi.Dessiner then pcall(NS.suivi.Dessiner) end
-                        ecran.Montrer(ecran.page)
-                    end)
-                    gardees["confier:" .. id .. ":" .. cle] = true
-                    table.insert(boutons, b)
+                    end, function() ecran.Montrer(ecran.page) end)
+                    Persistant(contenu, "commandes", li)
+                    contenu.listesConfier[id] = li
+                end
+                if lConf then
+                    lConf.icone:Hide()
+                    li:ClearAllPoints()
+                    li:SetPoint("RIGHT", lConf, "RIGHT", -BORD_DROIT, 0)
+                    li:SetFrameLevel(lConf:GetFrameLevel() + 2)
+                    li:Show()
+                    if li.Rendre then pcall(li.Rendre) end
+                    y = y + 6
                 end
             end
             local fait = BoutonAction(contenu, "faite:" .. id, L.ORDER_MARK_CRAFTED)
@@ -6748,7 +6885,7 @@ local function RendreCommandes(contenu)
             table.insert(boutons, fait)
         elseif c.etat == "envoyer" then
             y = Paragraphe(contenu, y, c.fabricant == moi and L.ORDER_SEND_HINT
-                or string.format(L.ORDER_SEND_HINT_OTHER, NomPerso(c.fabricant)), "GameFontHighlightSmall", nil, X_BLOC)
+                or string.format(L.ORDER_SEND_HINT_OTHER, NomPersoCouleur(c.fabricant)), "GameFontHighlightSmall", nil, X_BLOC)
             local envoye = BoutonAction(contenu, "envoyee:" .. id, L.ORDER_MARK_SENT)
             envoye:SetScript("OnClick", function() commandes.Marquer(id, "envoyee") ecran.Montrer(ecran.page) end)
             gardees["envoyee:" .. id] = true
@@ -6770,7 +6907,6 @@ local function RendreCommandes(contenu)
         y = RangeeDeBoutons(contenu, boutons, y + 2, RETRAIT_PAR_NIVEAU * 2)
     end
     if #finies > 0 then
-        y = y + ESPACE_SECTION
         index, y = TitreDeSection(contenu, index, y, string.format(L.ORDERS_DONE, #finies))
         for _, c in ipairs(finies) do
             index = index + 1
@@ -6782,7 +6918,7 @@ local function RendreCommandes(contenu)
             local icone = c.objet and NS.Appeler(NS.jeu.iconeObjet, c.objet)
             if icone then l.icone:SetTexture(icone) l.icone:Show() else l.icone:Hide() end
             Marquer(l, true, "GameFontHighlightSmall", c.objet)
-            l.nom:SetText(string.format(L.ORDER_TITLE, commandes.NomDeRecette(c.recette), c.quantite or 1, NomPerso(c.demandeur)))
+            l.nom:SetText(string.format(L.ORDER_TITLE, commandes.NomDeRecette(c.recette), c.quantite or 1, NomPersoCouleur(c.demandeur)))
             l.sacs:SetText("") l.banque:SetText("")
             l.total:SetText(L.ORDER_STATE_DONE)
             l:Show()
@@ -7149,7 +7285,9 @@ function ecran.BarreManette(cadre, actions)
     if not barre then
         local ok, cree = pcall(CreateFrame, "Frame", nil, cadre, "TooltipBackdropTemplate")
         barre = ok and cree or CreateFrame("Frame", nil, cadre)
-        barre:SetPoint("TOPLEFT", cadre, "BOTTOMLEFT", 10, 2)
+        -- Exactement la largeur de la fenetre : de son bord gauche a son bord droit.
+        barre:SetPoint("TOPLEFT", cadre, "BOTTOMLEFT", 0, 2)
+        barre:SetPoint("TOPRIGHT", cadre, "BOTTOMRIGHT", 0, 2)
         barre:SetHeight(38)
         barre:SetFrameLevel(cadre:GetFrameLevel() + 10)
         barre.textes = {}
@@ -7179,7 +7317,6 @@ function ecran.BarreManette(cadre, actions)
         x = x + (t:GetStringWidth() or 100) + 26
     end
     for rang = #actions + 1, #barre.textes do barre.textes[rang]:Hide() end
-    barre:SetWidth(x - 14)
     barre:Show()
 end
 
@@ -7339,7 +7476,8 @@ local function Construire()
     win.menuEquip = {}
     local function LigneEquip(icone, auClic)
         local b = CreerLigneDeMenu(menu, icone)
-        b:SetPoint("LEFT", menu, "LEFT", 0, 0)
+        -- En retrait sous leur titre de categorie, comme le menu de CraftCore.
+        b:SetPoint("LEFT", menu, "LEFT", 12, 0)
         b:SetPoint("RIGHT", menu, "RIGHT", 0, 0)
         b:SetScript("OnClick", auClic)
         b:Hide()
@@ -7384,6 +7522,19 @@ local function Construire()
     win.filetStuff:SetColorTexture(0.8, 0.65, 0.35, 0.35)
     win.filetStuff:SetHeight(1)
     win.filetStuff:Hide()
+    -- Titres de categorie du menu de StuffCore, le meme gabarit que ceux de
+    -- CraftCore (Suite.TitreDeMenu) : les origines, puis l'add-on.
+    do
+        local S = NS.suite or _G.CoreSuite
+        win.titresStuff = {}
+        for _, cle in ipairs({ "origines", "addon" }) do
+            local t = menu:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+            if S and S.TitreDeMenu then S.TitreDeMenu(t) end
+            t:SetJustifyH("LEFT")
+            t:Hide()
+            win.titresStuff[cle] = t
+        end
+    end
 
     -- Onglets de metier sur le bord droit.
     win.onglets = {}
@@ -7487,7 +7638,8 @@ local function Construire()
 
     -- Aide de la page : un bouton du jeu, en bas, a cote des commandes.
     local aide = CreateFrame("Button", nil, barre, "UIPanelButtonTemplate")
-    aide:SetHeight(20)
+    -- La hauteur des boutons du pied de la charte (BoutonDePied, Fermer).
+    aide:SetHeight(NS.charte.HAUTEUR_BOUTON or 22)
     aide:SetText(L.PAD_HELP)
     aide:SetWidth((aide.GetTextWidth and aide:GetTextWidth() or 40) + 24)
     aide:SetPoint("LEFT", barre.touches, "RIGHT", 12, 0)
@@ -7674,17 +7826,49 @@ function ecran.Montrer(cle)
         -- les pages de StuffCore : c'est par elles qu'on va a l'equipement.
         local avecOrigines = stuff and scen ~= 2
         local dernierE
+        -- Les titres de categorie du menu de StuffCore : « Origines » au-dessus
+        -- des origines (presentations 1 et 3), « StuffCore » au-dessus de ses
+        -- Parametres (et de Mon equipement en presentation 2).
+        local titresS = fenetre.titresStuff or {}
+        local tOrig, tAddon = titresS.origines, titresS.addon
+        if tOrig then
+            tOrig:SetText(L.PAD_ORIGINS)
+            tOrig:ClearAllPoints()
+            tOrig:SetPoint("TOPLEFT", fenetre.menu, "TOPLEFT", 8, -2)
+            tOrig:SetShown(avecOrigines)
+        end
+        if tAddon then
+            tAddon:SetText("StuffCore")
+            tAddon:SetShown(stuff)
+        end
         local monEquip = fenetre.ligneMonEquip
         if monEquip then
             local texte = monEquip.text or monEquip.Text or (monEquip.GetFontString and monEquip:GetFontString())
             if texte then texte:SetText(L.NAV_EQUIPMENT) end
             local avec = stuff and scen == 2
+            if tAddon and avec then
+                tAddon:ClearAllPoints()
+                tAddon:SetPoint("TOPLEFT", fenetre.menu, "TOPLEFT", 8, -2)
+                monEquip:ClearAllPoints()
+                monEquip:SetPoint("LEFT", fenetre.menu, "LEFT", 12, 0)
+                monEquip:SetPoint("RIGHT", fenetre.menu, "RIGHT", 0, 0)
+                monEquip:SetPoint("TOP", tAddon, "BOTTOM", 0, -4)
+            end
             monEquip:SetShown(avec)
             MarquerLigneDeMenu(monEquip, ecran.page == "equipement")
             if avec then dernierE = monEquip end
         end
+        local premiereO = true
         for _, cat in ipairs(NS.sources and NS.sources.ORDRE or {}) do
             local b = fenetre.originesEquip and fenetre.originesEquip[cat]
+            if b and premiereO then
+                -- La premiere origine sous son titre de categorie.
+                premiereO = false
+                b:ClearAllPoints()
+                b:SetPoint("LEFT", fenetre.menu, "LEFT", 12, 0)
+                b:SetPoint("RIGHT", fenetre.menu, "RIGHT", 0, 0)
+                if tOrig then b:SetPoint("TOP", tOrig, "BOTTOM", 0, -4) else b:SetPoint("TOP", fenetre.menu, "TOP", 0, 0) end
+            end
             if b then
                 local texte = b.text or b.Text or (b.GetFontString and b:GetFontString())
                 if texte then texte:SetText(L["GEAR_CAT_" .. cat]) end
@@ -7701,16 +7885,26 @@ function ecran.Montrer(cle)
             local texte = reg.text or reg.Text or (reg.GetFontString and reg:GetFontString())
             if texte then texte:SetText(L.NAV_SETTINGS) end
             reg:ClearAllPoints()
-            reg:SetPoint("LEFT", fenetre.menu, "LEFT", 0, 0)
+            reg:SetPoint("LEFT", fenetre.menu, "LEFT", 12, 0)
             reg:SetPoint("RIGHT", fenetre.menu, "RIGHT", 0, 0)
-            if dernierE then reg:SetPoint("TOP", dernierE, "BOTTOM", 0, -13)
-            else reg:SetPoint("TOP", fenetre.menu, "TOP", 0, 0) end
+            if dernierE == monEquip then
+                -- Presentation 2 : Mon equipement et Parametres sous « StuffCore ».
+                reg:SetPoint("TOP", dernierE, "BOTTOM", 0, -2)
+            else
+                -- Sous son titre de categorie « StuffCore », comme le menu de
+                -- CraftCore (de l'air au-dessus quand ce n'est pas le premier).
+                if tAddon then
+                    tAddon:ClearAllPoints()
+                    if dernierE then tAddon:SetPoint("TOPLEFT", dernierE, "BOTTOMLEFT", -4, -10)
+                    else tAddon:SetPoint("TOPLEFT", fenetre.menu, "TOPLEFT", 8, -2) end
+                    reg:SetPoint("TOP", tAddon, "BOTTOM", 0, -4)
+                elseif dernierE then reg:SetPoint("TOP", dernierE, "BOTTOM", 0, -13)
+                else reg:SetPoint("TOP", fenetre.menu, "TOP", 0, 0) end
+            end
             reg:SetShown(stuff)
             MarquerLigneDeMenu(reg, ecran.page == "reglagesStuff")
-            fenetre.filetStuff:ClearAllPoints()
-            fenetre.filetStuff:SetPoint("BOTTOMLEFT", reg, "TOPLEFT", 6, 6)
-            fenetre.filetStuff:SetPoint("BOTTOMRIGHT", reg, "TOPRIGHT", -6, 6)
-            fenetre.filetStuff:SetShown(stuff and dernierE ~= nil)
+            -- Les categories ont leur titre : plus de filet seul.
+            fenetre.filetStuff:Hide()
         end
         local S = NS.suite or _G.CoreSuite
         if S and S.ChangerCourant then S.ChangerCourant(fenetre, stuff and "StuffCore" or "CraftCore") end
@@ -7823,7 +8017,7 @@ function ecran.Montrer(cle)
         if ecran.page ~= "equipement" and NS.equipement then
             NS.equipement.Cacher(fenetre.zoneFixe, fenetre.bandeau)
         end
-        if ecran.page ~= "projets" and ecran.page ~= "progressions" and ecran.page ~= "commandes" then
+        if ecran.page ~= "projets" and ecran.page ~= "commandes" then
             for _, bouton in pairs(fenetre.contenu.actions or {}) do bouton:Hide() end
             if fenetre.contenu.champ then fenetre.contenu.champ:Hide() end
             if fenetre.contenu.champRecherche then fenetre.contenu.champRecherche:Hide() end
@@ -7861,9 +8055,6 @@ function ecran.Montrer(cle)
         elseif ecran.page == "projets" then
             LargeurDesColonnes(fenetre.contenu, 0, 330)
             RendreProjets(fenetre.contenu)
-        elseif ecran.page == "progressions" then
-            LargeurDesColonnes(fenetre.contenu, 0, 330)
-            RendreProgressions(fenetre.contenu)
         elseif ecran.page == "commandes" then
             LargeurDesColonnes(fenetre.contenu, 0, 330)
             RendreCommandes(fenetre.contenu)

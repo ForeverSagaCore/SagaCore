@@ -9,13 +9,11 @@ local _, NS = ...
 -- qu'il apporte. Elle compte la session de farm, se deplace a la souris et
 -- garde sa place, devient presque transparente quand on court, se masque
 -- par sa croix et revient au prochain objet utile. Reinitialiser remet la
--- session a zero. Rien n'est jamais dit dans la discussion.
+-- session a zero.
 --
--- Deux onglets :
---   Session     tout ce qui a ete ramasse d'utile, et a quoi ca sert ;
---   Objectifs   les rangs vises (page Progression, "Viser un rang") et les
---               projets : chacun avec son pourcentage, et deplie, ses
---               matieres (grisees tant qu'on n'en a aucune).
+-- Quatre onglets : Fabrications (fabrications rapides et projets),
+-- Commandes, Progressions (rangs vises et projets de plan) et Caisses ;
+-- chaque objectif avec son pourcentage, et deplie, ses matieres.
 
 local infobulles = NS.infobulles
 
@@ -409,6 +407,41 @@ function suivi.ProposerPlan(fiche, cle, nomMetier, vise, actuel, autres)
     f:Show()
 end
 
+-- La fiche du personnage connecte (les fabrications rapides lui appartiennent).
+local function FicheConnectee()
+    local cle = NS.ClePersonnage and NS.ClePersonnage()
+    local ok, fiche = pcall(NS.base.AvecPersonnage, cle, function()
+        return NS.base.FicheAffichee and NS.base.FicheAffichee() or NS.base.Personnage()
+    end)
+    return ok and type(fiche) == "table" and fiche or nil
+end
+
+-- Les fabrications rapides retirees du suivi : on garde les recettes qu'elles
+-- contenaient. Elles reviennent d'elles-memes quand le joueur y ajoute une
+-- autre recette, ou quand la liste est vide (fabrications finies ou videes).
+local function RapidesHorsSuivi(fiche)
+    local hors = fiche and fiche.rapidesHorsSuivi
+    if type(hors) ~= "table" then return false end
+    local contenu = NS.projets.Contenu("rapides") or {}
+    local nouvelle = #contenu == 0
+    for _, entree in ipairs(contenu) do
+        if not hors[tostring(entree.recette)] then nouvelle = true end
+    end
+    if nouvelle then fiche.rapidesHorsSuivi = nil return false end
+    return true
+end
+
+function suivi.NePlusSuivreRapides()
+    local fiche = FicheConnectee()
+    if not fiche then return end
+    local hors = {}
+    local ok, contenu = pcall(NS.base.AvecPersonnage, NS.ClePersonnage and NS.ClePersonnage(), NS.projets.Contenu, "rapides")
+    for _, entree in ipairs(ok and type(contenu) == "table" and contenu or {}) do hors[tostring(entree.recette)] = true end
+    if next(hors) == nil then return end
+    fiche.rapidesHorsSuivi = hors
+    suivi.Dessiner()
+end
+
 -- Projets en cours : ce qu'il faut recolter au bout de la chaine.
 local function ObjectifsDeProjets(liste)
     local L = NS.L
@@ -416,7 +449,7 @@ local function ObjectifsDeProjets(liste)
     if type(catalogue) ~= "table" then return end
     -- Les fabrications rapides d'abord, comme dans Mes fabrications, puis les
     -- projets suivis.
-    local blocs = { { id = "rapides", rapides = true } }
+    local blocs = { { id = "rapides", rapides = true, horsSuivi = RapidesHorsSuivi(NS.base.FicheAffichee and NS.base.FicheAffichee()) or nil } }
     for _, projet in ipairs(NS.projets.Tous(false) or {}) do table.insert(blocs, projet) end
     -- Les commandes (demandees par un autre personnage) : une meme
     -- fabrication demandee par plusieurs personnages n'en fait qu'une, aux
@@ -622,8 +655,6 @@ local function Barre(parent)
     bordure:SetFrameLevel(b:GetFrameLevel() + 2)
     b.texte = bordure:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     b.texte:SetPoint("CENTER", b, "CENTER", 0, 0)
-    local fichier, _, drapeaux = b.texte:GetFont()
-    if fichier then b.texte:SetFont(NS.Police(fichier), 9, drapeaux) end
     b.texte:SetShadowOffset(1, -1)
     return b
 end
@@ -637,8 +668,8 @@ suivi.Vue = Vue
 -- L'objectif de recolte de l'onglet affiche (bouton Guider du bas).
 function suivi.ParamsOnglet() return { onglet = Vue() } end
 
--- Memes polices et memes tailles que le suivi des quetes de QuestCore :
--- titres un cran au-dessus, lignes a la taille du suivi.
+-- Memes polices et memes tailles que le suivi des quetes de QuestCore, deux
+-- niveaux seulement : titre de bloc = reglage + 3, tout le reste = reglage.
 -- La taille du suivi des quetes (reglage de QuestCore, 12 par defaut).
 local TAILLE_LIGNE = 12
 local function TailleDesQuetes()
@@ -653,6 +684,9 @@ local function Taille(fs, taille)
     if fichier then fs:SetFont(NS.Police and NS.Police(fichier) or fichier, taille, drapeaux) end
 end
 local HAUT_ONGLETS = 38
+-- Les petits boutons des lignes (Creer, Assembler, Plus de details...) : une
+-- seule hauteur, celle d'une ligne d'objectif.
+local HAUT_BOUTON = 18
 
 -- Le suivi est tenu par son coin BAS gauche : quand il grandit (onglet
 -- Session, objectifs deplies), il s'ouvre vers le haut et son bas reste ou
@@ -1793,12 +1827,6 @@ local function GroupeDe(o, vue)
     return "projets", L.TRACK_GROUP_PROJECTS
 end
 
-local function Favoris()
-    local g = NS.base.ReglagesGeneraux()
-    if type(g.favorisSuivi) ~= "table" then g.favorisSuivi = {} end
-    return g.favorisSuivi
-end
-
 local function GroupesReplies()
     local g = NS.base.ReglagesGeneraux()
     if type(g.groupesReplies) ~= "table" then g.groupesReplies = {} end
@@ -1858,6 +1886,8 @@ local function Assembleur()
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(NS.L.CRATES_ASSEMBLE, 1, 0.82, 0)
+        local S = NS.suite or _G.CoreSuite
+        if S and S.Signe and NS.L.INFO_BY then GameTooltip:AddLine(string.format(NS.L.INFO_BY, S.Signe("CraftCore")), 0.6, 0.6, 0.6) end
         GameTooltip:AddLine(NS.L.CRATES_ASSEMBLE_TIP, 1, 1, 1, true)
         GameTooltip:Show()
     end)
@@ -1866,15 +1896,109 @@ local function Assembleur()
     assembleur = b
     return b
 end
-local function CacherAssembleur()
-    if assembleur and not NS.Appeler(InCombatLockdown) then assembleur:Hide() end
+-- En combat, le bouton securise ne peut pas etre cache : on le cache (ou on
+-- le replace, si le suivi est ouvert) des la sortie du combat.
+local attenteCombat
+local CacherAssembleur
+CacherAssembleur = function()
+    if not assembleur then return end
+    if NS.Appeler(InCombatLockdown) then
+        if not attenteCombat then
+            attenteCombat = CreateFrame("Frame")
+            attenteCombat:SetScript("OnEvent", function(self)
+                self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+                if cadreSuivi and cadreSuivi:IsShown() then suivi.Dessiner() else CacherAssembleur() end
+            end)
+        end
+        attenteCombat:RegisterEvent("PLAYER_REGEN_ENABLED")
+        return
+    end
+    assembleur:Hide()
 end
 suivi.CacherAssembleur = CacherAssembleur
+
+-- Compte « fait / a faire » de la fabrication finale d'un objectif. La
+-- quantite demandee baisse d'un a chaque objet fabrique (Actions.lua) : on
+-- retient, par personnage, le total de depart et ce qui restait au dernier
+-- dessin. Une baisse due a une fabrication compte comme faite ; une baisse
+-- a la main (bouton -) baisse le total ; une hausse l'augmente. Une
+-- fabrication qui quitte l'objectif efface son compte : refaite plus tard,
+-- elle repart de zero (avant, l'ancien maximum restait pour toujours et
+-- affichait un faux avancement, par exemple 8 / 10 sans rien de fait).
+local fabriquesDepuis = {}
+local CompteDeFabrication
+local function NoterFabrication(cible, recette, delta)
+    if (tonumber(delta) or 0) >= 0 then return end
+    local actions = NS.actions
+    local maintenant = NS.Appeler(GetTime)
+    if not (actions and actions.derniereFabrication and maintenant and actions.derniereFabrication == maintenant) then return end
+    local cle = tostring(recette)
+    fabriquesDepuis[cle] = (fabriquesDepuis[cle] or 0) - delta
+end
+if NS.projets and NS.projets.ChangerQuantite and _G.hooksecurefunc then
+    hooksecurefunc(NS.projets, "ChangerQuantite", NoterFabrication)
+end
+
+local function ComptesDeFabrication()
+    local g = NS.base.ReglagesGeneraux()
+    -- L'ancienne memoire (un maximum garde pour toujours, sans personnage)
+    -- etait la cause du faux compte : elle est remplacee.
+    g.totauxFab = nil
+    g.comptesFab = type(g.comptesFab) == "table" and g.comptesFab or {}
+    local perso = tostring(NS.ClePersonnage and NS.ClePersonnage() or "?")
+    g.comptesFab[perso] = type(g.comptesFab[perso]) == "table" and g.comptesFab[perso] or {}
+    return g.comptesFab[perso]
+end
+
+-- Met les comptes a jour pour tous les objectifs du personnage connecte (pas
+-- seulement ceux affiches) ; ceux des fabrications sorties du suivi
+-- s'effacent (les autres personnages ne sont pas touches).
+local function MettreAJourComptes(objectifs)
+    local comptes = ComptesDeFabrication()
+    local presents = {}
+    for _, o in ipairs(objectifs or {}) do
+        for _, l in ipairs(type(o.lignes) == "table" and o.lignes or {}) do
+            local cle = tostring(o.cle) .. "/" .. tostring(l.recette)
+            presents[cle] = true
+            local besoin = tonumber(l.quantite) or 1
+            local c = comptes[cle]
+            if type(c) ~= "table" then
+                comptes[cle] = { total = besoin, reste = besoin }
+            else
+                local reste = tonumber(c.reste) or besoin
+                local total = tonumber(c.total) or besoin
+                if besoin > reste then
+                    total = total + (besoin - reste)
+                elseif besoin < reste then
+                    local baisse = reste - besoin
+                    local cleR = tostring(l.recette)
+                    local credit = math.min(baisse, fabriquesDepuis[cleR] or 0)
+                    if credit > 0 then fabriquesDepuis[cleR] = fabriquesDepuis[cleR] - credit end
+                    total = total - (baisse - credit)
+                end
+                c.total, c.reste = math.max(total, besoin), besoin
+            end
+        end
+    end
+    for cle in pairs(comptes) do if not presents[cle] then comptes[cle] = nil end end
+    for cle in pairs(fabriquesDepuis) do fabriquesDepuis[cle] = nil end
+end
+
+CompteDeFabrication = function(cleObjectif, recette, besoin)
+    local c = ComptesDeFabrication()[tostring(cleObjectif) .. "/" .. tostring(recette)]
+    local total = math.max(type(c) == "table" and tonumber(c.total) or besoin, besoin)
+    return total - besoin, total
+end
 
 local function DessinerObjectifs(y, objectifs, vue)
     local L = NS.L
     local zone = cadreSuivi.zone
     local largeur = LARGEUR_SUIVI - 2 * NS.charte.MARGE - 10
+    -- Une ligne de texte seule : la taille du reglage et un peu d'air.
+    local PAS_TEXTE = TAILLE_LIGNE + 4
+    -- Sous un objectif (etapes, matieres, recettes, boutons) : un niveau de
+    -- retrait de la charte, plus l'ecart, pour tous.
+    local RETRAIT_SOUS = NS.charte.RETRAIT + NS.charte.ECART
     local nt, ni, nbo, ne, nf = 0, 0, 0, 0, 0
     local nGA = 0
     for _, g in ipairs(cadreSuivi.details or {}) do g:Hide() end
@@ -2019,7 +2143,7 @@ local function DessinerObjectifs(y, objectifs, vue)
                 b:SetHeight(18)
                 b.marqueur:SetTexture(estOuvert and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up")
                 b.nom:SetFontObject(TITRE)
-                Taille(b.nom, TAILLE_LIGNE + 1)
+                Taille(b.nom, TAILLE_LIGNE)
                 b.nom:SetText(o.nom)
                 -- Vert : tout est dans les sacs, on peut fabriquer. Sinon gris.
                 local pretO = (o.pct or 0) >= 1 and suivi.Pret(o)
@@ -2199,7 +2323,7 @@ local function DessinerObjectifs(y, objectifs, vue)
                     local barre = b.barreFab
                     barre:ClearAllPoints()
                     barre:SetPoint("RIGHT", b, "RIGHT", -placePct, 0)
-                    barre:SetSize(60, 16)
+                    barre:SetSize(60, HAUT_BOUTON)
                     barre:Poser(serie.reussis, serie.total)
                     barre:SetFrameLevel(b:GetFrameLevel() + 3)
                     barre:Show()
@@ -2220,10 +2344,10 @@ local function DessinerObjectifs(y, objectifs, vue)
                             a:SetPoint("RIGHT", UIParent, "BOTTOMLEFT", droite - placePct, (haut + bas) / 2) -- meme echelle que la ligne
                         end
                         a:SetScale(echelle > 0 and echelle or 1)
-                        a:SetSize(76, 16)
+                        a:SetSize(76, HAUT_BOUTON)
                         a:SetText(L.CRATES_ASSEMBLE)
                         local txt = a:GetFontString()
-                        if txt then Taille(txt, 10) end
+                        if txt then Taille(txt, TAILLE_LIGNE) end
                         a:SetAttribute("item", "item:" .. tostring(o.caisse))
                         a:Show()
                         b.nom:SetPoint("RIGHT", b, "RIGHT", -placePct - 76 - 6, 0)
@@ -2231,11 +2355,10 @@ local function DessinerObjectifs(y, objectifs, vue)
                 elseif recettePrete and toutEnSacs then
                     if not b.creer then
                         b.creer = CreateFrame("Button", nil, b, "UIPanelButtonTemplate")
-                        b.creer:SetSize(52, 16)
                     end
                     b.creer:ClearAllPoints()
                     b.creer:SetPoint("RIGHT", b, "RIGHT", -placePct, 0)
-                    b.creer:SetSize(60, 16)
+                    b.creer:SetSize(60, HAUT_BOUTON)
                     b.creer:SetText((etapes and #etapes > 1) and L.CRAFT_STEP_NOW or L.CRAFT_BUTTON)
                     local cleO, idRec = o.cle, recettePrete.id
                     NS.actions.PreparerBoutonFabriquer(b.creer, recettePrete, fois, function()
@@ -2255,7 +2378,7 @@ local function DessinerObjectifs(y, objectifs, vue)
                         end)
                     end
                     local txt = b.creer:GetFontString()
-                    if txt then Taille(txt, 10) end
+                    if txt then Taille(txt, TAILLE_LIGNE) end
                     b.creer:SetFrameLevel(b:GetFrameLevel() + 3)
                     b.nom:SetPoint("RIGHT", b.creer, "LEFT", -6, 0)
                 end
@@ -2314,24 +2437,20 @@ local function DessinerObjectifs(y, objectifs, vue)
                     for rangE, v in ipairs(vues) do
                         local e = v.e or {}
                         if v.fini then e = { objet = e.objet, recette = e.recette, finale = false, faite = true, avoir = v.quantite, besoin = v.quantite } end
-                        local t = T(LIGNE, TAILLE_LIGNE - 1)
+                        local t = T(LIGNE, TAILLE_LIGNE)
                         t:ClearAllPoints()
-                        t:SetPoint("TOPLEFT", zone, "TOPLEFT", 24, -(y - 2))
-                        t:SetWidth(largeur - 24 - 70)
+                        t:SetPoint("TOPLEFT", zone, "TOPLEFT", RETRAIT_SOUS, -(y - 2))
+                        t:SetWidth(largeur - RETRAIT_SOUS - 70)
                         t:SetWordWrap(false)
                         -- Compte "fait / a faire" : 0 / 5, puis 1 / 5... jusqu'a 5 / 5.
                         local fait, total
                         if e.finale then
-                            local cleT = tostring(o.cle) .. "/" .. tostring(e.recette.id)
-                            suiviEtapes.totauxFab = type(suiviEtapes.totauxFab) == "table" and suiviEtapes.totauxFab or {}
-                            total = math.max(tonumber(suiviEtapes.totauxFab[cleT]) or 0, e.besoin or 1)
-                            suiviEtapes.totauxFab[cleT] = total
-                            fait = total - (e.besoin or 1)
+                            fait, total = CompteDeFabrication(o.cle, e.recette.id, e.besoin or 1)
                         else
                             fait, total = e.avoir or 0, e.besoin or 1
                         end
                         t:SetText(string.format(L.CRAFT_STEP_LINE, rangE, NS.inventaire.NomDObjet(e.objet), fait, total))
-                        local etat = T(LIGNE, TAILLE_LIGNE - 1)
+                        local etat = T(LIGNE, TAILLE_LIGNE)
                         etat:ClearAllPoints()
                         -- "Fait" et "A creer" tout a droite, toujours au meme endroit ;
                         -- un nom trop long est coupe par des points.
@@ -2354,30 +2473,30 @@ local function DessinerObjectifs(y, objectifs, vue)
                             t:SetTextColor(1, 1, 1)
                             etat:SetText("")
                         end
-                        y = y + 14
+                        y = y + PAS_TEXTE
                     end
                     y = y + 2
                 end
                 -- Commande : pour qui, en dessous, comme l'XP sous une zone.
                 if o.pourQui then
-                    local t = T(LIGNE, TAILLE_LIGNE - 1)
+                    local t = T(LIGNE, TAILLE_LIGNE)
                     t:ClearAllPoints()
-                    t:SetPoint("TOPLEFT", zone, "TOPLEFT", 24, -(y - 2))
-                    t:SetWidth(largeur - 24)
+                    t:SetPoint("TOPLEFT", zone, "TOPLEFT", RETRAIT_SOUS, -(y - 2))
+                    t:SetWidth(largeur - RETRAIT_SOUS)
                     t:SetWordWrap(false)
                     t:SetText(o.pourQui)
                     t:SetTextColor(0.8, 0.8, 0.8)
-                    y = y + 14
+                    y = y + PAS_TEXTE
                 end
                 if estOuvert then
                     if o.detail then
                         -- L'objectif (rang actuel, rang vise), puis un petit
                         -- filet avant les matieres.
                         y = y + 4
-                        local t = T(LIGNE, TAILLE_LIGNE - 1)
+                        local t = T(LIGNE, TAILLE_LIGNE)
                         t:ClearAllPoints()
-                        t:SetPoint("TOPLEFT", zone, "TOPLEFT", 24, -y)
-                        t:SetWidth(largeur - 24)
+                        t:SetPoint("TOPLEFT", zone, "TOPLEFT", RETRAIT_SOUS, -y)
+                        t:SetWidth(largeur - RETRAIT_SOUS)
                         t:SetText(o.detail)
                         t:SetTextColor(0.8, 0.8, 0.8)
                         y = y + (t:GetStringHeight() or 14) + 5
@@ -2389,7 +2508,7 @@ local function DessinerObjectifs(y, objectifs, vue)
                             cadreSuivi.filets[nf] = f
                         end
                         f:ClearAllPoints()
-                        f:SetPoint("TOPLEFT", zone, "TOPLEFT", 24, -y)
+                        f:SetPoint("TOPLEFT", zone, "TOPLEFT", RETRAIT_SOUS, -y)
                         f:SetPoint("TOPRIGHT", zone, "TOPRIGHT", -40, -y)
                         if _G.PixelUtil and _G.PixelUtil.SetHeight then _G.PixelUtil.SetHeight(f, 1, 1) else f:SetHeight(1) end
                         f:SetColorTexture(0.8, 0.65, 0.35, 0.22)
@@ -2406,7 +2525,7 @@ local function DessinerObjectifs(y, objectifs, vue)
                         local OR = NS.origineRecette
                         local orig = OR and a.recette and OR.De(a.recette)
                         local icone = Ronde()
-                        icone:SetPoint("TOPLEFT", zone, "TOPLEFT", 28, -y)
+                        icone:SetPoint("TOPLEFT", zone, "TOPLEFT", RETRAIT_SOUS, -y)
                         icone.t:SetTexture(orig and OR.Icone(orig.genre) or "Interface\\Icons\\INV_Misc_Book_09")
                         icone.t:SetDesaturated(a.appris)
                         icone.SetDesaturated = function(self, v) self.t:SetDesaturated(v) end
@@ -2445,18 +2564,18 @@ local function DessinerObjectifs(y, objectifs, vue)
                     if #(o.matieres or {}) == 0 then
                         local t = T(LIGNE, TAILLE_LIGNE)
                         t:ClearAllPoints()
-                        t:SetPoint("TOPLEFT", zone, "TOPLEFT", 28, -y)
-                        t:SetWidth(largeur - 28)
+                        t:SetPoint("TOPLEFT", zone, "TOPLEFT", RETRAIT_SOUS, -y)
+                        t:SetWidth(largeur - RETRAIT_SOUS)
                         t:SetText(L.GOAL_NOTHING_TO_GATHER)
                         t:SetTextColor(0.8, 0.8, 0.8)
-                        y = y + 16
+                        y = y + PAS_TEXTE
                     end
                     VerifierComposition(o)
                     for _, v in ipairs(Fusion(memoMatieres, o.cle, o.matieres or {}, "objet", "requis")) do
                         local m = v.e
                         if v.fini then m = { objet = m.objet, requis = v.quantite, possede = v.quantite, manque = 0, fini = true } end
                         local icone = Icone()
-                        icone:SetPoint("TOPLEFT", zone, "TOPLEFT", 28, -y)
+                        icone:SetPoint("TOPLEFT", zone, "TOPLEFT", RETRAIT_SOUS, -y)
                         icone:SetTexture(NS.Appeler(NS.jeu.iconeObjet, m.objet) or "Interface\\Icons\\INV_Misc_QuestionMark")
                         icone:SetDesaturated(m.possede == 0)
                         local nom = T(LIGNE, TAILLE_LIGNE)
@@ -2508,16 +2627,33 @@ local function DessinerObjectifs(y, objectifs, vue)
                             cadreSuivi.details[nGA] = d
                         end
                         d:ClearAllPoints()
-                        d:SetSize(110, 18)
-                        d:SetPoint("TOPLEFT", zone, "TOPLEFT", 28, -(y + 2))
+                        d:SetSize(110, HAUT_BOUTON)
+                        d:SetPoint("TOPLEFT", zone, "TOPLEFT", RETRAIT_SOUS, -(y + 2))
                         d:SetText(L.TRACK_MORE_DETAILS)
                         local txtD = d:GetFontString()
-                        if txtD then Taille(txtD, 10) end
+                        if txtD then Taille(txtD, TAILLE_LIGNE) end
                         local objD = o
                         d:SetScript("OnClick", function() pcall(NS.ecran.MontrerObjectif, objD) end)
                         d:Show()
-                        y = y + 24
                     end
+                    -- Les fabrications rapides se retirent du suivi comme un
+                    -- projet (elles reviennent avec une nouvelle recette).
+                    if o.rapides then
+                        local r = cadreSuivi.retirerRapides
+                        if not r then
+                            r = CreateFrame("Button", nil, zone, "UIPanelButtonTemplate")
+                            r:SetScript("OnClick", function() suivi.NePlusSuivreRapides() end)
+                            cadreSuivi.retirerRapides = r
+                        end
+                        r:ClearAllPoints()
+                        r:SetSize(110, HAUT_BOUTON)
+                        r:SetPoint("TOPLEFT", zone, "TOPLEFT", (NS.ecran and NS.ecran.MontrerObjectif) and (RETRAIT_SOUS + 110 + NS.charte.ECART) or RETRAIT_SOUS, -(y + 2))
+                        r:SetText(L.PROJECTS_UNTRACK)
+                        local txtR = r:GetFontString()
+                        if txtR then Taille(txtR, TAILLE_LIGNE) end
+                        r:Show()
+                    end
+                    if (NS.ecran and NS.ecran.MontrerObjectif) or o.rapides then y = y + 24 end
                     y = y + 4
                 end
             end
@@ -2539,6 +2675,7 @@ function suivi.Dessiner()
     for _, b in ipairs(cadreSuivi.boutons) do b:Hide() end
     for _, b in ipairs(cadreSuivi.entetes or {}) do b:Hide() end
     for _, g in ipairs(cadreSuivi.details or {}) do g:Hide() end
+    if cadreSuivi.retirerRapides then cadreSuivi.retirerRapides:Hide() end
     for _, f in ipairs(cadreSuivi.filets or {}) do f:Hide() end
     if cadreSuivi.filetCommandes then cadreSuivi.filetCommandes:Hide() end
     local vue = Vue()
@@ -2552,6 +2689,8 @@ function suivi.Dessiner()
         for cle in pairs(memoEtapes) do if not presents[cle] then memoEtapes[cle] = nil end end
         for cle in pairs(memoMatieres) do if not presents[cle] then memoMatieres[cle] = nil end end
     end
+    local okC, soucisC = pcall(MettreAJourComptes, objectifs)
+    if not okC and NS.base.NoterIncident then NS.base.NoterIncident("comptes de fabrication", soucisC) end
     local g = NS.base.ReglagesGeneraux()
     cadreSuivi.replier:SetNormalTexture(g.suiviReplie and "Interface\\Buttons\\UI-PlusButton-Up"
         or "Interface\\Buttons\\UI-MinusButton-Up")
@@ -2567,6 +2706,7 @@ function suivi.Dessiner()
             for _, o in ipairs(objectifs) do somme = somme + o.pct end
             texte = string.format(L.TRACK_FOLDED_GOALS, #objectifs, math.floor(somme / #objectifs * 100 + 0.5))
         end
+        Taille(cadreSuivi.resume, TAILLE_LIGNE)
         cadreSuivi.resume:SetText(texte)
         cadreSuivi.resume:Show()
         -- Meme hauteur que le suivi des quetes replie (QuestCore).
@@ -2578,6 +2718,7 @@ function suivi.Dessiner()
     local comptes = { fabrications = 0, commandes = 0, progressions = 0, caisses = 0 }
     for _, o in ipairs(objectifs) do comptes[OngletDe(o)] = comptes[OngletDe(o)] + 1 end
     for cle, b in pairs(cadreSuivi.vues) do
+        Taille(b.compte, TAILLE_LIGNE)
         b:Compter(comptes[cle])
         b:Choisir(cle == vue)
         b:Show()
@@ -2591,6 +2732,7 @@ function suivi.Dessiner()
     cadreSuivi.tout.ouvrir = not tousOuverts
     cadreSuivi.tout:SetText(tousOuverts and L.TRACK_CLOSE_ALL or L.TRACK_OPEN_ALL)
     cadreSuivi.tout:SetShown(#deLOnglet > 1)
+    if cadreSuivi.tout:GetFontString() then Taille(cadreSuivi.tout:GetFontString(), TAILLE_LIGNE) end
     -- Guidage possible si une matiere qui manque aux objectifs de l'onglet,
     -- et que le personnage sait recolter, a un lieu connu.
     -- Un seul moyen de guider : la petite carte de chaque fabrication (un
@@ -2660,7 +2802,7 @@ function suivi.ObjetsArrives(arrives)
     end
     if change then
         suivi.Montrer()
-    elseif cadreSuivi and cadreSuivi:IsShown() and Vue() == "objectifs" then
+    elseif cadreSuivi and cadreSuivi:IsShown() then
         -- Les pourcentages suivent les sacs, meme pour un objet sans autre usage.
         suivi.Dessiner()
     end
@@ -2679,7 +2821,9 @@ suivi.Dessiner = function(...)
         local parchemin = NS.charte.HabillerSuivi(cadreSuivi)
         NS.charte.EncrerTextes(cadreSuivi.textes, parchemin)
         local autres = { cadreSuivi.resume }
-        for _, b in ipairs(cadreSuivi.boutons or {}) do table.insert(autres, b.nom) end
+        for _, b in ipairs(cadreSuivi.boutons or {}) do table.insert(autres, b.nom) table.insert(autres, b.droite) end
+        for _, e in ipairs(cadreSuivi.entetes or {}) do table.insert(autres, e.nom) table.insert(autres, e.droite) end
+        for _, v in pairs(cadreSuivi.vues or {}) do table.insert(autres, v.compte) end
         NS.charte.EncrerTextes(autres, parchemin)
     end)
     if not ok and NS.base.NoterIncident then NS.base.NoterIncident("fond du suivi", souci) end
@@ -3021,14 +3165,6 @@ function suivi.LieuxRecoltables(objectifs)
     end
     return suivi.LieuxDe(voulus)
 end
-
--- ---------------------------------------------------------------------------
--- A INSERER dans CraftCore/UI/Suivi.lua, juste apres la fonction
--- suivi.LieuxRecoltables (elle se termine par « return suivi.LieuxDe(voulus)
--- end ») et avant le commentaire « Pour la vue d'ensemble de MapCore : le
--- circuit de recolte ». Elle utilise les locales du fichier MetierDeMatiere,
--- ManquesDe et CONNUS, deja definies plus haut.
--- ---------------------------------------------------------------------------
 
 -- Pour QuestCore (infobulle d'un itineraire de toute une zone) : ce que la
 -- zone offre au personnage connecte. Lecture seule.

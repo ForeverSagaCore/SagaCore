@@ -312,7 +312,12 @@ function C.Lignes(options)
                 local couleur = cc and { cc.r, cc.g, cc.b } or C.CouleurCamp(camp)
                 local vie = Vie(p.nom)
                 table.insert(l, { texte = T("Porteur " .. C.NomCamp(camp) .. " : ", C.NomCamp(camp) .. " carrier : ") .. p.nom .. (vie and ("  " .. vie .. " %") or "") .. "  ·  " .. Minutes(maintenant - p.depuis),
-                    couleur = couleur, nom = p.nom })
+                    couleur = couleur, nom = p.nom,
+                    -- Pour les rubriques : le libelle, le nom a part (couleur de
+                    -- sa classe si connue, sinon celle du camp), le reste a droite.
+                    libelle = T("Porteur " .. C.NomCamp(camp) .. " :", C.NomCamp(camp) .. " carrier :"),
+                    droite = (vie and (vie .. " %  ·  ") or "") .. Minutes(maintenant - p.depuis),
+                    couleurNom = cc and { cc.r, cc.g, cc.b } or nil, couleurCamp = C.CouleurCamp(camp) })
             end
         end
     end

@@ -21,8 +21,22 @@ local T = NS.T
 local E = function() return NS.etat end
 local Q = function() return NS.quetes end
 
-local HAUTEUR = 24
-local RETRAIT = 16
+-- La mise en page de reference (CraftCore, QuestCore) : une ligne de 20,
+-- 14 avant chaque titre de section, un titre de section de 20 + 6 + 6
+-- (texte, filet, air dessous), un retrait de la charte par niveau.
+local CH = NS.charte or {}
+local HAUTEUR = 20
+local HAUTEUR_TITRE = HAUTEUR + 6 + 6
+local ESPACE_SECTION = CH.ESPACE_SECTION or 14
+local RETRAIT = CH.RETRAIT or 16
+local ECART = CH.ECART or 8
+-- L'apercu 3D (familiers) : son cadre, ses textes a droite.
+local APERCU_L, APERCU_H = 220, 200
+local APERCU_BORD = 6           -- le bord metallique autour du modele
+local APERCU_MARGE = 8          -- entre le haut du bloc et le cadre
+local APERCU_TEXTE_X = RETRAIT + APERCU_BORD + APERCU_L + APERCU_BORD + 20
+local APERCU_HAUTEUR = APERCU_MARGE + APERCU_BORD + APERCU_H + APERCU_BORD + 6
+F.HAUTEUR, F.ESPACE_SECTION = HAUTEUR, ESPACE_SECTION
 local COCHE = "Interface\\RaidFrame\\ReadyCheck-Ready"
 local VERT = { 0.31, 0.82, 0.41 }
 local GRIS = { 0.55, 0.55, 0.55 }
@@ -133,8 +147,9 @@ local function Titre(page, i)
     page.titres = page.titres or {}
     local t = page.titres[i]
     if t then return t end
+    -- Le texte a droite du titre, comme dans CraftCore : police d'explication.
     t = { fs = page.zone:CreateFontString(nil, "OVERLAY", "GameFontNormal"), filet = page.zone:CreateTexture(nil, "ARTWORK"),
-          droite = page.zone:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall") }
+          droite = page.zone:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall") }
     t.fs:SetJustifyH("LEFT")
     t.fs:SetWordWrap(false)
     t.droite:SetJustifyH("RIGHT")
@@ -172,7 +187,13 @@ local function Ligne(page, i)
     l.bouton:SetHeight(20)
     local fs = l.bouton.GetFontString and l.bouton:GetFontString()
     if fs then fs:SetFontObject("GameFontNormalSmall") end
-    l.bouton:SetScript("OnClick", function(b) if b.action then pcall(b.action) end if F.w then pcall(F.w.Rendre) end end)
+    l.bouton:SetScript("OnClick", function(b)
+        if b.action then
+            local ok, souci = pcall(b.action)
+            if not ok and NS.base and NS.base.NoterIncident then NS.base.NoterIncident("bouton de ligne", souci) end
+        end
+        if F.w then pcall(F.w.Rendre) end
+    end)
     l:SetScript("OnEnter", function(self)
         if not (self.infobulle and GameTooltip) then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -189,7 +210,7 @@ local function Apercu(page)
     if page.apercu then return page.apercu end
     local ok, m = pcall(CreateFrame, "PlayerModel", nil, page.zone)
     if not ok or not m then return nil end
-    m:SetSize(220, 200)
+    m:SetSize(APERCU_L, APERCU_H)
     m.fond = m:CreateTexture(nil, "BACKGROUND")
     m.fond:SetAllPoints()
     m.fond:SetColorTexture(0, 0, 0, 0.55)
@@ -197,8 +218,8 @@ local function Apercu(page)
     -- Le cadre des fenetres du jeu (bord metallique), autour de l'apercu.
     local okC, c = pcall(CreateFrame, "Frame", nil, m, "BackdropTemplate")
     if okC and c and c.SetBackdrop then
-        c:SetPoint("TOPLEFT", m, "TOPLEFT", -6, 6)
-        c:SetPoint("BOTTOMRIGHT", m, "BOTTOMRIGHT", 6, -6)
+        c:SetPoint("TOPLEFT", m, "TOPLEFT", -APERCU_BORD, APERCU_BORD)
+        c:SetPoint("BOTTOMRIGHT", m, "BOTTOMRIGHT", APERCU_BORD, -APERCU_BORD)
         c:SetBackdrop({ edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", edgeSize = 24 })
         c:SetFrameLevel(m:GetFrameLevel() + 2)
         m.cadre = c
@@ -258,7 +279,7 @@ local function Rendre(page, blocs)
     for _, t in ipairs(page.textesApercu or {}) do t:Hide() end
     local y, nT, nL = 0, 0, 0
     for k, b in ipairs(blocs) do
-        if k > 1 then y = y + 10 end
+        if k > 1 then y = y + ESPACE_SECTION end
         if b.titre then
             nT = nT + 1
             local t = Titre(page, nT)
@@ -276,7 +297,7 @@ local function Rendre(page, blocs)
             if NS.charte and NS.charte.TitreDeSection then pcall(NS.charte.TitreDeSection, t.fs, t.filet)
             else t.filet:SetColorTexture(0.8, 0.65, 0.35, 0.35) end
             t.fs:Show() t.filet:Show() t.droite:Show()
-            y = y + 30 + (b.espaceApresTitre or 0)
+            y = y + HAUTEUR_TITRE + (b.espaceApresTitre or 0)
         end
         if b.colonnes then
             -- L'en-tete des colonnes : en legende, au-dessus des valeurs.
@@ -298,7 +319,7 @@ local function Rendre(page, blocs)
             local m = Apercu(page)
             if m then
                 m:ClearAllPoints()
-                m:SetPoint("TOPLEFT", zone, "TOPLEFT", RETRAIT + 6, -y - 8)
+                m:SetPoint("TOPLEFT", zone, "TOPLEFT", RETRAIT + APERCU_BORD, -y - APERCU_MARGE - APERCU_BORD)
                 local okM = false
                 if b.apercu.display and m.SetDisplayInfo then okM = pcall(m.SetDisplayInfo, m, b.apercu.display) end
                 if not okM and b.apercu.id and m.SetCreature then okM = pcall(m.SetCreature, m, b.apercu.id) end
@@ -313,7 +334,7 @@ local function Rendre(page, blocs)
                 m:Show()
             end
             page.textesApercu = page.textesApercu or {}
-            local yy = y + 10
+            local yy = y + APERCU_MARGE + APERCU_BORD
             for i, txt in ipairs(b.apercu.lignes or {}) do
                 local fs = page.textesApercu[i]
                 if not fs then
@@ -323,16 +344,16 @@ local function Rendre(page, blocs)
                     page.textesApercu[i] = fs
                 end
                 fs:ClearAllPoints()
-                fs:SetPoint("TOPLEFT", zone, "TOPLEFT", RETRAIT + 252, -yy)
+                fs:SetPoint("TOPLEFT", zone, "TOPLEFT", APERCU_TEXTE_X, -yy)
                 fs:SetPoint("RIGHT", zone, "RIGHT", -10, 0)
                 fs:SetText(txt[1] or "")
                 local c = txt[2] or NORMAL
                 fs:SetTextColor(c[1], c[2], c[3])
                 fs.couleurPropre = nil
                 fs:Show()
-                yy = yy + 20
+                yy = yy + HAUTEUR
             end
-            y = y + 226
+            y = y + APERCU_HAUTEUR
         end
         for _, e in ipairs(b.lignes or {}) do
             nL = nL + 1
@@ -376,7 +397,7 @@ local function Rendre(page, blocs)
                 l.bouton:SetPoint("RIGHT", l, "RIGHT", -8, 0)
                 l.bouton.action = e.bouton.action
                 l.bouton:Show()
-                droiteX = -8 - w - 8
+                droiteX = -8 - w - ECART
             else
                 l.bouton:Hide()
             end
@@ -440,16 +461,18 @@ local function Page(cle, icone, libelle, titre, intro, blocs)
     return { cle = cle, icone = icone, libelle = libelle,
         construire = function(page, O)
             page.t1 = O.Section()
-            page.intro = O.Detail(36)
-            page.zone = O.Rangee(20)
-            page.yZone = page.y - 20
+            -- L'explication : une seule ligne (jamais de retour a la ligne).
+            page.intro = O.Detail(HAUTEUR)
+            page.intro:SetWordWrap(false)
+            page.zone = O.Rangee(HAUTEUR)
+            page.yZone = page.y - HAUTEUR
         end,
         rendre = function(page)
             page.t1:SetText(titre())
             page.intro:SetText(intro())
             local h = Rendre(page, blocs(page))
-            page.zone:SetHeight(math.max(h, 20))
-            page.hauteur = page.yZone + math.max(h, 20)
+            page.zone:SetHeight(math.max(h, HAUTEUR))
+            page.hauteur = page.yZone + math.max(h, HAUTEUR)
         end }
 end
 F.Page = Page
@@ -715,8 +738,8 @@ local function BlocsClasse()
     else
         local r = Q().Resume(p, p.connecte)
         bq.droite = string.format(r.finies <= 1 and T("%d suite finie sur %d", "%d of %d chains finished") or T("%d suites finies sur %d", "%d of %d chains finished"), r.finies, r.total)
-        for i, c in ipairs(r.maintenant) do
-            if i > 6 then break end
+        -- Toutes les suites a faire : la page defile, la liste n'est jamais coupee.
+        for _, c in ipairs(r.maintenant) do
             local suivante
             for _, e in ipairs(c.etapes) do if e.etat == "cours" or e.etat == "prendre" then suivante = e break end end
             local aGuider = Q().AGuider(c)
@@ -787,21 +810,18 @@ local function BlocsClasse()
     return blocs
 end
 
-local function NomDuPerso()
-    local cle = F.Cle() or ""
-    return cle:match("^(.-) %- ") or cle
-end
-
+-- Le personnage montre est celui de la barre du haut (son nom, sa couleur
+-- de classe) : les titres de page ne le repetent pas.
 local function PageClasse()
     return Page("classe", "Interface\\Icons\\INV_Misc_Book_09",
         function() return T("Ma classe", "My class") end,
         function()
             local p = F.Profil() or {}
             local c, n = NomDeClasse(p.classe), p.niveau or 1
-            return T(string.format("%s, %s de niveau %d", NomDuPerso(), c, n), string.format("%s, level %d %s", NomDuPerso(), n, c))
+            return T(string.format("%s de niveau %d", c, n), string.format("Level %d %s", n, c))
         end,
-        function() return T("Les quêtes de classe à faire maintenant, les sorts à apprendre chez le maître et ce qu'il faut avoir sur soi.",
-            "Class quests to do now, spells to learn at the trainer and what to carry.") end,
+        function() return T("Les quêtes de classe à faire, les sorts à apprendre chez le maître, ce qu'il faut avoir sur soi.",
+            "Class quests to do, spells to learn at the trainer, what to carry.") end,
         BlocsClasse)
 end
 
@@ -816,9 +836,9 @@ end
 local function PageQuetes()
     local page = Page("quetes", "Interface\\Icons\\INV_Misc_Book_08",
         function() return T("Quêtes de classe", "Class quests") end,
-        function() return string.format(T("Les quêtes de classe de %s", "%s's class quests"), NomDuPerso()) end,
-        function() return T("Chaque suite de quêtes de la classe, étape par étape. En vert : fait. Texte normal : à faire maintenant. En gris : plus tard.",
-            "Every class quest chain, step by step. Green : done. Normal text : to do now. Grey : later.") end,
+        function() return T("Quêtes de classe", "Class quests") end,
+        function() return T("Chaque suite, étape par étape. |cff4fd169En vert|r : fait. Texte normal : à faire. |cff8c8c8cEn gris|r : plus tard.",
+            "Every chain, step by step. |cff4fd169Green|r : done. Normal text : to do. |cff8c8c8cGrey|r : later.") end,
         BlocsQuetes)
     local construire, rendre = page.construire, page.rendre
     page.construire = function(pg, O)
@@ -828,7 +848,6 @@ local function PageQuetes()
             local api = ApiSuivi()
             if api then pcall(api.SuivrePermanent, "classe", not api.SuiviPermanent("classe")) end
         end)
-        pg.bSuivre:SetHeight(18)
         pg.bSuivre:SetPoint("TOPRIGHT", pg.cadre, "TOPRIGHT", -10, 0)
         pg.bSuivre:SetScript("OnEnter", function(self)
             if not GameTooltip then return end
@@ -859,18 +878,18 @@ end
 local function PageSorts()
     return Page("sorts", "Interface\\Icons\\INV_Misc_Book_11",
         function() return T("Sorts de classe", "Class spells") end,
-        function() return string.format(T("Les sorts de %s", "%s's spells"), NomDuPerso()) end,
-        function() return T("Chaque rang de sort, par arbre, dans l'ordre où il s'apprend. En vert : appris. Texte normal : à apprendre maintenant. En gris : plus tard.",
-            "Every spell rank, by tree, in learning order. Green : learned. Normal text : to learn now. Grey : later.") end,
+        function() return T("Sorts de classe", "Class spells") end,
+        function() return T("Chaque rang, par arbre, dans l'ordre d'apprentissage. |cff4fd169En vert|r : appris. Texte normal : à apprendre. |cff8c8c8cEn gris|r : plus tard.",
+            "Every rank, by tree, in learning order. |cff4fd169Green|r : learned. Normal text : to learn. |cff8c8c8cGrey|r : later.") end,
         BlocsSorts)
 end
 
 local function PageObjets()
     return Page("objets", "Interface\\Icons\\INV_Misc_Bag_10",
         function() return T("Objets de classe", "Class items") end,
-        function() return string.format(T("Ce que %s doit avoir sur soi", "What %s should carry"), NomDuPerso()) end,
-        function() return T("Réactifs et objets de classe : combien sur soi, combien en banque. En rouge sous la quantité conseillée.",
-            "Reagents and class items : how many on you, how many in the bank. Red below the advised amount.") end,
+        function() return T("Objets de classe", "Class items") end,
+        function() return T("Réactifs et objets de classe, sur soi et en banque. |cffe64d4dEn rouge|r : sous la quantité conseillée.",
+            "Reagents and class items, on you and in the bank. |cffe64d4dRed|r : below the advised amount.") end,
         BlocsObjets)
 end
 
@@ -886,18 +905,20 @@ local function PageReglages()
             page.rBadge = O.Rangee()
             page.cBadge = O.Case(page.rBadge, function(oui) NS.badge.Reglages().badge = oui and true or false pcall(NS.badge.Actualiser) end)
             page.cBadge:SetPoint("RIGHT", page.rBadge, "RIGHT", -10, 0)
-            page.dBadge = O.Detail(28)
+            page.dBadge = O.Detail(HAUTEUR)
+            page.dBadge:SetWordWrap(false)
             page.rMarchand = O.Rangee()
             page.cMarchand = O.Case(page.rMarchand, function(oui) NS.base.ReglagesGeneraux().marchand = oui and true or false end)
             page.cMarchand:SetPoint("RIGHT", page.rMarchand, "RIGHT", -10, 0)
-            page.dMarchand = O.Detail(28)
+            page.dMarchand = O.Detail(HAUTEUR)
+            page.dMarchand:SetWordWrap(false)
         end,
         rendre = function(page)
             page.t1:SetText(T("Affichage", "Display"))
             page.rBadge.nom:SetText(T("Pastille de classe sous ton portrait", "Class badge under your portrait"))
             page.cBadge:SetChecked(NS.badge.Reglages().badge ~= false)
-            page.dBadge:SetText(T("Fragments d'âme, munitions, runes, ankhs, ou changements de forme possibles : en rouge quand il en manque.",
-                "Soul shards, ammo, runes, ankhs, or shapeshifts left : red when running low."))
+            page.dBadge:SetText(T("Fragments d'âme, munitions, runes, ankhs ou formes possibles : |cffe64d4den rouge|r quand il en manque.",
+                "Soul shards, ammo, runes, ankhs or shapeshifts left : |cffe64d4dred|r when running low."))
             page.rMarchand.nom:SetText(T("Rappel chez le marchand quand un réactif manque", "Reminder at the vendor when a reagent runs low"))
             page.cMarchand:SetChecked(NS.base.ReglagesGeneraux().marchand ~= false)
             page.dMarchand:SetText(T("Une ligne dans ta discussion (toi seul). Rien n'est acheté.", "One line in your chat (only you). Nothing is bought."))
@@ -906,11 +927,14 @@ end
 
 local ADRESSE_SUITE = "https://www.curseforge.com/projects/1817365"
 local function PageSuite()
-    return { cle = "suite", icone = "Interface\\Icons\\INV_Misc_Book_11",
+    -- Cle propre ("lasuite") : la cle "suite" est renommee « Parametres » par
+    -- la fenetre a pages, ce qui donnait deux entrees Parametres.
+    return { cle = "lasuite", icone = "Interface\\Icons\\INV_Misc_Book_11",
         libelle = function() return T("La suite", "The suite") end,
         construire = function(page, O)
             page.t1 = O.Section()
-            page.intro = O.Detail(70)
+            page.intro = O.Detail(HAUTEUR)
+            page.intro:SetWordWrap(false)
             page.rLien = O.Rangee(28)
             local e = CreateFrame("EditBox", nil, page.rLien, "InputBoxTemplate")
             e:SetSize(420, 24)
@@ -924,8 +948,8 @@ local function PageSuite()
         end,
         rendre = function(page)
             page.t1:SetText("Forever SagaCore")
-            page.intro:SetText(T("ClassCore fait partie de Forever SagaCore, une suite d'add-ons pour WoW Forever. Installés ensemble, ils partagent la même fenêtre, les mêmes réglages et la même manette.",
-                "ClassCore is part of Forever SagaCore, a suite of add-ons for WoW Forever. Installed together, they share one window, the same settings and the same gamepad controls."))
+            page.intro:SetText(T("ClassCore fait partie de Forever SagaCore : installés ensemble, ses add-ons partagent fenêtre, réglages et manette.",
+                "ClassCore is part of Forever SagaCore : installed together, its add-ons share one window, settings and gamepad controls."))
             page.rLien.nom:SetText("")
         end }
 end
@@ -933,18 +957,6 @@ end
 -- ---------------------------------------------------------------------------
 -- La fenetre
 -- ---------------------------------------------------------------------------
-
-local TAILLE_PORTRAIT = 30
-local function RendreBande()
-    local w = F.w
-    local S = Su()
-    if not (w and w.bande and S and S.BandePersos) then return end
-    local cles = S.BandePersos(w.bande, { choisi = F.Cle(), auClic = function(cle)
-        ChoisirPerso(cle)
-        if F.w then F.w.Rendre() end
-    end })
-    w.bande.ordre = cles
-end
 
 -- Croix gauche / droite (hors de la page) : personnage precedent / suivant.
 local function Manette(bouton)
@@ -961,11 +973,13 @@ local function Manette(bouton)
     return true
 end
 
+-- Un chasseur sur le compte (le connecte, ou un personnage deja releve).
 local function AvecChasseur()
     if E().Classe() == "HUNTER" then return true end
     local S = Su()
     for _, p in ipairs(S and S.ListePersos and S.ListePersos() or {}) do if p.classe == "HUNTER" then return true end end
-    for _, p in pairs(Q().Persos()) do if type(p) == "table" and p.classe == "HUNTER" then return true end end
+    local ok, liste = pcall(Q().ListePersos)
+    for _, e in ipairs(ok and liste or {}) do if type(e.p) == "table" and e.p.classe == "HUNTER" then return true end end
     return false
 end
 
@@ -980,31 +994,22 @@ function F.Construire()
     table.insert(pages, PageSorts())
     if NS.talents then table.insert(pages, NS.talents.Page()) end
     table.insert(pages, Section(PageObjets(), "Équipement", "Equipment"))
-    -- Les familiers : seulement pour un chasseur.
-    if NS.familiers and E().Classe() == "HUNTER" then table.insert(pages, Section(NS.familiers.Page(Page), "Familiers", "Pets")) end
+    -- Les familiers : des qu'un chasseur est sur le compte.
+    local okC, chasseur = pcall(AvecChasseur)
+    if NS.familiers and okC and chasseur then table.insert(pages, Section(NS.familiers.Page(Page), "Familiers", "Pets")) end
     table.insert(pages, Section(PageReglages(), "ClassCore", "ClassCore"))
     if S.Seul and S.Seul() then table.insert(pages, PageSuite()) end
     F.w = S.FenetreAPages({
         nom = "ClassCoreFenetre", cle = "ClassCore", icone = NS.classes.ICONE[E().Classe() or ""] or "Interface\\Icons\\INV_Misc_Book_09",
         titre = function() return T("ClassCore (bêta)", "ClassCore (beta)") end,
         pages = pages,
-        sansBande = true,
+        -- La barre des personnages du gabarit de la suite (la meme partout) :
+        -- un clic montre ce personnage, sans changer de personnage en jeu.
+        persoChoisi = function() return F.Cle() end,
+        choisirPerso = ChoisirPerso,
         manette = Manette,
     })
     local w = F.w
-    if w and w.cadre then
-        local cadre = w.cadre
-        local bande = CreateFrame("Frame", nil, cadre)
-        bande:SetPoint("LEFT", cadre.entete or cadre, "LEFT", 0, 0)
-        bande:SetPoint("RIGHT", cadre.entete or cadre, "RIGHT", 0, 0)
-        bande:SetHeight(TAILLE_PORTRAIT + 4)
-        w.bande = bande
-        local rendre = w.Rendre
-        w.Rendre = function(...)
-            pcall(RendreBande)
-            return rendre(...)
-        end
-    end
     return w
 end
 

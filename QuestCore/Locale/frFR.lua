@@ -760,3 +760,13 @@ L.EXPLAIN_FROM_DB = "D'après la base de quêtes (QuestieDB)"
 L.INFO_BY = "Infos de %s"
 
 L.TRACK_MORE_DETAILS = "Plus de détails dans QuestCore"
+
+-- Fenetre : aides sur une ligne, page en echec, parametrage par defaut
+L.SET_DEFAULT_SETUP = "Paramétrage par défaut"
+L.PAGE_FAILED = "Cette page n'a pas pu s'afficher (incident noté)."
+L.DUNGEON_HELP_SHORT = "Chaque donjon : son entrée, les quêtes à prendre avant ou dedans, et leurs récompenses."
+L.SET_HELP_SHORT = "En déplacement, le suivi prend toujours sa visibilité de déplacement."
+L.PAGES_HELP_AVAIL_SHORT = "Les quêtes à prendre maintenant : votre zone, puis par continent, au plus près."
+L.PAGES_HELP_STORY_SHORT = "Votre portée et vos quêtes faites : votre zone, puis par continent, au plus près."
+L.PAGES_HELP_COUNT_SHORT = "Par zone : quêtes à prendre, trajet estimé, barre des quêtes rendues."
+L.PAGES_HELP_CLICK_SHORT = "Clic sur une quête : la voir sur la carte, la guider, ou l'itinéraire de sa suite."

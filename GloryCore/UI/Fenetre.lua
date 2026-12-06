@@ -15,13 +15,9 @@ local ref = NS.ref
 local calcul = NS.calcul
 local persos = NS.persos
 
-local HAUTEUR_LIGNE = 24
-local RETRAIT = 16
+-- Le retrait d'un niveau : la constante de la charte (16), comme O.RETRAIT.
+local RETRAIT = (NS.charte and NS.charte.RETRAIT) or 16
 local PAR_PAGE = 100
-local VERT = { 0.31, 0.82, 0.41 }
-local GRIS = { 0.6, 0.6, 0.6 }
-local BLANC = { 1, 1, 1 }
-local SECONDAIRE = { 0.8, 0.8, 0.8 }
 local COCHE = "|TInterface\\RaidFrame\\ReadyCheck-Ready:14|t"
 local CROIX = "|TInterface\\RaidFrame\\ReadyCheck-NotReady:14|t"
 
@@ -80,203 +76,6 @@ local function PorteePerso()
     return PorteeParDefaut():match("^perso:") and PorteeParDefaut() or nil
 end
 
--- ---------------------------------------------------------------------------
--- Lignes : icone ou portrait, nom (et ligne de detail), barre, valeur
--- ---------------------------------------------------------------------------
-
-local function CouleurBarre(v)
-    local couleurs = _G.FACTION_BAR_COLORS
-    local rang = (v >= 1 and 8) or (v >= 0.75 and 5) or (v >= 0.5 and 4) or (v >= 0.25 and 3) or 2
-    local f = type(couleurs) == "table" and couleurs[rang]
-    return f and { f.r, f.g, f.b } or { 0.2, 0.7, 0.2 }
-end
-
--- Barre d'avancement a la facon des reputations du jeu (comme QuestCore).
-local function Barre(parent)
-    local ok, b = pcall(CreateFrame, "StatusBar", nil, parent, "BackdropTemplate")
-    b = ok and b or CreateFrame("StatusBar", nil, parent)
-    b:SetSize(200, 12)
-    b:SetStatusBarTexture("Interface\\PaperDollInfoFrame\\UI-Character-Skills-Bar")
-    b:SetMinMaxValues(0, 1)
-    b.fond = b:CreateTexture(nil, "BACKGROUND")
-    b.fond:SetAllPoints()
-    b.fond:SetColorTexture(0, 0, 0, 0.65)
-    local okC, cadre = pcall(CreateFrame, "Frame", nil, b, "BackdropTemplate")
-    cadre = okC and cadre or CreateFrame("Frame", nil, b)
-    cadre:SetPoint("TOPLEFT", -2, 2)
-    cadre:SetPoint("BOTTOMRIGHT", 2, -2)
-    if cadre.SetBackdrop then
-        cadre:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 5 })
-        cadre:SetBackdropBorderColor(0.8, 0.65, 0.35, 1)
-    end
-    cadre:SetFrameLevel(b:GetFrameLevel() + 2)
-    b.texte = cadre:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    b.texte:SetPoint("CENTER", b, "CENTER", 0, 0)
-    local fichier, _, drapeaux = b.texte:GetFont()
-    if fichier then b.texte:SetFont(NS.Police(fichier), 9, drapeaux) end
-    b.texte:SetShadowOffset(1, -1)
-    -- Texte blanc sur la barre, jamais a l'encre du parchemin.
-    b.texte.couleurPropre = true
-    return b
-end
-
-local function Ligne(page, i)
-    page.lignes = page.lignes or {}
-    local l = page.lignes[i]
-    if l then return l end
-    l = CreateFrame("Button", nil, page.zone)
-    pcall(l.RegisterForClicks, l, "LeftButtonUp")
-    l:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-    l.cadreVisage = l:CreateTexture(nil, "BORDER")
-    l.cadreVisage:SetSize(34, 34)
-    l.cadreVisage:SetColorTexture(0, 0, 0, 0) -- rond : l'anneau de classe remplace le cadre carre
-    l.visage = l:CreateTexture(nil, "ARTWORK")
-    l.visage:SetPoint("TOPLEFT", l.cadreVisage, "TOPLEFT", 5, -5)
-    l.visage:SetPoint("BOTTOMRIGHT", l.cadreVisage, "BOTTOMRIGHT", -5, 5)
-    l.icone = l:CreateTexture(nil, "ARTWORK")
-    l.icone:SetSize(18, 18)
-    l.nom = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    l.nom:SetJustifyH("LEFT")
-    l.nom:SetWordWrap(false)
-    NS.charte.PoliceStable(l.nom)
-    l.detail = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    l.detail:SetJustifyH("LEFT")
-    l.detail:SetWordWrap(false)
-    l.droite = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    l.droite:SetJustifyH("RIGHT")
-    l.droite:SetWordWrap(false)
-    l.barre = Barre(l)
-    page.lignes[i] = l
-    return l
-end
-
--- options : retrait, visage (perso), icone, coords, desature, texte, couleur,
--- police, detail, fait / total (barre), droite, couleurDroite, auClic, survol
-local function Poser(page, i, y, o)
-    local l = Ligne(page, i)
-    local zone = page.zone
-    l:ClearAllPoints()
-    l:SetPoint("TOPLEFT", zone, "TOPLEFT", 0, -y)
-    l:SetPoint("TOPRIGHT", zone, "TOPRIGHT", 0, -y)
-    local hauteur = (o.visage or o.detail) and 40 or HAUTEUR_LIGNE
-    l:SetHeight(hauteur)
-    local x = 2 + (o.retrait or RETRAIT)
-    l.cadreVisage:Hide() l.visage:Hide() l.icone:Hide()
-    if o.visage then
-        l.cadreVisage:ClearAllPoints()
-        l.cadreVisage:SetPoint("LEFT", l, "LEFT", x - 2, 0)
-        l.cadreVisage:Show()
-        l.visage:Show()
-        persos.Visage(l.visage, o.visage)
-        x = x + 38
-    elseif o.icone then
-        l.icone:ClearAllPoints()
-        l.icone:SetPoint("LEFT", l, "LEFT", x, 0)
-        l.icone:SetTexture(o.icone)
-        if o.coords then l.icone:SetTexCoord(o.coords[1], o.coords[2], o.coords[3], o.coords[4]) else l.icone:SetTexCoord(0, 1, 0, 1) end
-        l.icone:SetDesaturated(o.desature == true)
-        l.icone:SetAlpha(o.desature and 0.6 or 1)
-        l.icone:Show()
-        x = x + 24
-    end
-    -- A droite : la valeur, puis la barre devant elle.
-    l.droite:ClearAllPoints()
-    l.droite:SetPoint("RIGHT", l, "RIGHT", -8, 0)
-    l.droite:SetText(o.droite or "")
-    local cd = o.couleurDroite or BLANC
-    l.droite:SetTextColor(cd[1], cd[2], cd[3])
-    l.droite.couleurPropre = o.droitePropre or nil
-    local bord = l.droite
-    if o.total then
-        l.barre:ClearAllPoints()
-        l.barre:SetPoint("RIGHT", l, "RIGHT", -58, 0)
-        local v = (o.total > 0) and math.min(1, (o.fait or 0) / o.total) or 0
-        l.barre:SetValue(v)
-        local c = CouleurBarre(v)
-        l.barre:SetStatusBarColor(c[1], c[2], c[3])
-        l.barre.texte:SetText(o.texteBarre or (NS.Nombre(o.fait or 0) .. " / " .. NS.Nombre(o.total)))
-        l.barre.texte:SetTextColor(1, 1, 1)
-        l.barre:Show()
-        bord = l.barre
-        if not o.droite then l.droite:SetText(NS.TextePct(o.fait, o.total)) end
-    else
-        l.barre:Hide()
-    end
-    l.nom:SetFontObject(o.police or "GameFontHighlightSmall")
-    l.nom:ClearAllPoints()
-    if o.detail then l.nom:SetPoint("TOPLEFT", l, "TOPLEFT", x, -6) else l.nom:SetPoint("LEFT", l, "LEFT", x, 0) end
-    l.nom:SetPoint("RIGHT", bord, "LEFT", -12, 0)
-    l.nom:SetText(o.texte or "")
-    local c = o.couleur or BLANC
-    l.nom:SetTextColor(c[1], c[2], c[3], 1)
-    -- Couleur de classe : la vraie, jamais a l'encre (le pretre reste blanc).
-    l.nom.couleurPropre = c.classe or nil
-    l.nom.nomDePerso = c.classe or nil
-    if o.detail then
-        l.detail:ClearAllPoints()
-        l.detail:SetPoint("TOPLEFT", l.nom, "BOTTOMLEFT", 0, -4)
-        l.detail:SetPoint("RIGHT", bord, "LEFT", -12, 0)
-        l.detail:SetText(o.detail)
-        l.detail:SetTextColor(SECONDAIRE[1], SECONDAIRE[2], SECONDAIRE[3])
-        l.detail:Show()
-    else
-        l.detail:Hide()
-    end
-    l:SetScript("OnClick", o.auClic)
-    l:SetScript("OnEnter", o.survol)
-    l:SetScript("OnLeave", o.survol and function() GameTooltip:Hide() end or nil)
-    l:EnableMouse(o.auClic ~= nil or o.survol ~= nil)
-    local hl = l:GetHighlightTexture()
-    if hl then hl:SetAlpha((o.auClic or o.survol) and 1 or 0) end
-    l:Show()
-    return y + hauteur + 2
-end
-
--- Titre de section dans la zone : police et filet des parametres de la suite.
-local function Titre(page, i, y, texte)
-    page.titres = page.titres or {}
-    local t = page.titres[i]
-    if not t then
-        t = { fs = page.zone:CreateFontString(nil, "OVERLAY", "GameFontNormal"), filet = page.zone:CreateTexture(nil, "ARTWORK") }
-        t.fs:SetJustifyH("LEFT")
-        t.fs:SetWordWrap(false)
-        page.titres[i] = t
-    end
-    if y > 0 then y = y + 14 end
-    t.fs:ClearAllPoints()
-    t.fs:SetPoint("TOPLEFT", page.zone, "TOPLEFT", 0, -y)
-    t.fs:SetPoint("RIGHT", page.zone, "RIGHT", -10, 0)
-    t.fs:SetText(texte)
-    t.filet:ClearAllPoints()
-    t.filet:SetPoint("TOPLEFT", t.fs, "TOPLEFT", 0, -22)
-    t.filet:SetSize(math.max(100, (page.zone:GetWidth() or 600) - 10), 1)
-    if NS.charte.TitreDeSection then pcall(NS.charte.TitreDeSection, t.fs, t.filet)
-    else t.filet:SetColorTexture(0.8, 0.65, 0.35, 0.35) end
-    t.fs:Show() t.filet:Show()
-    return y + 34
-end
-
--- Une ligne de texte simple (attente, absence de donnees).
-local function Note(page, i, y, texte)
-    page.notes = page.notes or {}
-    local n = page.notes[i]
-    if not n then
-        n = page.zone:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        n:SetJustifyH("LEFT")
-        n:SetWordWrap(false)
-        page.notes[i] = n
-    end
-    -- Les notes sont partagees avec Note2 : la police de celle-ci, toujours.
-    n:SetFontObject("GameFontHighlightSmall")
-    n:ClearAllPoints()
-    n:SetPoint("TOPLEFT", page.zone, "TOPLEFT", RETRAIT, -(y + 4))
-    n:SetPoint("RIGHT", page.zone, "RIGHT", -10, 0)
-    n:SetText(texte)
-    n:SetTextColor(SECONDAIRE[1], SECONDAIRE[2], SECONDAIRE[3])
-    n:Show()
-    return y + HAUTEUR_LIGNE
-end
-
 -- Tout ce qui est pose dans la zone d'une page (lignes, cartes, titres,
 -- notes, rangees de reglage...) disparait avant chaque rendu, sans liste a
 -- tenir : chaque rendu remontre ce qu'il utilise, et rien d'un niveau ou
@@ -327,44 +126,6 @@ local function Infobulle(c)
 end
 
 -- ---------------------------------------------------------------------------
--- Resume : l'avancement de ce qu'on regarde, sur les quatre portees
--- ---------------------------------------------------------------------------
-
--- lire(portee) -> fait, total (ou nil si pas pret)
-local function Resume(page, i, y, lire)
-    local lignes = {}
-    local pp = PorteePerso()
-    if pp then table.insert(lignes, pp) end
-    table.insert(lignes, "Horde")
-    table.insert(lignes, "Alliance")
-    table.insert(lignes, "deux")
-    for _, portee in ipairs(lignes) do
-        local fait, total = lire(portee)
-        local o = { texte = calcul.NomDePortee(portee) }
-        if portee:match("^perso:") then
-            local p = persos.Par(portee:match("^perso:(.+)$"))
-            o.couleur = ref.CouleurDeClasse(p and p.classe)
-            o.icone, o.coords = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES",
-                _G.CLASS_ICON_TCOORDS and p and _G.CLASS_ICON_TCOORDS[p.classe]
-            if not o.coords then o.icone = "Interface\\Icons\\INV_Misc_GroupNeedMore" end
-        elseif portee == "Horde" then o.icone = "Interface\\Icons\\INV_BannerPVP_01"
-        elseif portee == "Alliance" then o.icone = "Interface\\Icons\\INV_BannerPVP_02"
-        else o.icone = "Interface\\Icons\\INV_Misc_GroupNeedMore" end
-        if total then
-            o.fait, o.total = fait, total
-            if total == 0 then o.texteBarre, o.droite = T("rien à faire", "nothing to do"), "" end
-        else
-            o.fait, o.total, o.texteBarre, o.droite = 0, 1, T("en préparation", "preparing"), ""
-        end
-        local cible = portee
-        o.auClic = function() F.PoserPortee(cible) F.Rendre() end
-        i = i + 1
-        y = Poser(page, i, y, o)
-    end
-    return i, y
-end
-
--- ---------------------------------------------------------------------------
 -- Pages des categories
 -- ---------------------------------------------------------------------------
 
@@ -410,21 +171,18 @@ local function Controles(page)
         table.insert(page.rangeesZone, r)
         return r
     end
-    local S = _G.CoreSuite
+    -- La liste et le curseur communs de la page (O.Liste, O.Curseur) : cales
+    -- a droite, a l'encre sur le parchemin, fleches simple (1) et double (5).
+    local O = page.O
     page.rFiltre = Rangee()
-    page.lFiltre = S.ListeDeroulante(page.rFiltre, function() return {
+    page.lFiltre = O.Liste(page.rFiltre, function() return {
             { "tout", T("Tout", "Everything") }, { "reste", T("Reste à faire", "Left to do") }, { "fait", T("Déjà fait", "Already done") } } end,
         function() return Nav(page).filtre end,
-        function(v) Nav(page).filtre = v Nav(page).page = 1 end,
-        function() F.Rendre() end)
-    page.lFiltre:SetPoint("RIGHT", page.rFiltre, "RIGHT", -10, 0)
-    table.insert(page.controles, page.lFiltre)
+        function(v) Nav(page).filtre = v Nav(page).page = 1 end)
     page.rPage = Rangee()
-    page.cPage = S.Curseur(page.rPage, 1, 999, 1, function() return Nav(page).page end,
+    page.cPage = O.Curseur(page.rPage, 1, 999, 1, function() return Nav(page).page end,
         function(v) Nav(page).page = math.max(1, math.min(page.nbPages or 1, v)) F.Rendre() end,
-        function(v) return string.format("%d / %d", v, page.nbPages or 1) end)
-    page.cPage:SetPoint("RIGHT", page.rPage, "RIGHT", -10, 0)
-    table.insert(page.controles, page.cPage)
+        function(v) return string.format("%d / %d", v, page.nbPages or 1) end, nil, 5)
 end
 
 local function PoserRangee(page, r, y, texte)
@@ -433,7 +191,8 @@ local function PoserRangee(page, r, y, texte)
     r:SetPoint("TOPRIGHT", page.zone, "TOPRIGHT", 0, -y)
     r.nom:SetText(texte)
     r:Show()
-    return y + 32
+    -- Meme pas que la rangee du niveau vise : 26 et l'ecart des cartes.
+    return y + 26 + NS.cartes.ECART
 end
 
 -- Etat d'un critere a droite : coche, ou qui l'a fait (camp), ou les deux camps.
@@ -503,48 +262,15 @@ local function DetailPerso(p)
     return table.concat(morceaux, "  ")
 end
 
--- Les categories pour une portee, chacune ouvre sa page.
-local function LignesDeCategories(page, i, y, portee)
-    for _, cat in ipairs(NS.categories) do
-        if not (cat.Absente and cat.Absente()) or cat.cle == "quetes" or cat.cle == "objets" then
-            local r = calcul.Resultat(cat.cle, portee)
-            local cle = cat.cle
-            local o = { icone = cat.icone, texte = cat.nom(),
-                auClic = function() if F.w then F.PoserPortee(portee) F.w.page = cle F.Defiler() F.Rendre() end end }
-            if r then o.fait, o.total = r.fait, r.total
-            else o.fait, o.total, o.texteBarre, o.droite = 0, 1, (cat.Absente and cat.Absente()) and T("sans QuestieDB", "no QuestieDB") or T("en préparation", "preparing"), "" end
-            if r and r.total == 0 then o.texteBarre, o.droite = T("rien à faire", "nothing to do"), "" end
-            i = i + 1
-            y = Poser(page, i, y, o)
-        end
-    end
-    return i, y
-end
-
-local function Attente(page, nn, y)
-    local attente = {}
-    for _, cat in ipairs(NS.categories) do
-        if cat.Pret and not cat.Pret() and not (cat.Absente and cat.Absente()) then
-            table.insert(attente, string.format("%s %d %%", cat.nom(), math.floor(((cat.Progres and cat.Progres()) or 0) * 100)))
-        end
-    end
-    if #attente > 0 then
-        nn = nn + 1
-        y = Note(page, nn, y, T("En préparation : ", "Preparing : ") .. table.concat(attente, "   "))
-    end
-    return nn, y
-end
-
--- Une page des hauts faits : titre, explication, zone (et ses boutons).
 -- ---------------------------------------------------------------------------
 -- Les pages en cartes : UNE seule carte et UNE seule grille partout.
 --   grille : 3 cartes par rangee au plus, toutes de la meme largeur (un
 --            tiers) ; une ou deux cartes gardent cette largeur ;
 --   carte  : une image ronde de 32 en haut a gauche (portrait dans son
 --            cercle de classe, anneau d'avancement, ou icone dans l'anneau
---            dore), alignee sur le haut du nom ; ligne principale (12) et
---            valeur a droite (12) ; sous-ligne (10) ; barre pleine largeur
---            dessous si la carte en a une ;
+--            dore), alignee sur le haut du nom ; ligne principale, valeur a
+--            droite et sous-ligne a la seule taille du corps ; barre pleine
+--            largeur dessous si la carte en a une ;
 --   marges : 10 partout, 10 entre les cartes, titres de section de la suite.
 --   couleur des barres et anneaux : vert a 100 % ; pour un personnage, la
 --            couleur de sa classe ; sinon par paliers (rouge, orange, or,
@@ -582,11 +308,13 @@ local function Fabrique(z)
     -- L'icone ronde dans l'anneau dore, de la taille du cercle d'un portrait.
     f.rond = C.Pastille(f, 30)
     f.rond:SetPoint("CENTER", f, "TOPLEFT", PAD + IMAGE / 2, -(PAD + IMAGE / 2))
-    f.droite = C.Texte(f, "GameFontHighlight", C.BLANC, "RIGHT")
+    -- Une seule police de corps dans la carte (nom, valeur, sous-ligne) :
+    -- la classe « corps » de la charte la met a sa taille (voir Carte).
+    f.droite = C.Texte(f, "GameFontHighlightSmall", C.BLANC, "RIGHT")
     f.droite:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -(PAD + 2))
     f.pastille = C.Pastille(f, 20)
     f.pastille:SetPoint("RIGHT", f.droite, "LEFT", -6, 0)
-    f.nom = C.Texte(f, "GameFontHighlight", C.BLANC)
+    f.nom = C.Texte(f, "GameFontHighlightSmall", C.BLANC)
     f.nom:SetPoint("TOPLEFT", f, "TOPLEFT", X_TEXTE, -(PAD + 2))
     f.nom:SetPoint("RIGHT", f.droite, "LEFT", -10, 0)
     f.sous = C.Texte(f, "GameFontHighlightSmall", C.GRIS)
@@ -596,6 +324,9 @@ local function Fabrique(z)
     f.barre:SetStatusBarTexture("Interface\\PaperDollInfoFrame\\UI-Character-Skills-Bar")
     f.barre:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -(PAD + IMAGE + 8))
     f.barre:SetPoint("RIGHT", f, "RIGHT", -PAD, 0)
+    -- La carte est sombre (roche) sur les deux fonds : l'encre du parchemin
+    -- ne la touche pas, elle est encree comme un fond sombre (voir Carte).
+    f.sansEncre = true
     return f
 end
 
@@ -664,10 +395,21 @@ local function Carte(page, x, y, l, o, h)
     f.pastille:SetShown(o.points == true)
     f.barre:SetShown(o.barre ~= nil)
     if o.barre then C.PoserBarre(f.barre, o.barre, o.couleurBarre) end
-    f:SetScript("OnClick", o.auClic or function() end)
-    C.Survol(f, o.survol)
+    -- Une carte sans action ni infobulle ne s'allume pas et la manette ne
+    -- s'y arrete pas : seule une carte qui fait quelque chose y invite.
+    f:SetScript("OnClick", o.auClic or (o.survol and function() end) or nil)
+    if o.auClic or o.survol then
+        C.Survol(f, o.survol)
+    else
+        f:SetScript("OnEnter", nil)
+        f:SetScript("OnLeave", nil)
+    end
     f.actif = o.actif or nil
     C.Teinter(f)
+    -- Textes de la carte : la meme police et la meme taille de corps partout
+    -- (nom de personnage au gabarit des noms), couleurs du fond sombre.
+    local charte = NS.charte
+    if charte and charte.Encrer then pcall(charte.Encrer, f, false, true) end
     return f
 end
 
@@ -693,7 +435,8 @@ end
 
 local function Titre2(page, texte, y)
     local t = Reserves(page).titre.Prendre(page.zone)
-    if y > 0 then y = y + 6 end
+    -- Meme ecart avant un titre que les rubriques de la suite (O.Section).
+    if y > 0 then y = y + 8 end
     return C.PoserTitre(t, texte, 0, y, page.zone:GetWidth(), page.zone)
 end
 
@@ -706,7 +449,7 @@ local function Note2(page, nn, texte, y)
         n:SetWordWrap(false)
         page.notes[nn] = n
     end
-    -- Texte explicatif : sa police (la charte le met a 40 %), au retrait des
+    -- Texte explicatif : sa police (la charte le met a 50 %), au retrait des
     -- explications de la suite (16), comme l'explication sous le titre.
     n:SetFontObject("GameFontDisableSmall")
     n:ClearAllPoints()
@@ -900,7 +643,7 @@ local function RendrePerso(page)
     y = Titre2(page, T("Catégories", "Categories"), y)
     y = Grille(page, y, CartesDeCategories(portee))
     if moi then
-        y = Titre2(page, T("Autour de toi, ce qui reste à faire", "Around you, what is left"), y)
+        y = Titre2(page, T("Autour de vous, ce qui reste à faire", "Around you, what is left"), y)
         local carte, zone = IciMaintenant()
         local liste = {}
         local function Pas(x) return x.e.fait < x.e.total end
@@ -1015,7 +758,9 @@ local function AvantObjectifs(page, O)
         local portee = PorteePerso()
         local p = portee and persos.Par(portee:match("^perso:(.+)$"))
         local api = _G.QuestCoreAPI
-        if p and api and api.GuiderNiveau then pcall(api.GuiderNiveau, NiveauVise(portee, p)) end
+        if p and api and api.GuiderNiveau and not pcall(api.GuiderNiveau, NiveauVise(portee, p)) then
+            NS.Dire(T("QuestCore n'a pas pu lancer le guidage.", "QuestCore could not start the guidance."))
+        end
     end)
     page.bGuiderNiveau:SetHeight(18)
     page.bGuiderNiveau:SetPoint("TOPRIGHT", page.cadre, "TOPRIGHT", -10, 0)
@@ -1025,7 +770,7 @@ local function RendreObjectifs(page)
     local portee = PorteePerso()
     local p = portee and persos.Par(portee:match("^perso:(.+)$"))
     page.t1:SetText(T("Objectifs et parcours", "Goals and routes"))
-    page.intro:SetText(T("Ce que tu vises, estimé à ton rythme réel ; ce que QuestCore et CraftCore suivent déjà.",
+    page.intro:SetText(T("Ce que vous visez, estimé à votre rythme réel ; ce que QuestCore et CraftCore suivent déjà.",
         "What you aim for, estimated at your real pace ; what QuestCore and CraftCore already track."))
     local moi = p and p.cle == NS.ClePersonnage()
     local api = _G.QuestCoreAPI
@@ -1066,14 +811,14 @@ local function RendreObjectifs(page)
         table.sort(zones, function(a, b) return (a.e.total - a.e.fait) > (b.e.total - b.e.fait) end)
         local source
         if e.secondes and e.source then source = string.format(T("rythme de %s", "%s's pace"), e.source)
-        elseif e.secondes then source = T("ton rythme mesuré", "your measured pace")
+        elseif e.secondes then source = T("votre rythme mesuré", "your measured pace")
         else source = T("rythme pas encore mesuré", "pace not measured yet") end
         y = Grille(page, y, {
             { anneau = { v = v, couleur = Couleur(v, portee), texte = tostring(cible) }, nom = string.format(T("Niveau %d", "Level %d"), cible),
               sous = source, droite = e.secondes and Duree(e.secondes) or "?" },
             { icone = "Interface\\Icons\\INV_Misc_Book_07", nom = T("Il manque", "Missing"), sous = string.format(T("du niveau %d au niveau %d", "from level %d to %d"), p.niveau or 1, cible),
               droite = NS.Nombre(e.xp) .. " XP" },
-            { icone = "Interface\\Icons\\INV_Misc_Book_08", nom = T("Quêtes de ton niveau", "Quests of your level"),
+            { icone = "Interface\\Icons\\INV_Misc_Book_08", nom = T("Quêtes de votre niveau", "Quests of your level"),
               sous = zones[1] and string.format("%s (%d)", zones[1].e.nom, zones[1].e.total - zones[1].e.fait) or "-", droite = tostring(nq),
               auClic = zones[1] and function() F.Aller("quetes", "zones", zones[1].e.cle, portee) end or nil },
         })
@@ -1083,22 +828,35 @@ local function RendreObjectifs(page)
     local objectifs = {}
     for k, o in pairs(F.Objectifs(portee)) do
         local cat, sous, element = Morceaux(k)
-        local r = calcul.Resultat(cat, portee)
+        local c = cat and calcul.Categorie(cat)
+        local r = c and calcul.Resultat(cat, portee)
         local e = r and Trouver(r, sous, element)
-        table.insert(objectifs, { cat = cat, sous = sous, element = element, e = e, depuis = type(o) == "table" and o.depuis or 0 })
+        -- Disparu : la categorie n'existe plus (ou n'a plus de liste), ou sa
+        -- liste est prete mais n'a plus cet element. Il reste supprimable.
+        local disparu = (not c) or (c.Absente and c.Absente()) or (r ~= nil and e == nil)
+        table.insert(objectifs, { cle = k, cat = cat, sous = sous, element = element, e = e, disparu = disparu,
+            depuis = type(o) == "table" and o.depuis or 0 })
     end
     table.sort(objectifs, function(a, b) return (a.depuis or 0) > (b.depuis or 0) end)
     if #objectifs == 0 then
         nn = nn + 1
-        y = Note2(page, nn, T("Ouvre un élément d'une catégorie, puis Suivre.", "Open an element of a category, then Track."), y)
+        y = Note2(page, nn, T("Ouvrez un élément d'une catégorie, puis Suivre.", "Open an element of a category, then Track."), y)
     end
     local liste = {}
     for _, x in ipairs(objectifs) do
-        local cat = calcul.Categorie(x.cat)
+        local cat = x.cat and calcul.Categorie(x.cat)
         local vO = x.e and x.e.total > 0 and x.e.fait / x.e.total or 0
-        table.insert(liste, { icone = (x.e and x.e.icone) or (cat and cat.icone), nom = x.e and x.e.nom or T("En préparation", "Preparing"),
-            sous = cat and cat.nom() or "", droite = (x.e and vO >= 1) and T("Fini !", "Done !") or (x.e and string.format(T("encore %d", "%d left"), x.e.total - x.e.fait) or ""),
-            barre = vO, couleurBarre = Couleur(vO, portee), auClic = function() F.Aller(x.cat, x.sous, x.element, portee) end })
+        if x.disparu then
+            -- Un objectif dont l'element a disparu : sa carte le retire du suivi.
+            local cle = x.cle
+            table.insert(liste, { icone = cat and cat.icone, desature = true, nom = T("Élément disparu", "Missing element"),
+                sous = T("Clic : ne plus suivre", "Click : stop tracking"),
+                auClic = function() F.Objectifs(portee)[cle] = nil F.Rendre() end })
+        else
+            table.insert(liste, { icone = (x.e and x.e.icone) or (cat and cat.icone), nom = x.e and x.e.nom or T("En préparation", "Preparing"),
+                sous = cat and cat.nom() or "", droite = (x.e and vO >= 1) and T("Fini !", "Done !") or (x.e and string.format(T("encore %d", "%d left"), x.e.total - x.e.fait) or ""),
+                barre = vO, couleurBarre = Couleur(vO, portee), auClic = function() F.Aller(x.cat, x.sous, x.element, portee) end })
+        end
     end
     y = Grille(page, y, liste)
     -- 3. Mes parcours : ce que QuestCore et CraftCore suivent (personnage connecte).
@@ -1178,11 +936,11 @@ end
 -- Ce que compte une sous-categorie, dit sur sa carte.
 local AIDES = {
     quetes = { zones = { "quêtes par zone", "quests by zone" }, suites = { "suites menées au bout", "chains completed" },
-        themes = { "quêtes de classe, métier, fête", "class, profession, holiday quests" }, camps = { "quêtes par camp", "quests by side" } },
+        themes = { "classe, métier, fête", "class, trade, holiday" }, camps = { "quêtes par camp", "quests by side" } },
     donjons = { donjons = { "boss, rares et quêtes", "bosses, rares and quests" }, raids = { "boss, rares et quêtes", "bosses, rares and quests" } },
     metiers = { principaux = { "paliers et recettes", "ranks and recipes" }, secondaires = { "paliers et recettes", "ranks and recipes" } },
     races = { classes = { "paliers de niveau 10 à 60", "level steps 10 to 60" }, races = { "paliers de niveau 10 à 60", "level steps 10 to 60" },
-        combinaisons = { "race et classe au niveau maximum", "race and class at max level" } },
+        combinaisons = { "race et classe au niveau max", "race and class at max level" } },
     jcj = { jcj = { "rangs et champs de bataille", "ranks and battlegrounds" } },
     heritage = { arbres = { "paliers d'héritage", "legacy steps" } },
     exploration = { "zones et lieux découverts", "zones and places discovered" },
@@ -1332,8 +1090,9 @@ local function RendreCategorie(page, cat)
             local cle = s.cle
             local vS = s.total > 0 and s.fait / s.total or 0
             local aide = AideDe(cat.cle, s.cle)
+            -- Le compte a droite du nom, ce qu'il compte dessous : une ligne chacun.
             table.insert(liste, { anneau = { v = vS, couleur = Couleur(vS, portee) }, nom = s.nom,
-                sous = NS.Nombre(s.fait) .. " / " .. NS.Nombre(s.total) .. (aide and ("   " .. aide) or ""),
+                droite = NS.Nombre(s.fait) .. " / " .. NS.Nombre(s.total), sous = aide or "",
                 auClic = function() nav.sous, nav.element, nav.page = cle, nil, 1 F.Defiler() F.Rendre() end })
         end
         y = Grille(page, y, liste)
@@ -1385,6 +1144,8 @@ end
 local function PageCategorie(cat)
     return { cle = cat.cle, icone = cat.icone, libelle = function() return cat.nom() end,
         construire = function(page, O)
+            -- Les outils de la page servent aussi aux controles poses au rendu.
+            page.O = O
             page.t1 = O.Section()
             page.t1:SetWordWrap(false)
             page.bSuivre = O.Bouton(page.cadre, 90, function()
@@ -1395,7 +1156,9 @@ local function PageCategorie(cat)
             page.bSuivre:SetPoint("TOPRIGHT", page.cadre, "TOPRIGHT", -10, 0)
             page.bGuider = O.Bouton(page.cadre, 90, function()
                 local api = _G.QuestCoreAPI
-                if api and api.GuiderQuetes and page.idsAGuider then pcall(api.GuiderQuetes, page.idsAGuider) end
+                if api and api.GuiderQuetes and page.idsAGuider and not pcall(api.GuiderQuetes, page.idsAGuider) then
+                    NS.Dire(T("QuestCore n'a pas pu lancer le guidage.", "QuestCore could not start the guidance."))
+                end
             end)
             page.bGuider:SetHeight(18)
             page.intro = O.Detail(18)
@@ -1511,7 +1274,13 @@ local function PageSuite()
         libelle = function() return T("La suite", "The suite") end,
         construire = function(page, O)
             page.t1 = O.Section()
-            page.intro = O.Detail(70)
+            -- Explications d'une ligne chacune (jamais de texte sur deux lignes).
+            page.intro = O.Detail(18)
+            page.intro:SetWordWrap(false)
+            page.intro2 = O.Detail(18)
+            page.intro2:SetWordWrap(false)
+            page.intro3 = O.Detail(18)
+            page.intro3:SetWordWrap(false)
             page.t2 = O.Texte(20)
             page.rLien = O.Rangee(28)
             local e = CreateFrame("EditBox", nil, page.rLien, "InputBoxTemplate")
@@ -1528,12 +1297,17 @@ local function PageSuite()
             end)
             e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
             table.insert(page.focus, e)
-            page.aide = O.Detail(30)
+            page.aide = O.Detail(18)
+            page.aide:SetWordWrap(false)
         end,
         rendre = function(page)
             page.t1:SetText("Forever SagaCore")
-            page.intro:SetText(T("GloryCore fait partie de Forever SagaCore, une suite d'add-ons pour WoW Forever : fabrications et métiers (CraftCore), quêtes et trajets (QuestCore), carte et services (MapCore), héritage (LegacyCore). Installés ensemble, ils partagent la même fenêtre, les mêmes réglages et la même manette, et GloryCore lit leurs relevés.",
-                "GloryCore is part of Forever SagaCore, a suite of add-ons for WoW Forever : crafting and professions (CraftCore), quests and routes (QuestCore), map and services (MapCore), legacy (LegacyCore). Installed together, they share one window, the same settings and the same gamepad controls, and GloryCore reads their records."))
+            page.intro:SetText(T("GloryCore fait partie de Forever SagaCore, une suite d'add-ons pour WoW Forever :",
+                "GloryCore is part of Forever SagaCore, a suite of add-ons for WoW Forever :"))
+            page.intro2:SetText(T("CraftCore (métiers), QuestCore (quêtes et trajets), MapCore (carte et services), LegacyCore (héritage).",
+                "CraftCore (professions), QuestCore (quests and routes), MapCore (map and services), LegacyCore (legacy)."))
+            page.intro3:SetText(T("Ensemble, ils partagent fenêtre, réglages et manette, et GloryCore lit leurs relevés.",
+                "Together, they share one window, settings and gamepad, and GloryCore reads their records."))
             page.t2:SetText(T("Retrouvez la suite complète sur CurseForge :", "Get the complete suite on CurseForge :"))
             page.rLien.nom:SetText("")
             page.aide:SetText(T("Cliquez sur l'adresse, puis Ctrl+C (Cmd+C sur Mac) pour la copier.", "Click the address, then Ctrl+C (Cmd+C on Mac) to copy it."))

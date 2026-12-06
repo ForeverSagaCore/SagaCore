@@ -18,7 +18,10 @@ local LARGEUR, HAUTEUR = 1060, 740
 local LARGEUR_MENU = 170
 local ECART_MENU = 14
 local HAUTEUR_LIGNE = 20
-local RETRAIT = 16
+-- Retrait d'un niveau et espace avant une section : ceux de la charte.
+local RETRAIT = (NS.charte and NS.charte.RETRAIT) or 16
+-- Espace sous une ligne : le meme sur toutes les pages.
+local ESPACE_LIGNE = 4
 local TAILLE_PORTRAIT = 30
 
 local cadre
@@ -37,7 +40,7 @@ fen.PAGES = PAGES
 -- Les memes couleurs et polices que QuestCore et CraftCore (et donc les
 -- memes encres sur le parchemin) : titres en or, texte en blanc, ce qui est
 -- acquis en vert, le secondaire en gris clair, le verrouille en gris.
-local ESPACE_SECTION = 14
+local ESPACE_SECTION = (NS.charte and NS.charte.ESPACE_SECTION) or 14
 local GRIS = { 0.6, 0.6, 0.6 }
 local SECONDAIRE = { 0.8, 0.8, 0.8 }
 local OR = { 1, 0.82, 0 }
@@ -102,15 +105,8 @@ local function Ligne(contenu, index)
     NS.charte.PoliceStable(l.gauche)
     l.detail = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     l.detail:SetJustifyH("LEFT")
-    l.detail:SetWordWrap(true)
-    -- Bandeau leger derriere un titre de categorie.
-    l.bandeau = l:CreateTexture(nil, "BACKGROUND")
-    l.bandeau:SetPoint("TOPLEFT", l, "TOPLEFT", 0, 0)
-    l.bandeau:SetPoint("BOTTOMRIGHT", l, "BOTTOMRIGHT", 0, 2)
-    l.bandeau:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-    l.bandeau:SetBlendMode("ADD")
-    l.bandeau:SetAlpha(0.35)
-    l.bandeau:Hide()
+    -- Jamais sur deux lignes : un texte trop long est coupe, pas replie.
+    l.detail:SetWordWrap(false)
     -- Portrait d'un personnage, dans son cadre.
     l.cadreVisage = l:CreateTexture(nil, "BORDER")
     l.cadreVisage:SetSize(34, 34)
@@ -124,8 +120,9 @@ local function Ligne(contenu, index)
     return l
 end
 
--- options : retrait, icone, texte, couleur, droite, couleurDroite, detail,
--- police, desature, survol
+-- options : retrait, icone, texte, couleur, perso (le texte est un nom de
+-- personnage), droite, couleurDroite, detail, police (explication
+-- seulement), desature, survol
 local function Poser(contenu, index, y, o)
     local l = Ligne(contenu, index)
     l:ClearAllPoints()
@@ -145,7 +142,6 @@ local function Poser(contenu, index, y, o)
     l.filet:ClearAllPoints()
     l.filet:SetPoint("BOTTOMLEFT", l, "BOTTOMLEFT", x, 0)
     l.filet:SetPoint("BOTTOMRIGHT", l, "BOTTOMRIGHT", -8, 0)
-    l.bandeau:SetShown(o.bandeau == true)
     l.cadreVisage:Hide()
     l.visage:Hide()
     if o.visage then
@@ -172,16 +168,17 @@ local function Poser(contenu, index, y, o)
     l.gauche:ClearAllPoints()
     l.gauche:SetPoint("TOPLEFT", l, "TOPLEFT", x, -4)
     l.gauche:SetPoint("RIGHT", l.droite, "LEFT", -8, 0)
-    -- Une note peut passer a la ligne ; un nom reste sur une ligne.
-    l.gauche:SetWordWrap(o.multi == true)
+    -- Toujours sur une ligne.
+    l.gauche:SetWordWrap(false)
     l.gauche:SetText(o.texte or "")
     local c = o.couleur or BLANC
     l.gauche:SetTextColor(c[1], c[2], c[3])
-    -- Couleur de classe : la vraie, jamais encree (le pretre reste blanc),
-    -- cernee d'un trait fin et sans ombre pour se lire sur le parchemin.
+    -- Couleur de classe : la vraie, jamais encree (le pretre reste blanc).
+    -- Seul un nom de personnage prend la police de nom ; un nom de classe
+    -- garde celle du corps, comme les metiers de la meme liste.
     l.gauche.couleurPropre = c.classe or nil
-    l.gauche.nomDePerso = c.classe or nil
-    if c.classe then NomLisible(l.gauche) end
+    l.gauche.nomDePerso = (c.classe and o.perso) or nil
+    if c.classe and o.perso then NomLisible(l.gauche) end
     if l.colNom then l.colNom:Hide() l.colNiv:Hide() l.colTemps:Hide() end
     l.droite:SetText(o.droite or "")
     local cd = o.couleurDroite or GRIS
@@ -189,7 +186,6 @@ local function Poser(contenu, index, y, o)
     local hauteur = HAUTEUR_LIGNE
     if o.section and NS.charte.TitreDeSection(l.gauche, l.filet) then hauteur = HAUTEUR_LIGNE + 6 end
     if o.couleurTitre then l.gauche:SetTextColor(o.couleurTitre[1], o.couleurTitre[2], o.couleurTitre[3]) end
-    if o.multi then hauteur = math.max(HAUTEUR_LIGNE, (l.gauche:GetStringHeight() or 12) + 8) end
     if o.detail then
         l.detail:ClearAllPoints()
         l.detail:SetPoint("TOPLEFT", l, "TOPLEFT", x, -(HAUTEUR_LIGNE - 2))
@@ -198,7 +194,7 @@ local function Poser(contenu, index, y, o)
         local cdet = o.couleurDetail or SECONDAIRE
         l.detail:SetTextColor(cdet[1], cdet[2], cdet[3])
         l.detail:Show()
-        hauteur = hauteur + math.max(12, l.detail:GetStringHeight() or 12) + 2
+        hauteur = hauteur + 14
     else
         l.detail:Hide()
     end
@@ -213,9 +209,18 @@ local function Poser(contenu, index, y, o)
 end
 
 -- Titre de section : comme QuestCore, en or, souligne d'un filet.
-local function Titre(contenu, index, y, texte, bandeau)
+local function Titre(contenu, index, y, texte)
     if y > 0 then y = y + ESPACE_SECTION end
-    return Poser(contenu, index, y, { texte = texte, section = true, filet = true, apres = 6, bandeau = bandeau })
+    return Poser(contenu, index, y, { texte = texte, section = true, filet = true, apres = 6 })
+end
+
+-- L'explication sous un titre : une ligne, police d'explication (noir a
+-- 50 % sur le parchemin, posee par la charte), comme QuestCore.
+local function Explication(contenu, index, y, texte)
+    index = index + 1
+    y = Poser(contenu, index, y, { texte = texte, police = "GameFontDisableSmall", couleur = SECONDAIRE,
+        apres = ESPACE_LIGNE })
+    return index, y
 end
 
 local function NomDeClasse(jeton)
@@ -238,11 +243,7 @@ local DessinerArbres, PoserVisage, ViderContenu
 -- un carre par talent, bien espaces, son rang dans une case sombre bordee
 -- d'or au coin, une fine fleche quand un talent en ouvre un autre. Tout
 -- tient sur un ecran, sans defiler.
-local TAILLE_MAX, ECART_ARBRES = 44, 24
-local ESPACE = 1.8           -- pas entre deux talents, en tailles de talent (comme le jeu)
-local COULEUR_FLECHE = { 0.30, 0.27, 0.23, 1 }
-local VERT_VALIDE = { 0.18, 0.62, 0.24 }
-local GRIS_CADRE = 0.62
+local ECART_ARBRES = 24
 
 -- Les cadres de talents du jeu (carre a coins coupes, ou octogone d'un
 -- choix), s'ils existent dans ce client.
@@ -257,129 +258,6 @@ local function Atlas(forme, etat)
     local nom = "talents-node-" .. forme .. "-" .. etat
     if atlasVus[nom] == nil then atlasVus[nom] = AtlasExiste(nom) end
     return atlasVus[nom] and nom or nil
-end
-
--- Un lien : un trait, et une pointe pleine faite de traits de plus en plus
--- courts.
-local POINTE = 7
-local function Lien(contenu, rang)
-    contenu.liens = contenu.liens or {}
-    local l = contenu.liens[rang]
-    if l then return l end
-    if not contenu.CreateLine then return nil end
-    l = { trait = contenu:CreateLine(nil, "ARTWORK"), pointe = {} }
-    for i = 0, POINTE do l.pointe[i] = contenu:CreateLine(nil, "ARTWORK") end
-    contenu.liens[rang] = l
-    return l
-end
-local function CacherLien(l)
-    l.trait:Hide()
-    for _, t in pairs(l.pointe) do t:Hide() end
-end
-
-local function Case(contenu, rang)
-    contenu.cases = contenu.cases or {}
-    local c = contenu.cases[rang]
-    if c then return c end
-    c = CreateFrame("Button", nil, contenu)
-    c:SetFrameLevel(contenu:GetFrameLevel() + 2)
-    c.fond = c:CreateTexture(nil, "BACKGROUND")
-    c.fond:SetAllPoints()
-    c.fond:SetColorTexture(0, 0, 0, 1)
-    c.icone = c:CreateTexture(nil, "ARTWORK")
-    c.icone:SetAllPoints()
-    c.icone:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    c.cadre = c:CreateTexture(nil, "OVERLAY", nil, -1)
-    c.bord = c:CreateTexture(nil, "BORDER")
-    c.bord:SetPoint("TOPLEFT", -2, 2)
-    c.bord:SetPoint("BOTTOMRIGHT", 2, -2)
-    -- Le rang, dans sa case au coin : fond sombre, fin liseré dore, coins
-    -- arrondis, chiffres blancs.
-    local okB, case = pcall(CreateFrame, "Frame", nil, c, "BackdropTemplate")
-    if not okB then case = CreateFrame("Frame", nil, c) end
-    case:SetFrameLevel(c:GetFrameLevel() + 3)
-    if case.SetBackdrop then
-        case:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-            edgeSize = 8, insets = { left = 2, right = 2, top = 2, bottom = 2 } })
-        case:SetBackdropColor(0.03, 0.03, 0.03, 0.95)
-        case:SetBackdropBorderColor(0.62, 0.50, 0.28, 1)
-    end
-    c.caseRang = case
-    -- Les chiffres sur un calque a part, au-dessus du fond de la case.
-    local texte = CreateFrame("Frame", nil, case)
-    texte:SetAllPoints()
-    texte:SetFrameLevel(case:GetFrameLevel() + 2)
-    c.rang = texte:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    c.rang:SetPoint("CENTER", case, "CENTER", 0, 0)
-    c.rang:SetShadowOffset(1, -1)
-    c.rang:SetShadowColor(0, 0, 0, 1)
-    c:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-    c:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    contenu.cases[rang] = c
-    return c
-end
-
--- Taille d'un talent : tout son decor suit.
-local function Dimensionner(c, n)
-    if c.taille == n then return end
-    c.taille = n
-    c:SetSize(n, n)
-    local d = math.floor(n * 0.15 + 0.5)
-    c.cadre:ClearAllPoints()
-    c.cadre:SetPoint("TOPLEFT", -d, d)
-    c.cadre:SetPoint("BOTTOMRIGHT", d, -d)
-    -- La case du rang deborde du coin bas droit, comme dans le jeu.
-    c.caseRang:SetSize(math.max(30, math.floor(n * 0.86)), math.max(20, math.floor(n * 0.58)))
-    c.caseRang:ClearAllPoints()
-    c.caseRang:SetPoint("BOTTOMRIGHT", c, "BOTTOMRIGHT", math.floor(n * 0.36 + 0.5), -math.floor(n * 0.28 + 0.5))
-    local police = c.rang:GetFont()
-    if police then c.rang:SetFont(NS.Police(police), math.max(12, math.floor(n * 0.37 + 0.5)), "") end
-end
-
-local function TitreDArbre(contenu, rang)
-    contenu.titresArbres = contenu.titresArbres or {}
-    local t = contenu.titresArbres[rang]
-    if t then return t end
-    t = contenu:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    t:SetJustifyH("CENTER")
-    contenu.titresArbres[rang] = t
-    return t
-end
-
--- Une fleche de la case `depuis` a la case `vers`, bord a bord.
-local function Fleche(l, depuis, vers, actif)
-    CacherLien(l)
-    local x1, y1 = depuis.gx, depuis.gy
-    local x2, y2 = vers.gx, vers.gy
-    local p1, p2, ux, uy
-    if y1 == y2 then
-        if x2 > x1 then p1, p2, ux, uy = "RIGHT", "LEFT", 1, 0 else p1, p2, ux, uy = "LEFT", "RIGHT", -1, 0 end
-    elseif x1 == x2 then
-        if y2 > y1 then p1, p2, ux, uy = "BOTTOM", "TOP", 0, -1 else p1, p2, ux, uy = "TOP", "BOTTOM", 0, 1 end
-    else
-        return
-    end
-    local k = actif and { VERT_VALIDE[1], VERT_VALIDE[2], VERT_VALIDE[3], 1 } or COULEUR_FLECHE
-    local marge = 3
-    -- Le trait, jusqu'a la base de la pointe.
-    l.trait:SetThickness(2)
-    l.trait:SetColorTexture(k[1], k[2], k[3], k[4])
-    l.trait:SetStartPoint(p1, depuis, ux * marge, uy * marge)
-    l.trait:SetEndPoint(p2, vers, -ux * (marge + POINTE), -uy * (marge + POINTE))
-    l.trait:Show()
-    -- La pointe : des traits perpendiculaires, du plus large au plus court.
-    local px, py = -uy, ux
-    for i = 0, POINTE do
-        local t = l.pointe[i]
-        local recul = marge + i
-        local demi = (POINTE - i) * 4 / POINTE + 0.5
-        local cx, cy = -ux * recul, -uy * recul
-        t:SetThickness(1.5)
-        t:SetColorTexture(k[1], k[2], k[3], k[4])
-        t:SetStartPoint(p2, vers, cx + px * demi, cy + py * demi)
-        t:SetEndPoint(p2, vers, cx - px * demi, cy - py * demi)
-        t:Show()
-    end
 end
 
 -- La charte des talents de la suite (ClassCore) : cadres carres du jeu
@@ -604,11 +482,14 @@ NS.DessinerArbres = function(...) return DessinerArbres(...) end
 
 local function RendreArbres(contenu, p, index, y)
     local releve = p.releve
-    -- Toujours les memes trois lignes en tete, quel que soit le personnage :
-    -- passer de l'un a l'autre ne fait rien bouger.
+    -- Toujours les memes lignes en tete (titre, explication, niveau, points),
+    -- quel que soit le personnage : passer de l'un a l'autre ne fait rien bouger.
     local debloque = (p.niveau or 0) >= NS.base.NIVEAU_HERITAGE
     index = index + 1
     y = Titre(contenu, index, y, L.NAV_TREES)
+    local ligneTitre = contenu.lignes[index]
+    index, y = Explication(contenu, index, y, releve and releve.quand and string.format(L.READ_ON, releve.quand)
+        or ((p.cle == NS.ClePersonnage()) and L.NO_DATA_HERE or L.NO_DATA_OTHER))
     index = index + 1
     y = Poser(contenu, index, y, { texte = debloque and string.format(L.UNLOCKED_LEVEL, p.niveau or 0)
         or string.format(L.LOCKED_LEVEL, NS.base.NIVEAU_HERITAGE, p.niveau or 0), couleur = debloque and VERT or BLANC })
@@ -623,8 +504,7 @@ local function RendreArbres(contenu, p, index, y)
         droite = string.format(L.POINTS_FREE, disponibles or 0),
         couleurDroite = (disponibles or 0) > 0 and VERT or GRIS })
     -- Des points a depenser, sur le personnage connecte : la fenetre du jeu,
-    -- au bout de la ligne des points (rien ne se decale).
-    local ligne = contenu.lignes[index]
+    -- sur la ligne du titre de la page, a droite (rien ne se decale).
     if not contenu.boutonHeritage then
         local b = CreateFrame("Button", nil, contenu, "UIPanelButtonTemplate")
         b:SetHeight(20)
@@ -641,7 +521,8 @@ local function RendreArbres(contenu, p, index, y)
     bouton:SetText(L.OPEN_LEGACY)
     bouton:SetWidth((bouton:GetTextWidth() or 120) + 30)
     bouton:ClearAllPoints()
-    bouton:SetPoint("RIGHT", ligne.droite, "LEFT", -12, 0)
+    bouton:SetPoint("RIGHT", ligneTitre, "RIGHT", -6, 2)
+    bouton:SetFrameLevel(ligneTitre:GetFrameLevel() + 2)
     local moi = p.cle == NS.ClePersonnage()
     bouton:SetShown((disponibles or 0) > 0)
     bouton:SetEnabled(moi)
@@ -655,14 +536,11 @@ local function RendreArbres(contenu, p, index, y)
     -- Au clic de souris : un bouton securise du jeu pose par-dessus, qui
     -- clique le bouton Heritage du micro-menu, exactement comme le jeu.
     if NS.PoserHeritageSecurise then NS.PoserHeritageSecurise(bouton, moi and (disponibles or 0) > 0) end
-    index = index + 1
-    y = Poser(contenu, index, y, { texte = releve and releve.quand and string.format(L.READ_ON, releve.quand)
-        or ((p.cle == NS.ClePersonnage()) and L.NO_DATA_HERE or L.NO_DATA_OTHER), couleur = SECONDAIRE, apres = 4 })
     if #arbres == 0 then return index, y end
     -- Les arbres, comme dans le jeu : chaque talent a sa place (colonne et
     -- rangee), les trois cote a cote.
     index = index + 1
-    y = Titre(contenu, index, y, L.TREES_TITLE, true)
+    y = Titre(contenu, index, y, L.TREES_TITLE)
     y = DessinerArbres(contenu, releve.arbres, y + 4, disponibles)
     return index, y
 end
@@ -684,11 +562,13 @@ end
 local function Hex(c) return string.format("|cff%02x%02x%02x", math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255)) end
 
 -- Tous ceux qui avancent : le nom a la couleur de sa classe, la valeur en
--- clair. "Paltank 70   Elo 50"
+-- clair. "Paltank 70   Elo 50   +2" : les trois plus avances, puis combien
+-- d'autres, pour tenir sur une ligne.
+local AVANCEES_MAX = 3
 local function Avancees(tous, gabarit)
     local morceaux = {}
     for k, t in ipairs(tous or {}) do
-        if k > 6 then table.insert(morceaux, "...") break end
+        if k > AVANCEES_MAX then table.insert(morceaux, "+" .. (#tous - AVANCEES_MAX)) break end
         table.insert(morceaux, string.format(gabarit, Hex(CouleurDeClasse(t.classe)) .. NS.NomCourt(t.cle) .. "|r",
             "|cffffd100" .. t.valeur .. "|r"))
     end
@@ -705,10 +585,9 @@ local function RendreDefis(contenu, index, y)
     local d = NS.base.Defis()
     index = index + 1
     y = Titre(contenu, index, y, L.NAV_CHALLENGES)
+    index, y = Explication(contenu, index, y, L.CHALLENGES_NOTE)
     index = index + 1
-    y = Poser(contenu, index, y, { texte = L.CHALLENGES_NOTE, couleur = SECONDAIRE, multi = true, apres = 4 })
-    index = index + 1
-    y = Titre(contenu, index, y, L.CHALLENGES_CLASSES, true)
+    y = Titre(contenu, index, y, L.CHALLENGES_CLASSES)
     for _, c in ipairs(d.classes) do
         local morceaux = {}
         for _, pal in ipairs(c.paliers) do table.insert(morceaux, Palier(pal.fait, pal.palier, c.meilleur and c.meilleur.niveau)) end
@@ -734,7 +613,7 @@ local function RendreDefis(contenu, index, y)
         y = Poser(contenu, index, y, { retrait = RETRAIT, icone = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES",
             desature = not c.meilleur, texte = NomDeClasse(c.classe),
             couleur = c.meilleur and CouleurDeClasse(c.classe) or GRIS, droite = table.concat(morceaux, "     "),
-            detail = detail, apres = 4 })
+            detail = detail, apres = ESPACE_LIGNE })
         local l = contenu.lignes[index]
         local coords = _G.CLASS_ICON_TCOORDS and _G.CLASS_ICON_TCOORDS[c.classe]
         -- L'icone ronde de classe du jeu (recherche de groupe), sinon la planche.
@@ -755,7 +634,7 @@ local function RendreDefis(contenu, index, y)
     end
     index = index + 1
     -- Meme espace avant chaque bloc : celui de Titre, rien de plus.
-    y = Titre(contenu, index, y, L.CHALLENGES_TRADES, true)
+    y = Titre(contenu, index, y, L.CHALLENGES_TRADES)
     for _, m in ipairs(d.metiers) do
         local morceaux = {}
         for _, pal in ipairs(m.paliers) do table.insert(morceaux, Palier(pal.fait, pal.palier, m.meilleur and m.meilleur.rang)) end
@@ -764,14 +643,15 @@ local function RendreDefis(contenu, index, y)
             texte = NomDeMetier(m.ligne, m.nom), couleur = m.meilleur and BLANC or GRIS,
             droite = table.concat(morceaux, "     "),
             detail = m.meilleur and Avancees(m.tous, L.CHAR_SKILL_OF) or L.NO_TRADE,
-            apres = 4 })
+            apres = ESPACE_LIGNE })
     end
     return index, y
 end
 
 local function RendrePersos(contenu, index, y)
     index = index + 1
-    y = Titre(contenu, index, y, L.NAV_CHARACTERS, true)
+    y = Titre(contenu, index, y, L.NAV_CHARACTERS)
+    index, y = Explication(contenu, index, y, L.CHARACTERS_NOTE)
     local courant = NS.ClePersonnage()
     for _, p in ipairs(PersosVisibles()) do
         local debloque = (p.niveau or 0) >= NS.base.NIVEAU_HERITAGE
@@ -795,17 +675,15 @@ local function RendrePersos(contenu, index, y)
         if temps.total then detail = detail .. "     " .. string.format(L.PLAYED_TOTAL, NS.Duree(temps.total)) end
         index = index + 1
         local cle, perso = p.cle, p
-        y = Poser(contenu, index, y + 2, { retrait = 4,
+        y = Poser(contenu, index, y + 2, { retrait = RETRAIT,
             visage = function(tex)
                 PoserVisage(tex, perso, perso.cle == courant)
                 for _, t in ipairs({ tex, tex.calqueVivant, tex.calqueDepose }) do t:SetDesaturated(not debloque) end
             end,
             -- La couleur dit deja la classe : le nom seul.
-            texte = NS.NomCourt(p.cle),
-            police = "GameFontNormal", couleur = CouleurDeClasse(p.classe),
+            texte = NS.NomCourt(p.cle), perso = true, couleur = CouleurDeClasse(p.classe),
             droite = p.niveau and string.format(L.LEVEL, p.niveau) or "", couleurDroite = BLANC,
-            bandeau = p.cle == etat.cle,
-            detail = detail, apres = 6 })
+            detail = detail, apres = ESPACE_LIGNE })
         local l = contenu.lignes[index]
         l:EnableMouse(true)
         l:SetScript("OnClick", function()
@@ -940,7 +818,8 @@ local COL_HEURE, COL_NOM, COL_NIVEAU, COL_TEMPS = 44, 130, 130, 220
 local function RendreChrono(contenu, p, index, y)
     if p then
         index = index + 1
-        y = Titre(contenu, index, y, string.format(L.TIMELINE_LEVELS, NS.NomCourt(p.cle)), true)
+        y = Titre(contenu, index, y, string.format(L.TIMELINE_LEVELS, NS.NomCourt(p.cle)))
+        index, y = Explication(contenu, index, y, L.TIMELINE_NOTE)
         local t
         y, t = DessinerHistogramme(contenu, p, y + 4)
         -- En une ligne : le total, le niveau le plus long, la moyenne.
@@ -955,9 +834,7 @@ local function RendreChrono(contenu, p, index, y)
         if n > 0 then table.insert(morceaux, string.format(L.AVERAGE_LEVEL, NS.Duree(somme / n))) end
         index = index + 1
         y = Poser(contenu, index, y, { texte = #morceaux > 0 and table.concat(morceaux, "     ") or L.TIMELINE_NO_TIME,
-            couleur = #morceaux > 0 and BLANC or SECONDAIRE, multi = true, apres = 2 })
-        index = index + 1
-        y = Poser(contenu, index, y, { texte = L.TIMELINE_NOTE, couleur = SECONDAIRE, multi = true, apres = 4 })
+            couleur = #morceaux > 0 and BLANC or SECONDAIRE, apres = ESPACE_LIGNE })
     end
     -- Plus de journal du compte : une liste de toutes les montees de niveau
     -- de tous les personnages devient illisible et n'apprend rien de plus
@@ -969,15 +846,14 @@ end
 local function RendreConseils(contenu, index, y)
     index = index + 1
     y = Titre(contenu, index, y, L.NAV_ADVICE)
-    index = index + 1
-    y = Poser(contenu, index, y, { texte = L.ADVICE_NOTE, couleur = SECONDAIRE, multi = true, apres = 4 })
+    index, y = Explication(contenu, index, y, L.ADVICE_NOTE)
     for _, bloc in ipairs(L.ADVICE) do
         index = index + 1
         y = Titre(contenu, index, y, bloc[1])
         for i = 2, #bloc do
             index = index + 1
             y = Poser(contenu, index, y, { retrait = RETRAIT, texte = bloc[i][1], couleur = BLANC, detail = bloc[i][2],
-                apres = 2 })
+                apres = ESPACE_LIGNE })
         end
     end
     return index, y
@@ -1005,26 +881,6 @@ PoserVisage = function(texture, p, estConnecte)
         return
     end
     texture:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
-end
-
-local function CreerPortrait(parent)
-    local b = CreateFrame("Button", nil, parent)
-    b:SetSize(TAILLE_PORTRAIT, TAILLE_PORTRAIT)
-    b.cadre = b:CreateTexture(nil, "BACKGROUND")
-    b.cadre:SetAllPoints()
-    b.cadre:SetTexture("Interface\\Buttons\\UI-EmptySlot-Disabled")
-    b.visage = b:CreateTexture(nil, "ARTWORK")
-    b.visage:SetPoint("TOPLEFT", 4, -4)
-    b.visage:SetPoint("BOTTOMRIGHT", -4, 4)
-    b.halo = b:CreateTexture(nil, "OVERLAY")
-    b.halo:SetPoint("TOPLEFT", b, "TOPLEFT", -2, 2)
-    b.halo:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 2, -2)
-    b.halo:SetTexture("Interface\\Buttons\\CheckButtonHilight")
-    b.halo:SetBlendMode("ADD")
-    b.halo:Hide()
-    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    return b
 end
 
 -- La barre des personnages : celle de la suite, la meme partout.
@@ -1132,8 +988,12 @@ local function Construire()
     local fermer = NS.charte.BoutonDePied(cadre, L.CLOSE, 110)
     fermer:SetScript("OnClick", function() cadre:Hide() end)
 
-    if NS.suite then pcall(NS.suite.Entete, cadre, "LegacyCore", cadre.entete) end
-    pcall(BrancherManette)
+    if NS.suite then
+        local okE, souci = pcall(NS.suite.Entete, cadre, "LegacyCore", cadre.entete)
+        if not okE then NS.base.NoterIncident("entete", souci) end
+    end
+    local okM, souciM = pcall(BrancherManette)
+    if not okM then NS.base.NoterIncident("manette", souciM) end
     cadre:SetScript("OnShow", function() fen.Rendre() end)
 end
 
@@ -1158,7 +1018,8 @@ function fen.Rendre()
     local m = Memoire()
     if m and not pageRestauree then
         pageRestauree = true
-        if m.page then etat.page = m.page end
+        -- Une page memorisee qui n'existe plus (ancien journal) : Mes arbres.
+        for _, page in ipairs(PAGES) do if page.cle == m.page then etat.page = m.page end end
     end
     local ok, souci = pcall(function()
         local persos = PersosVisibles()
@@ -1201,8 +1062,19 @@ function fen.Rendre()
     if not ok then NS.base.NoterIncident("fenetre", souci) end
 end
 
-function fen.Ouvrir()
+-- page (facultatif) : la page a montrer, pour un bouton lie a une page
+-- precise (annonce de defi, points a depenser).
+function fen.Ouvrir(page)
     if not cadre then Construire() end
+    if page then
+        for _, pg in ipairs(PAGES) do
+            if pg.cle == page then
+                pageRestauree = true
+                etat.page = page
+                if cadre:IsShown() then fen.Rendre() end
+            end
+        end
+    end
     if not cadre:IsShown() then cadre:Show() end
 end
 
@@ -1218,11 +1090,17 @@ function fen.Visible() return cadre and cadre:IsShown() end
 -- Manette, comme les autres add-ons de la suite
 -- ---------------------------------------------------------------------------
 --
---   LB / RB            page precedente / suivante
+-- Hors de la page :
+--   LB / RB              page precedente / suivante
 --   croix gauche/droite  personnage precedent / suivant
---   LT / RT            add-on voisin de la suite (onglets lateraux)
---   croix haut / bas   fait defiler la page
---   B                  fermer
+--   croix haut / bas     fait defiler la page
+--   Vue                  entrer dans la page (le reste de la fenetre se voile)
+--   L3 / R3              add-on voisin de la suite
+--   B                    fermer
+-- Dans la page (elle seule repond) :
+--   croix haut / bas     fait defiler la page
+--   A                    le bouton de la page (ouvrir l'heritage)
+--   Vue ou B             sortir de la page
 
 local function ManetteActive()
     local pad = _G.C_GamePad
@@ -1250,31 +1128,78 @@ local function Glyphe(touche, taille)
     return "|cffffd100" .. (g[3] or g[1]) .. "|r"
 end
 
+-- La page controlee a la manette : un liseré dore autour d'elle, le reste
+-- de la fenetre voile par la suite (Suite.ZoneExclusive), comme QuestCore.
+local enZone = false
+
+local function Lisere()
+    if cadre.lisereZone then return cadre.lisereZone end
+    local ok, l = pcall(CreateFrame, "Frame", nil, cadre, "BackdropTemplate")
+    if not ok or not l then l = CreateFrame("Frame", nil, cadre) end
+    if l.SetBackdrop then
+        l:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 16 })
+        l:SetBackdropBorderColor(1, 0.82, 0, 1)
+    end
+    l:EnableMouse(false)
+    l:SetPoint("TOPLEFT", cadre.defilement, "TOPLEFT", -6, 6)
+    l:SetPoint("BOTTOMRIGHT", cadre.defilement, "BOTTOMRIGHT", 6, -6)
+    l:SetFrameLevel((cadre.defilement:GetFrameLevel() or 1) + 20)
+    l:Hide()
+    cadre.lisereZone = l
+    return l
+end
+
+local function MontrerZone()
+    if not cadre then return end
+    local actif = enZone and cadre:IsShown() and ManetteActive()
+    if not actif then enZone = false end
+    local S = NS.suite
+    if S and S.ZoneExclusive then
+        pcall(S.ZoneExclusive, "LegacyCore", cadre, cadre.defilement, actif, { actif = function() return enZone end })
+    end
+    Lisere():SetShown(actif)
+end
+
 function fen.ApresRendu()
     local barre = cadre.barreManette
     if not barre then
         local ok, cree = pcall(CreateFrame, "Frame", nil, cadre, "TooltipBackdropTemplate")
         barre = ok and cree or CreateFrame("Frame", nil, cadre)
-        barre:SetPoint("TOPLEFT", cadre, "BOTTOMLEFT", 10, 2)
+        -- Exactement la largeur de la fenetre, comme toute la suite.
+        barre:SetPoint("TOPLEFT", cadre, "BOTTOMLEFT", 0, 2)
+        barre:SetPoint("TOPRIGHT", cadre, "BOTTOMRIGHT", 0, 2)
         barre:SetHeight(38)
         barre:SetFrameLevel(cadre:GetFrameLevel() + 10)
         barre.texte = barre:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         barre.texte:SetPoint("LEFT", barre, "LEFT", 12, 0)
         cadre.barreManette = barre
     end
-    if not ManetteActive() then barre:Hide() return end
+    if not ManetteActive() then barre:Hide() MontrerZone() return end
+    MontrerZone()
     local bh = cadre.contenu and cadre.contenu.boutonHeritage
+    local avecA = bh and bh:IsShown() and bh:IsEnabled() and enZone
     if bh then
-        bh:SetText((bh:IsShown() and bh:IsEnabled() and (Glyphe("PAD1", 14) .. " ") or "") .. L.OPEN_LEGACY)
+        bh:SetText((avecA and (Glyphe("PAD1", 14) .. " ") or "") .. L.OPEN_LEGACY)
         bh:SetWidth((bh:GetTextWidth() or 120) + 30)
     end
-    barre.texte:SetText(Glyphe("PADLSHOULDER") .. " " .. Glyphe("PADRSHOULDER") .. "  " .. L.PAD_PAGES .. "      "
-        .. Glyphe("PADDLEFT") .. " " .. Glyphe("PADDRIGHT") .. "  " .. L.PAD_CHARS .. "      "
-        .. Glyphe("PADDUP") .. " " .. Glyphe("PADDDOWN") .. "  " .. L.PAD_SCROLL .. "      "
-        .. Glyphe("PADLSTICK") .. " " .. Glyphe("PADRSTICK") .. "  " .. L.PAD_SUITE .. "      "
-        .. Glyphe("PAD2") .. "  " .. L.CLOSE)
-    barre:SetWidth((barre.texte:GetStringWidth() or 400) + 24)
+    local esp = "      "
+    if enZone then
+        barre.texte:SetText(Glyphe("PADDUP") .. " " .. Glyphe("PADDDOWN") .. "  " .. L.PAD_SCROLL .. esp
+            .. Glyphe("PADBACK") .. " " .. Glyphe("PAD2") .. "  " .. L.PAD_ZONE_OUT)
+    else
+        barre.texte:SetText(Glyphe("PADLSHOULDER") .. " " .. Glyphe("PADRSHOULDER") .. "  " .. L.PAD_PAGES .. esp
+            .. Glyphe("PADDLEFT") .. " " .. Glyphe("PADDRIGHT") .. "  " .. L.PAD_CHARS .. esp
+            .. Glyphe("PADBACK") .. "  " .. L.PAD_ZONE_IN .. esp
+            .. Glyphe("PADDUP") .. " " .. Glyphe("PADDDOWN") .. "  " .. L.PAD_SCROLL .. esp
+            .. Glyphe("PADLSTICK") .. " " .. Glyphe("PADRSTICK") .. "  " .. L.PAD_SUITE .. esp
+            .. Glyphe("PAD2") .. "  " .. L.CLOSE)
+    end
     barre:Show()
+end
+
+local function Entrer(oui)
+    enZone = oui == true
+    fen.ApresRendu()
 end
 
 local function PageVoisine(pas)
@@ -1305,6 +1230,19 @@ local function Defiler(sens)
 end
 
 local function Traiter(bouton)
+    -- Vue : entrer dans la page, ou en sortir.
+    if bouton == "PADBACK" then Entrer(not enZone) return false end
+    if enZone then
+        if bouton == "PAD2" then Entrer(false) return false end
+        if bouton == "PADDUP" then Defiler(-1) return false end
+        if bouton == "PADDDOWN" then Defiler(1) return false end
+        -- A : le bouton de la page (ouvrir l'heritage), quand il est la.
+        if bouton == "PAD1" then
+            local b = cadre.contenu and cadre.contenu.boutonHeritage
+            if b and b:IsShown() and b:IsEnabled() then b:Click() end
+        end
+        return false
+    end
     local S = NS.suite
     if S and S.CurseurActif and S.CurseurActif(cadre) then
         if bouton == "PADDLEFT" then S.CurseurDeplacer(cadre, -1) return false end
@@ -1317,12 +1255,6 @@ local function Traiter(bouton)
     if bouton == "PADDLEFT" then PersoVoisin(-1) return false end
     if bouton == "PADLSHOULDER" then PageVoisine(-1) return false end
     if bouton == "PADRSHOULDER" then PageVoisine(1) return false end
-    -- A : le bouton de la page (ouvrir l'heritage), quand il est la.
-    if bouton == "PAD1" then
-        local b = cadre.contenu and cadre.contenu.boutonHeritage
-        if b and b:IsShown() and b:IsEnabled() then b:Click() end
-        return false
-    end
     if bouton == "PADDUP" then Defiler(-1) return false end
     if bouton == "PADDDOWN" then Defiler(1) return false end
     if bouton == "PAD2" then cadre:Hide() return false end
@@ -1347,4 +1279,6 @@ BrancherManette = function()
         local S = NS.suite
         if S and S.ManetteHaut then pcall(S.ManetteHaut, bouton) end
     end)
+    -- Fenetre fermee : on n'est plus dans la page, le voile part.
+    cadre:HookScript("OnHide", function() enZone = false MontrerZone() end)
 end

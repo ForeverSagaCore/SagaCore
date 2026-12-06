@@ -339,7 +339,7 @@ TYPES.marchand = (function()
         if type(pt) ~= "table" then return nil, "atteint" end
         local quoi = string.format(L().VENDOR_GUIDE_WHAT or "%s", NomDObjet(p.objet))
         return { { carte = pt.carte, x = pt.x, y = pt.y, titre = L().VENDOR_GUIDE_TITLE, guidage = quoi,
-            qui = tostring(pt.nom or "?") .. "\n|cffb3b3b3" .. quoi .. "|r", cle = "marchand" } }
+            qui = tostring(pt.nom or "?"), cle = "marchand" } }
     end
     t.Fin = function()
         if NS.marchands and NS.marchands.OterDrapeau then pcall(NS.marchands.OterDrapeau) end
@@ -370,7 +370,7 @@ TYPES.maitreMetier = (function()
         if type(pt) ~= "table" then return nil, "atteint" end
         local quoi = t.Libelle(p)
         return { { carte = pt.carte, x = pt.x, y = pt.y, titre = quoi, guidage = quoi,
-            qui = tostring(pt.nom or "?") .. "\n|cffb3b3b3" .. quoi .. "|r", cle = "maitreMetier" } }
+            qui = tostring(pt.nom or "?"), cle = "maitreMetier" } }
     end
     return t
 end)()
@@ -390,7 +390,11 @@ TYPES.pnjCommerce = (function()
         local D = NS.commerceDonnees
         local n = D and D.PNJ[tonumber(p.id)]
         local faction = n and D.FACTIONS[n.camp]
-        if not (n and faction) then return false end
+        if not (n and faction) then
+            -- Jamais d'echec muet : un PNJ introuvable est note.
+            if NS.base and NS.base.NoterIncident then NS.base.NoterIncident("guidage, PNJ de commerce", tostring(p.id)) end
+            return false
+        end
         etat.point = { carte = faction.carte, x = n.x, y = n.y, nom = n.nom }
         return true
     end
@@ -400,7 +404,7 @@ TYPES.pnjCommerce = (function()
         if type(pt) ~= "table" then return nil, "atteint" end
         local quoi = t.Libelle(p)
         return { { carte = pt.carte, x = pt.x, y = pt.y, titre = quoi, guidage = quoi,
-            qui = tostring(pt.nom or "?") .. "\n|cffb3b3b3" .. quoi .. "|r", cle = "pnjCommerce" } }
+            qui = tostring(pt.nom or "?"), cle = "pnjCommerce" } }
     end
     return t
 end)()
@@ -417,7 +421,12 @@ local SERVICES = {
 TYPES.service = (function()
     local t = S().TypePoint({ icone = "Interface\\Minimap\\Tracking\\Mailbox" })
     t.Cle = function(p) return tostring(p.categorie) end
-    t.Libelle = function(p) return L()[(SERVICES[p.categorie] or {}).libelle or ""] or tostring(p.categorie) end
+    t.Libelle = function(p)
+        -- L'icone de la boussole est celle du service guide (banquier ou
+        -- boite aux lettres) : posee ici, lue au lancement de l'objectif.
+        t.icone = (SERVICES[p.categorie] or {}).icone or t.icone
+        return L()[(SERVICES[p.categorie] or {}).libelle or ""] or tostring(p.categorie)
+    end
     t.Preparer = function(p, etat)
         local api = _G.MapCoreAPI
         local pt = api and api.ServicePlusProche and api.ServicePlusProche(p.categorie)
@@ -431,7 +440,7 @@ TYPES.service = (function()
         if type(pt) ~= "table" then return nil, "atteint" end
         local quoi = t.Libelle(p)
         return { { carte = pt.carte, x = pt.x, y = pt.y, titre = quoi, guidage = quoi,
-            qui = pt.nom and (pt.nom .. "\n|cffb3b3b3" .. quoi .. "|r") or quoi, cle = "service" } }
+            qui = pt.nom or quoi, cle = "service" } }
     end
     return t
 end)()

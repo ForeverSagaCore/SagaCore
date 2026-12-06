@@ -54,8 +54,12 @@ local function Construire()
     local fermer = NS.charte.BoutonDePied(cadre, L.CLOSE, 110)
     fermer:SetScript("OnClick", function() cadre:Hide() end)
 
-    if NS.suite then pcall(NS.suite.Entete, cadre, "MapCore", cadre.entete) end
-    pcall(BrancherManette)
+    if NS.suite then
+        local okE, souciE = pcall(NS.suite.Entete, cadre, "MapCore", cadre.entete)
+        if not okE then NS.base.NoterIncident("entete", souciE) end
+    end
+    local okM, souciM = pcall(BrancherManette)
+    if not okM then NS.base.NoterIncident("manette", souciM) end
     cadre:SetScript("OnShow", function() fen.Rendre() end)
 end
 
@@ -296,11 +300,16 @@ local function Indications()
     if not barre then
         local ok, cree = pcall(CreateFrame, "Frame", nil, cadre, "TooltipBackdropTemplate")
         barre = ok and cree or CreateFrame("Frame", nil, cadre)
-        barre:SetPoint("TOPLEFT", cadre, "BOTTOMLEFT", 10, 2)
+        -- Exactement la largeur de la fenetre, sous elle.
+        barre:SetPoint("TOPLEFT", cadre, "BOTTOMLEFT", 0, 2)
+        barre:SetPoint("TOPRIGHT", cadre, "BOTTOMRIGHT", 0, 2)
         barre:SetHeight(38)
         barre:SetFrameLevel(cadre:GetFrameLevel() + 10)
         barre.texte = barre:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         barre.texte:SetPoint("LEFT", barre, "LEFT", 12, 0)
+        barre.texte:SetPoint("RIGHT", barre, "RIGHT", -12, 0)
+        barre.texte:SetJustifyH("LEFT")
+        barre.texte:SetWordWrap(false)
         cadre.barreManette = barre
     end
     if not ManetteActive() then
@@ -336,7 +345,6 @@ local function Indications()
         table.insert(texte, table.concat(g, " ") .. "  " .. m[2])
     end
     barre.texte:SetText(table.concat(texte, "      "))
-    barre:SetWidth((barre.texte:GetStringWidth() or 400) + 24)
     barre:Show()
 end
 

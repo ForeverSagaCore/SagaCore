@@ -329,10 +329,11 @@ function marchands.ChoisirDrapeau()
         if choix.titre then choix.titre:SetText(L.FLAG_PICK_TITLE) end
         choix:SetPoint("CENTER")
         if choix.fermer then choix.fermer:SetScript("OnClick", function() choix:Hide() end) end
-        local aide = choix:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        local aide = choix:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         aide:SetPoint("TOPLEFT", choix.zone, "TOPLEFT", 0, 0)
         aide:SetPoint("RIGHT", choix.zone, "RIGHT", 0, 0)
         aide:SetJustifyH("LEFT")
+        if NS.Explication then NS.Explication(aide) end
         aide:SetText(L.FLAG_PICK_HELP)
         local entrees = {}
         if _G.GetPOITextureCoords then
@@ -1231,8 +1232,9 @@ function avisRang.Bloques()
     return liste
 end
 
--- La fenetre : l'habit du bandeau des quetes, a sa place.
+-- La fenetre : sous le bandeau des quetes, a sa place.
 local cadreA
+local enCours           -- le metier montre
 local function Placer()
     cadreA:ClearAllPoints()
     local qb = _G.QuestCoreBandeau
@@ -1246,59 +1248,69 @@ local function Placer()
     cadreA:SetPoint("TOP", UIParent, "TOP", tonumber(r.x) or 0, tonumber(r.y) or -30)
 end
 
+-- L'avis est une fenetre de la suite, a la charte : le titre de la fenetre
+-- est l'add-on, l'icone du metier dans l'anneau dore partage, le titre de
+-- l'avis puis son texte, les boutons dans le pied. La croix le ferme sans
+-- l'acquitter : il ne revient plus de la session (sauf palier change).
+local fermesSession = {}  -- metiers dont l'avis a ete ferme par la croix
 local function Construire()
     if cadreA then return cadreA end
-    local ok, f = pcall(CreateFrame, "Frame", "CraftCoreAvisRang", UIParent, "BackdropTemplate")
-    cadreA = ok and f or CreateFrame("Frame", "CraftCoreAvisRang", UIParent)
-    if cadreA.SetBackdrop then
-        cadreA:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8",
-            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14,
-            insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-        cadreA:SetBackdropColor(0.09, 0.09, 0.09, 0.9)
-        cadreA:SetBackdropBorderColor(0.75, 0.6, 0.35, 1)
+    local C = NS.charte
+    cadreA = C.Fenetre("CraftCoreAvisRang", 400, 130, { portrait = false, deplacable = false, strate = "HIGH" })
+    local S = NS.suite or _G.CoreSuite
+    if S and S.Identite then pcall(S.Identite, cadreA, "CraftCore") elseif cadreA.titre then cadreA.titre:SetText("CraftCore") end
+    if S and type(S.FENETRES_INFOBULLE) == "table" and not S.FENETRES_INFOBULLE.CraftCoreAvisRang then
+        S.FENETRES_INFOBULLE.CraftCoreAvisRang = "droite"
     end
-    cadreA:SetFrameStrata("HIGH")
-    cadreA:SetSize(380, 84)
-    cadreA:SetClampedToScreen(true)
-    cadreA:EnableMouse(true)
-    -- L'icone du metier dans le cercle dore du jeu.
-    local rond = CreateFrame("Frame", nil, cadreA)
-    rond:SetSize(32, 32)
-    rond:SetPoint("TOPLEFT", cadreA, "TOPLEFT", 10, -10)
-    rond.icone = rond:CreateTexture(nil, "ARTWORK")
-    rond.icone:SetSize(24, 24)
-    rond.icone:SetPoint("CENTER")
-    if rond.icone.SetMask then pcall(rond.icone.SetMask, rond.icone, "Interface\\CharacterFrame\\TempPortraitAlphaMask") end
-    rond.anneau = rond:CreateTexture(nil, "OVERLAY")
-    rond.anneau:SetSize(54, 54)
-    rond.anneau:SetPoint("TOPLEFT", rond, "TOPLEFT", -1, 1)
-    rond.anneau:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+    -- L'icone du metier dans le cercle dore du jeu (le gabarit de la suite).
+    local Ronde = NS.origineRecette and NS.origineRecette.Ronde
+    local rond
+    if Ronde then
+        rond = Ronde(cadreA, 32)
+        rond.icone = rond.t
+    else
+        rond = CreateFrame("Frame", nil, cadreA)
+        rond:SetSize(32, 32)
+        rond.icone = rond:CreateTexture(nil, "ARTWORK")
+        rond.icone:SetSize(24, 24)
+        rond.icone:SetPoint("CENTER")
+        if rond.icone.SetMask then pcall(rond.icone.SetMask, rond.icone, "Interface\\CharacterFrame\\TempPortraitAlphaMask") end
+        rond.anneau = rond:CreateTexture(nil, "OVERLAY")
+        rond.anneau:SetSize(54, 54)
+        rond.anneau:SetPoint("TOPLEFT", rond, "TOPLEFT", -1, 1)
+        rond.anneau:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+    end
+    rond:SetPoint("TOPLEFT", cadreA.zone, "TOPLEFT", 0, 0)
     cadreA.rond = rond
-    cadreA.titre = cadreA:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    cadreA.titre:SetPoint("TOPLEFT", rond, "TOPRIGHT", 10, -2)
-    cadreA.titre:SetPoint("RIGHT", cadreA, "RIGHT", -10, 0)
-    cadreA.titre:SetJustifyH("LEFT")
-    cadreA.titre:SetWordWrap(false)
+    cadreA.entete = cadreA:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    cadreA.entete:SetPoint("TOPLEFT", rond, "TOPRIGHT", C.ECART, -2)
+    cadreA.entete:SetPoint("RIGHT", cadreA.zone, "RIGHT", 0, 0)
+    cadreA.entete:SetJustifyH("LEFT")
+    cadreA.entete:SetWordWrap(false)
     cadreA.texte = cadreA:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    cadreA.texte:SetPoint("TOPLEFT", cadreA.titre, "BOTTOMLEFT", 0, -4)
-    cadreA.texte:SetPoint("RIGHT", cadreA, "RIGHT", -10, 0)
+    cadreA.texte:SetPoint("TOPLEFT", cadreA.entete, "BOTTOMLEFT", 0, -4)
+    cadreA.texte:SetPoint("RIGHT", cadreA.zone, "RIGHT", 0, 0)
     cadreA.texte:SetJustifyH("LEFT")
     cadreA.texte:SetWordWrap(false)
-    -- Le seul moyen de le fermer : l'acquitter.
-    local b = CreateFrame("Button", "CraftCoreAvisRangOK", cadreA, "UIPanelButtonTemplate")
-    b:SetSize(120, 22)
-    b:SetPoint("BOTTOMRIGHT", cadreA, "BOTTOMRIGHT", -10, 10)
+    -- Acquitter : il ne revient plus a ce rang.
+    local b = C.BoutonDePied(cadreA, "", 120)
     cadreA.ok = b
     -- Me guider : vers le maitre le plus proche ; ferme l'avis aussi.
-    local g = CreateFrame("Button", "CraftCoreAvisRangGuider", cadreA, "UIPanelButtonTemplate")
-    g:SetSize(120, 22)
-    g:SetPoint("RIGHT", b, "LEFT", -8, 0)
+    local g = C.BoutonDePied(cadreA, "", 120, b)
     cadreA.guider = g
+    -- La croix : ferme sans acquitter, pour la session.
+    if cadreA.fermer then
+        cadreA.fermer:SetScript("OnClick", function()
+            if enCours then fermesSession[tostring(enCours.ligne) .. ":" .. tostring(enCours.rangMax)] = true end
+            cadreA:Hide()
+            enCours = nil
+        end)
+    end
+    if S and S.ToucheDEntree then S.ToucheDEntree(cadreA, "CraftCoreAvisRang") end
     cadreA:Hide()
     return cadreA
 end
 
-local enCours           -- le metier montre
 local rappelLe = {}     -- dernier rappel, par metier (pres d'un maitre)
 
 -- Les maitres qui enseignent les paliers Expert (au-dela de 150) et Artisan
@@ -1354,7 +1366,7 @@ local function Montrer(m, pres)
     cadreA.rond.icone:SetTexture(icones[m.ligne] or "Interface\\Icons\\INV_Misc_QuestionMark")
     if m.parNiveau then
         -- Bloque par le niveau : le dire, sans guidage (rien a apprendre encore).
-        cadreA.titre:SetText(string.format(L.RANK_LEVEL_TITLE or "%s %d/%d", m.nom or "?", m.rang, m.rangMax))
+        cadreA.entete:SetText(string.format(L.RANK_LEVEL_TITLE or "%s %d/%d", m.nom or "?", m.rang, m.rangMax))
         cadreA.texte:SetText(string.format(L.RANK_LEVEL_TEXT or "%d", m.niveauRequis or 0))
         cadreA.ok:SetText(L.RANK_MAX_OK)
         cadreA.guider:Hide()
@@ -1365,11 +1377,12 @@ local function Montrer(m, pres)
             avisRang.Verifier()
         end)
         Placer()
+        if NS.charte.Encrer then pcall(NS.charte.Encrer, cadreA, false) end
         cadreA:Show()
         return
     end
     cadreA.guider:Show()
-    cadreA.titre:SetText(string.format(L.RANK_MAX_TITLE, m.nom or "?", m.rang, m.rangMax))
+    cadreA.entete:SetText(string.format(L.RANK_MAX_TITLE, m.nom or "?", m.rang, m.rangMax))
     -- Le niveau requis vient d'etre atteint (l'avis du niveau avait ete vu).
     local niveauAtteint = Memoire()["niv" .. tostring(m.ligne)] == m.rangMax
     cadreA.texte:SetText(pres and string.format(L.RANK_MAX_NEAR, pres) or (niveauAtteint and L.RANK_LEVEL_DONE) or L.RANK_MAX_TEXT)
@@ -1391,7 +1404,13 @@ local function Montrer(m, pres)
         avisRang.Verifier()
     end)
     Placer()
+    if NS.charte.Encrer then pcall(NS.charte.Encrer, cadreA, false) end
     cadreA:Show()
+end
+
+-- Ferme par la croix pendant cette session ?
+local function FermeCetteSession(m)
+    return fermesSession[tostring(m.ligne) .. ":" .. tostring(m.rangMax)] == true
 end
 
 -- Un avis pour le premier metier bloque pas encore acquitte a ce rang.
@@ -1406,7 +1425,9 @@ function avisRang.Verifier()
     end
     local vus = Memoire()
     for _, m in ipairs(avisRang.Bloques()) do
-        if m.parNiveau then
+        if FermeCetteSession(m) then
+            -- Ferme par la croix : pas avant la prochaine session.
+        elseif m.parNiveau then
             if vus["niv" .. tostring(m.ligne)] ~= m.rangMax then Montrer(m) return end
         elseif vus[tostring(m.ligne)] ~= m.rangMax then Montrer(m) return end
     end
@@ -1800,7 +1821,7 @@ do
         if not jx then return end
         local maintenant = NS.Appeler(_G.GetTime) or 0
         for _, m in ipairs(bloques) do
-            if not m.parNiveau and maintenant - (rappelLe[m.ligne] or -1e9) > 600 then
+            if not m.parNiveau and not FermeCetteSession(m) and maintenant - (rappelLe[m.ligne] or -1e9) > 600 then
                 local okP, nom = pcall(MaitreProche, m.ligne, jx, jy, jc, m.rangMax)
                 if okP and nom then
                     rappelLe[m.ligne] = maintenant

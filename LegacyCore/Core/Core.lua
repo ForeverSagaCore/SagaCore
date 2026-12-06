@@ -4,7 +4,13 @@ local _, NS = ...
 -- l'heritage (systeme Legacy de WoW Forever) du personnage connecte.
 -- Lecture seule : LegacyCore ne depense ni ne modifie jamais rien.
 
-NS.VERSION = "0.6.0"
+-- La version est celle du .toc (une seule source).
+do
+    local nom = ...
+    local lire = (_G.C_AddOns and _G.C_AddOns.GetAddOnMetadata) or _G.GetAddOnMetadata
+    local ok, v = pcall(lire, nom, "Version")
+    NS.VERSION = (ok and type(v) == "string" and v ~= "" and v) or "?"
+end
 NS.base = {}
 local base = NS.base
 
@@ -453,8 +459,11 @@ end
 -- Ouvrir l'heritage sans toucher a l'interface du jeu : un bouton securise
 -- du jeu (SecureActionButtonTemplate, type "click") clique le bouton
 -- Heritage du micro-menu (LegacyMicroButton), comme le joueur le ferait.
--- Il est pose a l'ecran, sans ancrage, par-dessus le bouton de LegacyCore ;
--- il disparait des le combat (rien ne bouge alors) et quand on ne le voit pas.
+-- Il est pose a l'ecran, sans ancrage, par-dessus le bouton de LegacyCore,
+-- dans la meme couche d'affichage que lui (celle de la fenetre) et juste
+-- au-dessus : c'est lui qui recoit le clic. Il disparait des le combat
+-- (rien ne bouge alors), quand on ne voit pas le bouton, et quand le bouton
+-- sort de la zone visible de la page (defilement).
 -- ---------------------------------------------------------------------------
 
 local securise, cible
@@ -466,7 +475,6 @@ local function Securise()
     b:RegisterForClicks("AnyUp")
     b:SetAttribute("type", "click")
     b:SetAttribute("clickbutton", _G.LegacyMicroButton)
-    b:SetFrameStrata("DIALOG")
     local surbrillance = b:CreateTexture(nil, "HIGHLIGHT")
     surbrillance:SetAllPoints()
     surbrillance:SetTexture("Interface\\Buttons\\UI-Panel-Button-Highlight")
@@ -484,17 +492,40 @@ local function Securise()
     return b
 end
 
+-- Le bouton est-il entierement dans la partie visible de sa page ? Un
+-- bouton sorti du defilement reste "visible" pour le jeu, mais pas a l'ecran.
+local function DansLaPage(v)
+    local parent = v.GetParent and v:GetParent()
+    local n = 0
+    while parent and n < 20 do
+        if parent.IsObjectType and parent:IsObjectType("ScrollFrame") then
+            local kv, kp = v:GetEffectiveScale(), parent:GetEffectiveScale()
+            local haut, bas = v:GetTop(), v:GetBottom()
+            local pHaut, pBas = parent:GetTop(), parent:GetBottom()
+            if not (haut and bas and pHaut and pBas) then return false end
+            return bas * kv >= pBas * kp - 1 and haut * kv <= pHaut * kp + 1
+        end
+        parent = parent.GetParent and parent:GetParent()
+        n = n + 1
+    end
+    return true
+end
+
 local function Placer()
     local b = securise
     if not b or NS.Appeler(_G.InCombatLockdown) then return end
     local v = cible and cible.bouton
-    if not (cible and cible.actif and v and v:IsVisible()) then b:Hide() return end
+    if not (cible and cible.actif and v and v:IsVisible() and DansLaPage(v)) then b:Hide() return end
     local l, bas, w, h = v:GetLeft(), v:GetBottom(), v:GetWidth(), v:GetHeight()
     if not (l and bas and w and h) then b:Hide() return end
     local k = v:GetEffectiveScale() / UIParent:GetEffectiveScale()
     b:ClearAllPoints()
     b:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l * k, bas * k)
     b:SetSize(w * k, h * k)
+    -- La couche d'affichage du bouton visible (celle de la fenetre de
+    -- LegacyCore), un cran au-dessus de lui : le clic arrive ici.
+    b:SetFrameStrata(v:GetFrameStrata() or "FULLSCREEN_DIALOG")
+    b:SetFrameLevel(math.min(9000, (v:GetFrameLevel() or 1) + 5))
     b:Show()
 end
 

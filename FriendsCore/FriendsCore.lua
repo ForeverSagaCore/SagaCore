@@ -74,13 +74,13 @@ end
 NS.ADDONS = {
     { cle = "spf", nom = "Shortest Path Forever", dossiers = { "ShortestPathForever", "ShortestPath" }, commande = "/PATH",
       url = "https://www.curseforge.com/wow/addons/shortest-path-forever",
-      role = function() return T("Le chemin détaillé jusqu'aux étapes : à pied en contournant les obstacles, en vol, en bateau, en zeppelin, par portail.",
-          "The detailed way to each step: on foot around obstacles, by flight, ship, zeppelin or portal.") end,
+      role = function() return T("Le chemin détaillé jusqu'aux étapes : à pied autour des obstacles, en vol, bateau, zeppelin ou portail.",
+          "The detailed way to each step : on foot around obstacles, by flight, ship, zeppelin or portal.") end,
       sert = function() return T("Le chemin détaillé jusqu'à l'étape guidée par la suite.", "The detailed way to the step the suite guides.") end },
     { cle = "tomtom", nom = "TomTom", dossiers = { "TomTom" },
       url = "https://www.curseforge.com/wow/addons/tomtom",
       role = function() return T("Des repères et une flèche ; la plupart des guides savent les suivre.",
-          "Waypoints and an arrow; most guides can follow them.") end,
+          "Waypoints and an arrow ; most guides can follow them.") end,
       sert = function() return T("Le chemin jusqu'à l'étape guidée, quand aucun autre add-on de trajet n'est là.", "The way to the guided step when no other route add-on is there.") end },
     { cle = "mapzeroth", nom = "Mapzeroth", dossiers = { "Mapzeroth" },
       url = "https://www.curseforge.com/wow/addons/mapzeroth",
@@ -89,7 +89,7 @@ NS.ADDONS = {
       sert = function() return T("Suit les repères TomTom posés par la suite.", "Follows the TomTom waypoints the suite sets.") end },
     { cle = "journal", nom = "DungeonJournal", dossiers = { "ForeverDungeonJournal" },
       recherche = "DungeonJournal",
-      role = function() return T("Le journal des donjons : boss, butin, quêtes, entrées.", "The dungeon journal: bosses, loot, quests, entrances.") end,
+      role = function() return T("Le journal des donjons : boss, butin, quêtes, entrées.", "The dungeon journal : bosses, loot, quests, entrances.") end,
       sert = function() return T("Bouton « Journal des donjons » de la page Donjons de QuestCore.", "\"Dungeon journal\" button of QuestCore's Dungeons page.") end },
     { cle = "questiedb", nom = "QuestieDB", dossiers = { "QuestieDB" },
       recherche = "QuestieDB",
@@ -99,8 +99,8 @@ NS.ADDONS = {
       url = "https://www.curseforge.com/wow/addons/auctionator",
       role = function() return T("Les prix de tout l'hôtel des ventes en un relevé, les listes de courses et la vente rapide.",
           "Prices of the whole auction house in one scan, shopping lists and quick selling.") end,
-      sert = function() return T("CraftCore prendra ses prix quand il n'a pas de relevé récent, et pourra lui confier vos manques en liste de courses.",
-          "CraftCore will use its prices when it has no recent scan, and can hand it your missing items as a shopping list.") end },
+      sert = function() return T("CraftCore prend ses prix sans relevé récent, et peut lui confier vos manques en liste de courses.",
+          "CraftCore uses its prices without a recent scan, and can hand it your missing items as a shopping list.") end },
 }
 
 function NS.Etat(a)
@@ -233,6 +233,14 @@ local ETATS = {
 NS.fenetre = {}
 local F = NS.fenetre
 
+-- Un message dans la discussion, signe du nom de l'add-on a la couleur de sa
+-- famille (Suite.Signe), comme partout dans la suite.
+local function Dire(texte)
+    local S = _G.CoreSuite
+    local signe = (S and S.Signe and S.Signe("FriendsCore")) or "|cff9aa4b3FriendsCore|r"
+    print(signe .. " " .. texte)
+end
+
 function F.Construire()
     local S = _G.CoreSuite
     if F.w or not (S and S.FenetreAPages) then return F.w end
@@ -244,16 +252,19 @@ function F.Construire()
               libelle = function() return T("Add-ons recommandés", "Recommended add-ons") end,
               construire = function(page, O)
                   page.titre = O.Section()
-                  page.intro = O.Detail(40)
+                  page.intro = O.Detail(18)
+                  page.intro:SetWordWrap(false)
                   page.blocs = {}
-                  -- Par add-on : son nom, son adresse, ce qu'il fait, son etat,
-                  -- puis un filet avant le suivant.
-                  for rang, a in ipairs(NS.ADDONS) do
+                  -- Par add-on, une section de la suite (son nom, le filet) :
+                  -- son adresse, ce qu'il fait, a quoi il sert, son etat.
+                  for _, a in ipairs(NS.ADDONS) do
                       local b = { a = a }
-                      b.rang = O.Rangee(24, "GameFontNormal")
-                      b.rLien = O.Rangee(24, "GameFontHighlightSmall")
+                      b.nom = O.Section()
+                      b.rLien = O.Rangee(24)
                       b.lien = O.Saisie(b.rLien, 360, function() end)
                       b.lien:ClearAllPoints()
+                      -- +5 : le cadre du champ du jeu deborde de 5 a gauche ;
+                      -- son bord visible tombe sur le retrait des textes.
                       b.lien:SetPoint("LEFT", b.rLien, "LEFT", (O.RETRAIT or 16) + 5, 0)
                       b.lien:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
                       -- Le jeu ne laisse pas un add-on ecrire dans le presse-papiers :
@@ -262,81 +273,78 @@ function F.Construire()
                       b.copier = O.Bouton(b.rLien, 80, function()
                           champ:SetFocus()
                           champ:HighlightText()
-                          print("|cffffd100FriendsCore|r " .. T("Adresse sélectionnée : Cmd+C (ou Ctrl+C) pour la copier.",
-                              "Address selected: Cmd+C (or Ctrl+C) to copy it."))
+                          Dire(T("Adresse sélectionnée : Cmd+C (ou Ctrl+C) pour la copier.",
+                              "Address selected : Cmd+C (or Ctrl+C) to copy it."))
                       end)
                       b.copier:ClearAllPoints()
                       b.copier:SetPoint("LEFT", b.lien, "RIGHT", 10, 0)
-                      b.role = O.Detail(30)
-                      b.etat = O.Detail(16)
-                      if rang < #NS.ADDONS then
-                          local f = CreateFrame("Frame", nil, page.cadre)
-                          f:SetSize(O.LARGEUR - 10, 12)
-                          O.Placer(f, 12, 4)
-                          local filet = f:CreateTexture(nil, "ARTWORK")
-                          filet:SetHeight(1)
-                          filet:SetPoint("LEFT", f, "LEFT", 0, 0)
-                          filet:SetPoint("RIGHT", f, "RIGHT", 0, 0)
-                          -- Le filet des pages de LegacyCore : brun, bien visible.
-                          filet:SetColorTexture(0.54, 0.39, 0.17, 0.8)
-                      end
+                      b.role = O.Detail(18)
+                      b.role:SetWordWrap(false)
+                      b.sert = O.Detail(18)
+                      b.sert:SetWordWrap(false)
+                      -- Un etat, pas une explication : texte du corps, a sa couleur.
+                      b.etat = O.Texte(18)
+                      b.etat:SetWordWrap(false)
                       table.insert(page.blocs, b)
                   end
               end,
               rendre = function(page)
                   page.titre:SetText(T("Add-ons recommandés", "Recommended add-ons"))
-                  page.intro:SetText(T("Des add-ons d'autres auteurs que la suite sait utiliser. Installés, ils prennent le relais avec leur propre interface ; absents, rien ne change. Le jeu ne peut pas ouvrir de lien : copiez l'adresse, ou cherchez le nom dans l'app CurseForge.",
-                      "Add-ons by other authors that the suite can use. Installed, they take over with their own interface; missing, nothing changes. The game cannot open links: copy the address, or search the name in the CurseForge app."))
+                  page.intro:SetText(T("Des add-ons d'autres auteurs que la suite sait utiliser : installés, ils prennent le relais.",
+                      "Add-ons by other authors that the suite can use : installed, they take over."))
                   for _, b in ipairs(page.blocs) do
                       local etat = NS.Etat(b.a)
                       local texte, couleur = ETATS[etat]()
-                      -- Installe et actif : le nom en vert, une coche a cote.
+                      -- Installe et actif : une coche a cote du nom.
                       if etat == "actif" then
-                          b.rang.nom:SetText(b.a.nom .. "  |TInterface\\RaidFrame\\ReadyCheck-Ready:14|t")
-                          b.rang.nom:SetTextColor(0.31, 0.82, 0.41)
+                          b.nom:SetText(b.a.nom .. "  |TInterface\\RaidFrame\\ReadyCheck-Ready:14|t")
                       else
-                          b.rang.nom:SetText(b.a.nom)
-                          b.rang.nom:SetTextColor(1, 0.82, 0)
+                          b.nom:SetText(b.a.nom)
                       end
                       b.copier:SetText(T("Copier", "Copy"))
                       b.rLien.nom:SetText("")
                       if b.a.url then
                           b.lien:SetText(b.a.url)
                       else
-                          b.lien:SetText(T("Dans l'app CurseForge : ", "In the CurseForge app: ") .. (b.a.recherche or b.a.nom))
+                          b.lien:SetText(T("Dans l'app CurseForge : ", "In the CurseForge app : ") .. (b.a.recherche or b.a.nom))
                       end
                       b.lien:SetCursorPosition(0)
-                      b.role:SetText(b.a.role() .. "\n" .. b.a.sert())
+                      b.role:SetText(b.a.role())
+                      b.sert:SetText(b.a.sert())
                       b.etat:SetText(etat == "actif" and "" or texte)
                       -- Installe et actif : la coche suffit, pas de ligne vide.
                       b.etat:SetShown(etat ~= "actif")
                       b.etat:SetTextColor(couleur[1], couleur[2], couleur[3])
                   end
               end },
-            { cle = "trajets", icone = "Interface\\Icons\\INV_Misc_Map_01",
+            -- Les reglages de FriendsCore : l'entree Parametres commune, sous
+            -- le titre de categorie de l'add-on (FenetreAPages pose les titres).
+            { cle = "reglages", icone = "Interface\\Icons\\INV_Misc_Map_01",
               libelle = function() return T("Itinéraires", "Routes") end,
               construire = function(page, O)
                   page.titre = O.Section()
-                  page.intro = O.Detail(40)
+                  page.intro = O.Detail(18)
+                  page.intro:SetWordWrap(false)
                   page.rMoyen = O.Rangee()
                   O.Liste(page.rMoyen, function()
                       return { { "auto", T("Me demander", "Ask me") }, { "spf", "Shortest Path Forever" },
                           { "tomtom", "TomTom" }, { "aucun", T("Forever SagaCore (sa flèche)", "Forever SagaCore (its arrow)") } }
                   end, function() return R().trajet end, function(v) R().trajet = v end)
                   page.rActuel = O.Rangee()
-                  page.actuel = page.rActuel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-                  page.actuel:SetPoint("RIGHT", page.rActuel, "RIGHT", -10, 0)
-                  page.aide = O.Detail(40)
+                  page.actuel = page.rActuel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                  page.actuel:SetPoint("RIGHT", page.rActuel, "RIGHT", O.DROITE, 0)
+                  page.aide = O.Detail(18)
+                  page.aide:SetWordWrap(false)
               end,
               rendre = function(page)
                   page.titre:SetText(T("Itinéraires détaillés", "Detailed routes"))
-                  page.intro:SetText(T("La suite sait quoi faire et dans quel ordre. Pour le chemin lui-même, elle passe la main à un add-on de trajet : chaque étape guidée lui est envoyée.",
-                      "The suite knows what to do and in which order. For the way itself, it hands over to a route add-on : each guided step is sent to it."))
+                  page.intro:SetText(T("Pour le chemin lui-même, la suite passe la main à un add-on de trajet : chaque étape guidée lui est envoyée.",
+                      "For the way itself, the suite hands over to a route add-on : each guided step is sent to it."))
                   page.rMoyen.nom:SetText(T("Add-on de trajet", "Route add-on"))
                   page.rActuel.nom:SetText(T("Utilisé maintenant", "Used now"))
                   local nom = _G.FriendsCoreAPI.NomTrajet()
                   page.actuel:SetText(nom or T("Aucun : la flèche de la suite", "None : the suite's arrow"))
-                  page.aide:SetText(T("Me demander : la question est posée au début de chaque guidage, et le choix est gardé pour cet objectif.",
+                  page.aide:SetText(T("Me demander : la question est posée au début de chaque guidage, et le choix vaut pour cet objectif.",
                       "Ask me : the question comes at the start of each guidance, and the choice is kept for that goal."))
               end },
         },
@@ -378,7 +386,7 @@ SLASH_HUBCORE1 = "/hub"
 SLASH_HUBCORE2 = "/hubcore"
 SlashCmdList.HUBCORE = function()
     if not F.Ouvrir() then
-        print("|cffffd100FriendsCore|r " .. T("a besoin d'un module de la suite (CraftCore, QuestCore, MapCore ou LegacyCore).",
+        Dire(T("a besoin d'un module de la suite (CraftCore, QuestCore, MapCore ou LegacyCore).",
             "needs one module of the suite (CraftCore, QuestCore, MapCore or LegacyCore)."))
     end
 end

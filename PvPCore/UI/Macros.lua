@@ -41,35 +41,41 @@ local function OptionsVariantes(quel)
     end
 end
 
--- Un bouton de la suite : largeur a la mesure du texte.
-local function Bouton(parent, auClic)
-    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-    b:SetSize(90, 22)
-    local poser = b.SetText
-    b.SetText = function(self, texte)
-        poser(self, texte)
-        local l = self.GetTextWidth and self:GetTextWidth() or 0
-        self:SetWidth(math.max(30, math.floor(l + 28)))
-    end
-    b:SetScript("OnClick", function(self) auClic(self) Rendre() end)
-    return b
-end
+-- Les controles d'une ligne (etat, liste, bouton) tiennent dans cette
+-- largeur depuis le bord droit : le libelle s'arrete avant.
+local CONTROLES = 440
 
--- Une ligne : libelle a gauche ; a droite, l'etat, la liste, le bouton.
+-- Une ligne du gabarit des zones (NS.fenetre.LigneDeZone) : libelle a
+-- gauche ; a droite, l'etat, la liste de l'annonce et le bouton.
 local function Ligne(page, i)
-    local l = page.lignes[i]
-    if l then return l end
-    l = CreateFrame("Frame", nil, page.zone)
-    l:SetHeight(24)
-    l.nom = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    l.nom:SetPoint("LEFT", l, "LEFT", page.O.RETRAIT, 0)
-    l.nom:SetJustifyH("LEFT")
-    l.nom:SetWordWrap(false)
-    l.bouton = Bouton(l, function()
+    local l = NS.fenetre.LigneDeZone(page, i)
+    if l.bouton then return l end
+    -- La liste d'abord : a la manette, la liste puis le bouton.
+    local S = _G.CoreSuite
+    l.liste = S.ListeDeroulante(l, function() return l.options and l.options() or {} end,
+        function() return l.variante end,
+        function(v)
+            if not l.cleVariante then return end
+            M.Reglages().variantes[l.cleVariante] = v
+            -- La macro deja creee pour ce lieu suit l'annonce choisie : la
+            -- meme macro est mise a jour, jamais une seconde.
+            local A = NS.annonces
+            if l.quel and l.m and A.Existe(l.m) then
+                for _, m in ipairs(A.Catalogue(l.quel, M.Reglages().variantes)) do
+                    if m.cle == l.m.cle then
+                        local ok, raison = A.CreerMacro(m, M.Reglages().ou == "perso")
+                        if not ok and raison then NS.Dire(raison) end
+                    end
+                end
+            end
+        end,
+        Rendre, function(o) table.insert(page.focus, o) end)
+    table.insert(page.controles, l.liste)
+    l.bouton = page.O.Bouton(l, 90, function()
         local m = l.m
         if not m then return end
         local A = NS.annonces
-        if A.Existe(m.cle) then
+        if A.Existe(m) then
             local ok, raison = A.SupprimerMacro(m)
             if not ok and raison then NS.Dire(raison) end
         else
@@ -78,58 +84,11 @@ local function Ligne(page, i)
             elseif raison then NS.Dire(raison) end
         end
     end)
-    l.bouton:SetPoint("RIGHT", l, "RIGHT", -10, 0)
+    l.bouton:SetPoint("RIGHT", l, "RIGHT", page.O.DROITE, 0)
+    l.liste:SetPoint("RIGHT", l.bouton, "LEFT", -8, 0)
     l.etat = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     l.etat:SetWordWrap(false)
-    page.lignes[i] = l
     return l
-end
-
--- La liste des variantes d'une ligne de lieu, creee une fois par ligne.
-local function ListeDe(page, l)
-    if l.liste then return l.liste end
-    local S = _G.CoreSuite
-    l.liste = S.ListeDeroulante(l, function() return l.options and l.options() or {} end,
-        function() return l.variante end,
-        function(v) if l.cleVariante then M.Reglages().variantes[l.cleVariante] = v end end,
-        Rendre, function(o) table.insert(page.focus, o) end)
-    l.liste:SetPoint("RIGHT", l.bouton, "LEFT", -8, 0)
-    table.insert(page.controles, l.liste)
-    return l.liste
-end
-
-local function Titre(page, n, y, texte)
-    local t = page.titres[n]
-    if not t then
-        t = { fs = page.zone:CreateFontString(nil, "OVERLAY", "GameFontNormal"), filet = page.zone:CreateTexture(nil, "ARTWORK") }
-        t.fs:SetJustifyH("LEFT")
-        page.titres[n] = t
-    end
-    t.fs:ClearAllPoints()
-    t.fs:SetPoint("TOPLEFT", page.zone, "TOPLEFT", 0, -y)
-    t.fs:SetText(texte)
-    t.filet:ClearAllPoints()
-    t.filet:SetPoint("TOPLEFT", t.fs, "TOPLEFT", 0, -22)
-    t.filet:SetSize(page.O.LARGEUR - 10, 1)
-    if NS.charte and NS.charte.TitreDeSection then pcall(NS.charte.TitreDeSection, t.fs, t.filet)
-    else t.filet:SetColorTexture(0.8, 0.65, 0.35, 0.35) end
-    t.fs:Show() t.filet:Show()
-    return y + 34
-end
-
-local function Detail(page, n, y, texte)
-    local d = page.details[n]
-    if not d then
-        d = page.zone:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        d:SetJustifyH("LEFT")
-        d:SetWordWrap(false)
-        page.details[n] = d
-    end
-    d:ClearAllPoints()
-    d:SetPoint("TOPLEFT", page.zone, "TOPLEFT", page.O.RETRAIT, -y)
-    d:SetText(texte)
-    d:Show()
-    return y + 22
 end
 
 function M.Page()
@@ -137,7 +96,7 @@ function M.Page()
         libelle = function() return T("Macros", "Macros") end,
         construire = function(page, O)
             page.t1 = O.Section()
-            page.intro = O.Detail(18)
+            page.intro = O.Detail(NS.fenetre.DETAIL)
             page.intro:SetWordWrap(false)
             page.sReglages = O.Section()
             page.rOu = O.Rangee()
@@ -145,11 +104,11 @@ function M.Page()
                 function() return M.Reglages().ou end, function(v) M.Reglages().ou = v end)
             page.rPlace = O.Rangee()
             page.place = page.rPlace:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            page.place:SetPoint("RIGHT", page.rPlace, "RIGHT", -10, 0)
+            page.place:SetPoint("RIGHT", page.rPlace, "RIGHT", O.DROITE, 0)
             page.rCanal = O.Rangee()
             page.canal = page.rCanal:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            page.canal:SetPoint("RIGHT", page.rCanal, "RIGHT", -10, 0)
-            page.dRaccourcis = O.Detail(18)
+            page.canal:SetPoint("RIGHT", page.rCanal, "RIGHT", O.DROITE, 0)
+            page.dRaccourcis = O.Detail(NS.fenetre.DETAIL)
             page.dRaccourcis:SetWordWrap(false)
             page.zone = CreateFrame("Frame", nil, page.cadre)
             page.zone:SetSize(O.LARGEUR - 10, 10)
@@ -174,45 +133,49 @@ function M.Page()
             for _, t in ipairs(page.titres) do t.fs:Hide() t.filet:Hide() end
             for _, d in ipairs(page.details) do d:Hide() end
             for _, l in ipairs(page.lignes) do l:Hide() end
+            local F = NS.fenetre
             local reglages = M.Reglages()
             local y, nT, nL, nD = 0, 0, 0, 0
-            for k, b in ipairs(BATAILLES) do
-                if k > 1 then y = y + 8 end
+            for _, b in ipairs(BATAILLES) do
                 nT = nT + 1
-                y = Titre(page, nT, y, T(b.fr, b.en))
+                y = F.TitreDeZone(page, nT, y, T(b.fr, b.en))
                 if b.cle == "alterac" and #NS.bataille.LieuxConnus(NS.bataille.CARTES.alterac) == 0 then
                     nD = nD + 1
-                    y = Detail(page, nD, y, T("Entrez une fois dans la Vallée d'Alterac : ses tours et cimetières viendront ici, avec les noms du jeu.",
+                    y = F.DetailDeZone(page, nD, y, T("Entrez une fois dans la Vallée d'Alterac : ses tours et cimetières viendront ici, avec les noms du jeu.",
                         "Enter Alterac Valley once : its towers and graveyards will appear here, with the game's names."))
                 end
                 for _, m in ipairs(A.Catalogue(b.cle, reglages.variantes)) do
                     nL = nL + 1
                     local l = Ligne(page, nL)
-                    l.m = m
-                    l:ClearAllPoints()
-                    l:SetPoint("TOPLEFT", page.zone, "TOPLEFT", 0, -y)
-                    l:SetPoint("RIGHT", page.zone, "RIGHT", 0, 0)
+                    l.m, l.quel = m, b.cle
+                    -- Le libelle s'arrete avant les controles : jamais sur deux lignes.
+                    local suivant = F.PoserLigne(page, l, y, 1, CONTROLES)
                     l.nom:SetText(m.libelle)
-                    local existe = A.Existe(m.cle)
+                    l.nom:SetTextColor(1, 1, 1)
+                    l.valeur:SetText("")
+                    l.perso:Hide()
+                    -- Une macro deja creee, meme par une ancienne version (autre
+                    -- annonce) : elle se voit ici et reste supprimable.
+                    local trouvees = A.Macros(m)
+                    local existe = #trouvees > 0
                     l.bouton:SetText(existe and T("Supprimer", "Delete") or T("Créer", "Create"))
-                    l.etat:SetText(existe and ("|cff4fd16a" .. T("Macro créée", "Macro created") .. "|r") or "")
+                    local etat = ""
+                    if existe and (#trouvees > 1 or trouvees[1].corps ~= m.corps) then etat = "|cffff9933" .. T("Ancienne macro", "Old macro") .. "|r"
+                    elseif existe then etat = "|cff4fd16a" .. T("Macro créée", "Macro created") .. "|r" end
+                    l.etat:SetText(etat)
                     l.etat:ClearAllPoints()
                     if m.variante then
                         l.options = OptionsVariantes(b.cle)
                         l.variante = m.variante
                         l.cleVariante = b.cle .. ":" .. m.lieu
-                        local li = ListeDe(page, l)
-                        li:Show()
-                        l.etat:SetPoint("RIGHT", li, "LEFT", -12, 0)
+                        l.liste:Show()
+                        l.etat:SetPoint("RIGHT", l.liste, "LEFT", -12, 0)
                     else
                         l.options, l.variante, l.cleVariante = nil, nil, nil
-                        if l.liste then l.liste:Hide() end
+                        l.liste:Hide()
                         l.etat:SetPoint("RIGHT", l.bouton, "LEFT", -12, 0)
                     end
-                    -- Le libelle s'arrete avant les controles : jamais sur deux lignes.
-                    l.nom:SetPoint("RIGHT", l, "RIGHT", -440, 0)
-                    l:Show()
-                    y = y + 30
+                    y = suivant
                 end
             end
             page.zone:SetHeight(math.max(y, 20))

@@ -7,6 +7,8 @@ local _, NS = ...
 -- installe sur ce client : la fenetre declare les recevoir, traite ceux qu'elle
 -- connait, et laisse passer tous les autres au jeu en repondant vrai.
 --
+--   L3 / R3          add-on precedent / suivant (colonne de gauche de la
+--                    suite, pris en charge par le noyau commun)
 --   LB / RB          section precedente / suivante
 --   LT / RT          metier precedent / suivant
 --   croix gauche/droite  personnage precedent / suivant
@@ -69,7 +71,7 @@ local NOMS = {
     PADDDOWN = { gen = "Down", court = "v" },
     -- Le bouton aux deux rectangles des manettes Xbox (Vue), Share ailleurs.
     PADBACK = { ltr = "View", shp = "Share", gen = "Back", court = "Vue" },
-    -- Clic des sticks : add-on precedent / suivant.
+    -- Clic des sticks : add-on precedent / suivant (noyau commun).
     PADLSTICK = { gen = "LStickIn", court = "L3" },
     PADRSTICK = { gen = "RStickIn", court = "R3" },
 }
@@ -558,6 +560,17 @@ local function Cliquer(bouton)
     if focus.Click then focus:Click(bouton) end
 end
 
+-- Mon equipement en presentation 2 (onglets d'origine) : LT / RT changent
+-- d'onglet. Rend vrai si le bouton a ete traite.
+local function OngletDOrigine(bouton)
+    if (bouton == "PADLTRIGGER" or bouton == "PADRTRIGGER") and NS.ecran.page == "equipement"
+        and NS.equipement and NS.equipement.Scenario() == 2 then
+        NS.ecran.MetierVoisin(bouton == "PADLTRIGGER" and -1 or 1)
+        return true
+    end
+    return false
+end
+
 -- Renvoie vrai pour laisser le bouton au jeu, faux s'il est traite ici.
 Traiter = function(win, bouton)
     local ecran = NS.ecran
@@ -597,11 +610,7 @@ Traiter = function(win, bouton)
         if bouton == "PAD3" then Cliquer("RightButton") return false end
         -- Mon equipement en presentation 2 : LT / RT changent d'onglet
         -- d'origine sans quitter la page.
-        if (bouton == "PADLTRIGGER" or bouton == "PADRTRIGGER") and NS.ecran.page == "equipement"
-            and NS.equipement and NS.equipement.Scenario() == 2 then
-            NS.ecran.MetierVoisin(bouton == "PADLTRIGGER" and -1 or 1)
-            return false
-        end
+        if OngletDOrigine(bouton) then return false end
         -- Dans la page, la manette ne sert qu'a la page : Vue ou B en sortent,
         -- tout autre bouton ne fait rien.
         return false
@@ -632,11 +641,7 @@ Traiter = function(win, bouton)
     if bouton == "PADRSHOULDER" then Repartir() ecran.PageVoisine(1) return false end
     -- Mon equipement (onglets d'origine) : LT / RT changent d'onglet, dans la
     -- page ou non. Ailleurs dans StuffCore, LT / RT ne font rien.
-    if (bouton == "PADLTRIGGER" or bouton == "PADRTRIGGER") and ecran.page == "equipement"
-        and NS.equipement and NS.equipement.Scenario() == 2 then
-        ecran.MetierVoisin(bouton == "PADLTRIGGER" and -1 or 1)
-        return false
-    end
+    if OngletDOrigine(bouton) then return false end
     local stuff = ecran.EstStuff and ecran.EstStuff(ecran.page)
     if bouton == "PADLTRIGGER" then if not stuff then Repartir() ecran.MetierVoisin(-1) end return false end
     if bouton == "PADRTRIGGER" then if not stuff then Repartir() ecran.MetierVoisin(1) end return false end
@@ -654,10 +659,14 @@ function manette.Brancher(win)
     if not win or win.craftCoreManette then return end
     if not win.EnableGamePadButton or not win.SetScript then return end
     win.craftCoreManette = true
-    local ok = pcall(win.EnableGamePadButton, win, true)
-    if not ok then return end
+    local ok, souci = pcall(win.EnableGamePadButton, win, true)
+    if not ok then
+        if NS.base and NS.base.NoterIncident then NS.base.NoterIncident("manette", souci) end
+        return
+    end
     win:SetScript("OnGamePadButtonDown", function(self, bouton)
-        -- Vue tenue + LB / RB : add-on voisin (la suite s'en charge).
+        -- Ce que la suite prend en charge d'abord (L3 / R3 : add-on voisin,
+        -- Menu : reglages generaux, LT / RT dans un complement).
         local S = NS.suite
         if S and S.ManetteBas then
             local okS, pris = pcall(S.ManetteBas, (NS.ecran.EstStuff and NS.ecran.EstStuff(NS.ecran.page)) and "StuffCore" or "CraftCore", bouton)

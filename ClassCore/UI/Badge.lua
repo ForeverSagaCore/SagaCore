@@ -46,7 +46,10 @@ end
 local function Infobulle(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
-    GameTooltip:AddLine("ClassCore")
+    do
+        local S = NS.suite or _G.CoreSuite
+        GameTooltip:AddLine((S and S.Signe and S.Signe("ClassCore")) or "ClassCore")
+    end
     local classe = E().Classe()
     local niveau = E().Niveau()
     if classe == "DRUID" then
@@ -124,6 +127,7 @@ end
 function B.Actualiser()
     if not B.Reglages().badge then if cadre then cadre:Hide() end return end
     local ok, liste = pcall(Entrees)
+    if not ok and NS.base and NS.base.NoterIncident then NS.base.NoterIncident("pastille", liste) end
     if not ok or #liste == 0 then if cadre then cadre:Hide() end return end
     Construire()
     local x = 0

@@ -31,8 +31,15 @@ function NS.Appeler(fn, ...)
     return unpack(r, 2, 15)
 end
 
+-- Un message dans la discussion, signe PvPCore a sa couleur de famille,
+-- et recopie dans l'onglet SagaCore s'il est ouvert (comme CraftCore).
 function NS.Dire(texte)
-    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cffffd100PvPCore|r " .. tostring(texte)) end
+    local S = _G.CoreSuite
+    local message = ((S and S.Signe) and S.Signe("PvPCore") or "|cffe06a63PvPCore|r") .. " " .. tostring(texte)
+    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage(message) end
+    local M = _G.SagaCoreMessages
+    local onglet = M and M.CadreOnglet and M.CadreOnglet()
+    if onglet and onglet ~= DEFAULT_CHAT_FRAME and onglet.AddMessage then onglet:AddMessage(message) end
 end
 
 -- "Nom - Royaume", la meme cle que les autres add-ons de la suite.

@@ -1,10 +1,15 @@
-local _, NS = ...
+local NOM_ADDON, NS = ...
 
 -- Socle d'AuraCore : ce que le socle de la suite (Suite.lua, Charte.lua)
 -- attend de chaque add-on. AuraCore peut ainsi vivre seul, avec la meme
 -- fenetre et les memes reglages que la suite complete.
 
-NS.VERSION = "0.9.0-beta"
+-- La version : celle du .toc, jamais une copie a tenir a la main.
+do
+    local lire = (_G.C_AddOns and _G.C_AddOns.GetAddOnMetadata) or _G.GetAddOnMetadata
+    local ok, v = pcall(function() return lire and lire(NOM_ADDON or "AuraCore", "Version") end)
+    NS.VERSION = (ok and type(v) == "string" and v ~= "") and v or "?"
+end
 NS.base = {}
 local base = NS.base
 
@@ -32,7 +37,10 @@ function NS.Appeler(fn, ...)
 end
 
 function NS.Dire(texte)
-    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cffffd100AuraCore|r " .. tostring(texte)) end
+    -- Le nom de l'add-on a la couleur de sa famille, comme partout dans la suite.
+    local S = _G.CoreSuite
+    local signe = (S and S.Signe) and S.Signe("AuraCore") or "|cffffd100AuraCore|r"
+    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage(signe .. " " .. tostring(texte)) end
 end
 
 -- "Nom - Royaume", la meme cle que les autres add-ons de la suite.

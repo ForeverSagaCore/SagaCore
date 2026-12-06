@@ -94,13 +94,18 @@ local cadre = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "UPDATE_INVENTORY_DURABILITY", "ZONE_CHANGED_NEW_AREA" }) do
     pcall(cadre.RegisterEvent, cadre, e)
 end
+-- Une annonce qui echoue laisse une trace (jamais d'echec silencieux).
+local function Essayer(quoi, fonction)
+    local ok, souci = pcall(fonction)
+    if not ok and NS.base and NS.base.NoterIncident then NS.base.NoterIncident(quoi, souci) end
+end
 cadre:SetScript("OnEvent", function(_, ev)
     if ev == "PLAYER_ENTERING_WORLD" then
         Definir()
-        C_Timer.After(25, function() pcall(Reparation) end)
+        C_Timer.After(25, function() Essayer("annonce reparation", Reparation) end)
     elseif ev == "UPDATE_INVENTORY_DURABILITY" then
-        pcall(Reparation)
+        Essayer("annonce reparation", Reparation)
     elseif ev == "ZONE_CHANGED_NEW_AREA" then
-        C_Timer.After(3, function() pcall(Voisins) pcall(Reparation) end)
+        C_Timer.After(3, function() Essayer("annonce voisins", Voisins) Essayer("annonce reparation", Reparation) end)
     end
 end)

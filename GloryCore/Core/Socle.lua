@@ -1,11 +1,16 @@
-local _, NS = ...
+local NOM_ADDON, NS = ...
 
 -- Socle d'GloryCore : ce que le socle de la suite (Suite.lua,
 -- Charte.lua) attend de chaque add-on, la base de sauvegarde et les lectures
 -- sous filet. GloryCore peut ainsi vivre seul, avec la meme fenetre et
 -- les memes reglages que la suite complete.
 
-NS.VERSION = "0.1.0"
+-- La version du .toc (celle que le joueur a installee), ecrite dans la base.
+do
+    local lire = (_G.C_AddOns and _G.C_AddOns.GetAddOnMetadata) or _G.GetAddOnMetadata
+    local ok, v = pcall(lire or function() end, NOM_ADDON or "GloryCore", "Version")
+    NS.VERSION = (ok and type(v) == "string" and v ~= "") and v or "0.1.0"
+end
 NS.base = {}
 local base = NS.base
 
@@ -54,7 +59,10 @@ function NS.Jeu(chemin, ...)
 end
 
 function NS.Dire(texte)
-    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cffffd100GloryCore|r " .. tostring(texte)) end
+    -- Le nom de l'add-on a la couleur de sa famille (violet), comme toute la suite.
+    local S = _G.CoreSuite
+    local signe = (S and S.Signe and S.Signe("GloryCore")) or "|cffa98ae0GloryCore|r"
+    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage(signe .. " " .. tostring(texte)) end
 end
 
 -- "Nom - Royaume", la meme cle que les autres add-ons de la suite.

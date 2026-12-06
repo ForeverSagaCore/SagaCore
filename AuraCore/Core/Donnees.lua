@@ -286,6 +286,11 @@ local FAMILLES = {
 local MANA = { PRIEST = true, MAGE = true, WARLOCK = true, DRUID = true, PALADIN = true, SHAMAN = true, HUNTER = true }
 
 local function Secret(v) return _G.issecretvalue and _G.issecretvalue(v) end
+-- Le nom d'AuraCore a la couleur de sa famille, en tete de ses infobulles.
+local function Signe()
+    local S = NS.suite or _G.CoreSuite
+    return (S and S.Signe) and S.Signe("AuraCore") or "AuraCore"
+end
 
 local function Court(nom)
     if type(nom) ~= "string" then return "?" end
@@ -588,7 +593,7 @@ local function Construire()
     end)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
-        GameTooltip:SetText(T("Demander les buffs manquants", "Ask for missing buffs"), 1, 0.82, 0)
+        GameTooltip:SetText(Signe() .. "|cffffd100 : " .. T("Demander les buffs manquants", "Ask for missing buffs") .. "|r")
         GameTooltip:AddLine(M.Apercu(), 1, 1, 1, true)
         GameTooltip:AddLine(T("Maj + glisser : déplacer le bouton.", "Shift + drag : move the button."), 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
@@ -637,7 +642,7 @@ local function ConstruirePub()
     b:SetScript("OnClick", function(self) if self.actif then M.EnvoyerPub() end end)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
-        GameTooltip:SetText(T("Présenter Forever SagaCore au groupe", "Introduce Forever SagaCore to the group"), 1, 0.82, 0)
+        GameTooltip:SetText(Signe() .. "|cffffd100 : " .. T("Présenter Forever SagaCore au groupe", "Introduce Forever SagaCore to the group") .. "|r")
         GameTooltip:AddLine(PUB, 1, 1, 1, true)
         GameTooltip:Show()
     end)
@@ -689,7 +694,7 @@ local function ConstruireMerci()
     b:SetScript("OnClick", function(self) if self.actif then M.Remercier() end end)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
-        GameTooltip:SetText(T("Remercier la cible en chuchotement", "Thank your target in a whisper"), 1, 0.82, 0)
+        GameTooltip:SetText(Signe() .. "|cffffd100 : " .. T("Remercier la cible en chuchotement", "Thank your target in a whisper") .. "|r")
         GameTooltip:AddLine(MERCI, 1, 1, 1, true)
         GameTooltip:AddLine(T("Sans cible : /merci Nom-Royaume", "Without a target : /merci Name-Realm"), 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
@@ -780,6 +785,8 @@ do
         if not ok then
             local r = R()
             r.diag = type(r.diag) == "table" and r.diag or {}
+            -- Jamais d'echec silencieux : signale une fois par souci different.
+            if r.diag.bouton ~= tostring(souci) and NS.base and NS.base.NoterIncident then NS.base.NoterIncident("cor", souci) end
             r.diag.bouton = tostring(souci)
         end
     end)

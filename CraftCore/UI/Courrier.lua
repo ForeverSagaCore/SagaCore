@@ -917,7 +917,11 @@ function courrier.Acheter(lignes)
     if EnCombat() then NS.Dire(L().ASSIST_COMBAT) return end
     local acheter = Lire("BuyMerchantItem")
     local plusTard = Lire("C_Timer.After")
-    if not (acheter and plusTard) then return end
+    if not (acheter and plusTard) then
+        -- Jamais d'echec muet : le client sans achat possible est note.
+        if NS.base and NS.base.NoterIncident then NS.base.NoterIncident("achat chez le marchand", "fonction du jeu absente") end
+        return
+    end
     -- Un lot a la fois : file des achats a faire.
     -- Vendu a l'unite : par piles entieres (le maximum que le jeu accepte
     -- d'un coup) ; vendu par lots : un lot a la fois.
@@ -1119,6 +1123,17 @@ local HAUT_DU_CONTENU = 24 + 12  -- barre de titre, puis la marge de la charte
 local BAS_DU_CONTENU = 12 + 4
 local LIGNES_MAX = 500            -- tout est montre ; le panneau defile au besoin
 local COL_PRIX, COL_QTE, COL_RANG = 96, 56, 44  -- colonnes de l'hotel des ventes
+-- Une seule mesure pour toutes les lignes du panneau (titre, objet, case,
+-- tableau, vente, explication) : la hauteur d'un bouton de la charte. Les
+-- elements d'une ligne sont centres sur elle : rien ne saute d'un lieu a
+-- l'autre.
+local H_LIGNE = 22
+local ICONE = 16                  -- icone d'objet, dans le biseau du jeu
+local CASE = 20                   -- case a cocher, au bord droit de sa ligne
+local DEBUT_NOM = 2 + ICONE + 6   -- le nom commence apres l'icone
+-- Les couleurs du panneau, les memes que celles du suivi.
+local VERT_FAIT = "4fd16a"        -- une ligne faite, un resultat
+local GRIS = "8c8c8c"             -- une valeur secondaire
 -- Fenetres du jeu que le panneau accompagne, selon le lieu, et l'ecart a
 -- laisser a leur droite (la banque a des onglets lateraux).
 local FENETRES = {
@@ -1130,11 +1145,102 @@ local FENETRES = {
 }
 local ECART = { banque = 48, courrier = 8, encheres = 8, marchand = 8, echange = 8 }
 
+-- Les fenetres de CraftCore autour du panneau ont leur infobulle a la place
+-- fixe de la suite (contre le bord de la fenetre), jamais collee a
+-- l'element survole : elles s'inscrivent comme les fenetres a pages.
+function courrier.InfobulleFixe(nom)
+    local S = NS.suite or _G.CoreSuite
+    if nom and S and type(S.FENETRES_INFOBULLE) == "table" and not S.FENETRES_INFOBULLE[nom] then
+        S.FENETRES_INFOBULLE[nom] = "droite"
+    end
+end
+
+-- Le titre d'une fenetre de CraftCore : l'add-on seul, comme partout.
+local function TitreDeLAddon(cadre)
+    local S = NS.suite or _G.CoreSuite
+    if S and S.Identite then pcall(S.Identite, cadre, "CraftCore")
+    elseif cadre.titre then cadre.titre:SetText("CraftCore") end
+end
+courrier.TitreDeLAddon = TitreDeLAddon
+
+-- Une icone d'objet carree, dans le biseau du jeu (celui de toute la suite).
+-- Le porteur se place comme une texture ; :SetTexture pose l'image.
+local function IconeEnBiseau(parent, taille)
+    local p = CreateFrame("Frame", nil, parent)
+    p:SetSize(taille or ICONE, taille or ICONE)
+    p.t = p:CreateTexture(nil, "ARTWORK")
+    p.t:SetAllPoints()
+    function p:SetTexture(image) self.t:SetTexture(image) end
+    local S = NS.suite or _G.CoreSuite
+    if S and S.HabillerIcone then pcall(S.HabillerIcone, p, p.t) end
+    return p
+end
+courrier.IconeEnBiseau = IconeEnBiseau
+
+-- Le nom d'un objet a sa couleur de qualite (celle du jeu), ou a la couleur
+-- demandee (une ligne faite, en vert).
+local function Hexa(r, g, b)
+    return string.format("%02x%02x%02x", math.floor((r or 1) * 255 + 0.5), math.floor((g or 1) * 255 + 0.5),
+        math.floor((b or 1) * 255 + 0.5))
+end
+local function NomColore(objet, couleur)
+    local nom = NS.inventaire.NomDObjet(objet)
+    if not couleur and NS.objets and NS.objets.CouleurDuNom then
+        local ok, r, g, b = pcall(NS.objets.CouleurDuNom, objet)
+        if ok and r then couleur = Hexa(r, g, b) end
+    end
+    return couleur and ("|cff" .. couleur .. nom .. "|r") or nom
+end
+courrier.NomColore = NomColore
+-- Un texte entier dans une couleur (ses couleurs internes retirees).
+local function EnCouleur(texte, couleur)
+    texte = string.gsub(tostring(texte or ""), "|c%x%x%x%x%x%x%x%x", "")
+    texte = string.gsub(texte, "|r", "")
+    if texte == "" then return "" end
+    return "|cff" .. couleur .. texte .. "|r"
+end
+
+-- Lignes faites : pendant une visite (banque, courrier, marchand, hotel des
+-- ventes), chaque section garde toutes les lignes qu'elle a montrees. Une
+-- ligne qui n'a plus rien a faire (sortie, rangee, envoyee, achetee,
+-- vendue) reste a sa place, en vert, avec ce qui a ete fait : le panneau ne
+-- change pas de taille pendant une activite.
+local vues, premieres = {}, {}
+local function OublierFaites() vues, premieres = {}, {} end
+local function AvecFaites(section, liste, cleDe)
+    local avant = vues[section] or {}
+    premieres[section] = premieres[section] or {}
+    local origine = premieres[section]
+    local parCle, res, vus = {}, {}, {}
+    for _, l in ipairs(liste or {}) do
+        local c = cleDe(l)
+        parCle[c] = l
+        if origine[c] == nil then origine[c] = l end
+    end
+    for _, a in ipairs(avant) do
+        local c = cleDe(a)
+        if not vus[c] then
+            vus[c] = true
+            local l = parCle[c]
+            table.insert(res, { ligne = l or origine[c] or a, faite = l == nil })
+        end
+    end
+    for _, l in ipairs(liste or {}) do
+        local c = cleDe(l)
+        if not vus[c] then vus[c] = true table.insert(res, { ligne = l }) end
+    end
+    local memo = {}
+    for _, e in ipairs(res) do memo[#memo + 1] = e.ligne end
+    vues[section] = memo
+    return res
+end
+
 local function Construire()
     -- La charte commune, sans portrait ni pied : un panneau.
     local cadre = NS.charte.Fenetre("CraftCoreAssistant", LARGEUR, 100,
         { portrait = false, deplacable = false, strate = "MEDIUM", sansPied = true })
-    if cadre.titre then cadre.titre:SetText("CraftCore") end
+    TitreDeLAddon(cadre)
+    courrier.InfobulleFixe("CraftCoreAssistant")
     -- Le contenu defile quand il depasse la hauteur du panneau (toute la
     -- hauteur de l'hotel des ventes, ou celle de la fenetre accompagnee).
     local defil = CreateFrame("ScrollFrame", nil, cadre, "UIPanelScrollFrameTemplate")
@@ -1148,13 +1254,6 @@ local function Construire()
     cadre.defil = defil
     cadre.contenu = contenu
     cadre.textes, cadre.icones, cadre.boutons = {}, {}, {}
-    -- A la banque : le fond cuir de la banque du jeu, en mosaique.
-    local cuir = cadre:CreateTexture(nil, "BACKGROUND", nil, 7)
-    cuir:SetAllPoints(cadre.fond)
-    cuir:SetTexture("Interface\\BankFrame\\Bank-Background", "REPEAT", "REPEAT")
-    if cuir.SetHorizTile then cuir:SetHorizTile(true) cuir:SetVertTile(true) end
-    cuir:Hide()
-    cadre.cuir = cuir
     -- A l'hotel des ventes : son propre fond, pour que le panneau en soit le
     -- prolongement (seulement si le jeu a cette texture).
     local fondHV = cadre:CreateTexture(nil, "BACKGROUND", nil, 7)
@@ -1181,17 +1280,27 @@ local function Construire()
     return cadre
 end
 
+-- Un texte du panneau : une police d'objet standard (corps ou explication),
+-- gardee stable sur une ligne recyclee ; la taille du corps est celle de la
+-- charte (posee par charte.Encrer a la fin du rendu).
 local function Texte(rang, police)
     local t = panneau.textes[rang]
     if not t then
         t = panneau.contenu:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        t:SetJustifyH("LEFT")
-        t:SetWordWrap(false)
+        if NS.charte.PoliceStable then NS.charte.PoliceStable(t) end
         panneau.textes[rang] = t
     end
-    t:SetFontObject(police or "GameFontHighlightSmall")
+    police = police or "GameFontHighlightSmall"
+    t:SetFontObject(police)
+    -- Une ligne recyclee reprend la couleur de sa police (une explication
+    -- d'avant ne laisse pas son gris).
+    local o = _G[police]
+    if o and o.GetTextColor then t:SetTextColor(o:GetTextColor()) end
+    t.pasExplication, t.encre, t.couleurOrigine = nil, nil, nil
+    if police == "GameFontDisableSmall" and NS.Explication then NS.Explication(t) end
     t:SetWordWrap(false)
     t:SetJustifyH("LEFT")
+    t:SetAlpha(1)
     t:Show()
     return t
 end
@@ -1199,8 +1308,7 @@ end
 local function Icone(rang)
     local i = panneau.icones[rang]
     if not i then
-        i = panneau.contenu:CreateTexture(nil, "ARTWORK")
-        i:SetSize(16, 16)
+        i = IconeEnBiseau(panneau.contenu, ICONE)
         panneau.icones[rang] = i
     end
     i:Show()
@@ -1212,7 +1320,7 @@ local function Case(rang)
     local c = panneau.cases[rang]
     if not c then
         c = CreateFrame("CheckButton", nil, panneau.contenu, "UICheckButtonTemplate")
-        c:SetSize(20, 20)
+        c:SetSize(CASE, CASE)
         panneau.cases[rang] = c
     end
     c:Show()
@@ -1327,49 +1435,62 @@ local function Remplir(plan)
     for _, c in ipairs(panneau.cases or {}) do c:Hide() end
     for _, v in ipairs(panneau.ventes or {}) do v:Hide() end
     if panneau.trait then panneau.trait:Hide() end
+    local C = NS.charte
     local y, nt, ni, nb, nc = 0, 0, 0, 0, 0
     -- x0 : le bord gauche de la colonne en cours (deux colonnes a l'hotel
     -- des ventes : acheter a gauche, vendre a droite).
     local x0 = 0
     local largeur = COLONNE + (LargeurDuLieu(lieu) - LARGEUR)
+    -- Le milieu de la ligne en cours : tout ce qui la compose s'y centre.
+    local function Milieu() return -(y + H_LIGNE / 2) end
+    -- Avant une section qui en suit une autre : l'espace de la charte.
+    local premiere = true
+    local function Espacer()
+        if not premiere then y = y + C.ESPACE_SECTION end
+        premiere = false
+    end
 
     local function Titre(texte)
         nt = nt + 1
         local t = Texte(nt, "GameFontNormal")
         t:ClearAllPoints()
-        t:SetPoint("TOPLEFT", panneau.contenu, "TOPLEFT", x0 + 0, -y)
+        t:SetPoint("LEFT", panneau.contenu, "TOPLEFT", x0, Milieu())
         t:SetWidth(largeur)
         t:SetText(texte)
-        y = y + 18
+        y = y + H_LIGNE
+        return t
     end
-    local function Ligne(objet, droite)
+    -- Une ligne d'objet : icone, nom a sa couleur de qualite, puis ce qui
+    -- est a droite. Faite : toute la ligne en vert.
+    local function Ligne(objet, droite, faite)
         ni, nt = ni + 1, nt + 1
         local icone = Icone(ni)
         icone:ClearAllPoints()
-        icone:SetPoint("TOPLEFT", panneau.contenu, "TOPLEFT", x0 + 2, -y)
+        icone:SetPoint("LEFT", panneau.contenu, "TOPLEFT", x0 + 2, Milieu())
         icone:SetTexture(NS.Appeler(NS.jeu.iconeObjet, objet) or "Interface\\Icons\\INV_Misc_QuestionMark")
         local t = Texte(nt)
         t:ClearAllPoints()
         t:SetPoint("LEFT", icone, "RIGHT", 6, 0)
-        t:SetWidth(largeur - 26)
-        t:SetText(NS.inventaire.NomDObjet(objet) .. "  |cffffffff" .. droite .. "|r")
-        y = y + 18
+        t:SetWidth(largeur - DEBUT_NOM)
+        if faite then
+            t:SetText(NomColore(objet, VERT_FAIT) .. "  " .. EnCouleur(droite, VERT_FAIT))
+        else
+            t:SetText(NomColore(objet) .. "  |cffffffff" .. droite .. "|r")
+        end
+        y = y + H_LIGNE
     end
-    local function Reste(nombre)
+    -- Une explication (rien a faire, et N autres) : la police et la couleur
+    -- d'explication de la suite, alignee sur les noms.
+    local function Vide(texte)
         nt = nt + 1
         local t = Texte(nt, "GameFontDisableSmall")
         t:ClearAllPoints()
-        t:SetPoint("TOPLEFT", panneau.contenu, "TOPLEFT", x0 + 24, -y)
-        t:SetWidth(largeur - 24)
-        t:SetText(string.format(L().ASSIST_MORE, nombre))
-        y = y + 16
+        t:SetPoint("LEFT", panneau.contenu, "TOPLEFT", x0 + DEBUT_NOM, Milieu())
+        t:SetWidth(largeur - DEBUT_NOM)
+        t:SetText(texte)
+        y = y + H_LIGNE
     end
-    local function Lignes(liste, texteDe)
-        for rang, l in ipairs(liste) do
-            if rang > LIGNES_MAX then Reste(#liste - LIGNES_MAX) break end
-            Ligne(l.objet, texteDe(l))
-        end
-    end
+    local function Reste(nombre) Vide(string.format(L().ASSIST_MORE, nombre)) end
     -- Ce qui se choisit a la manette (LB / RB) et se declenche par Y : les
     -- boutons et les cases, dans l'ordre du panneau.
     local elements = {}
@@ -1380,11 +1501,14 @@ local function Remplir(plan)
         table.insert(elements, { cadre = cadre, cle = cle })
     end
 
+    -- Le bouton d'action d'une section : toujours en haut de sa section,
+    -- sous son titre, sur toute la largeur.
     local function Action(libelle, auClic, cle)
         nb = nb + 1
         local b = Bouton(nb)
         b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", panneau.contenu, "TOPLEFT", x0 + 0, -(y + 4))
+        b:SetHeight(C.HAUTEUR_BOUTON)
+        b:SetPoint("TOPLEFT", panneau.contenu, "TOPLEFT", x0 + 0, -y)
         b.libelle = libelle
         b:SetText(libelle)
         b:SetAlpha(1)
@@ -1395,49 +1519,64 @@ local function Remplir(plan)
         b:SetWidth(largeur)
         b:SetScript("OnClick", auClic)
         b:SetEnabled(not enCours)
-        y = y + 32
+        y = y + C.HAUTEUR_BOUTON + C.ECART
+        return b
     end
 
-    -- Une ligne d'objet avec un petit bouton a droite : le nom s'arrete
-    -- avant le bouton, jamais par-dessus.
-    local function LigneAvecBouton(objet, droite, libelle, auClic)
-        ni, nt, nb = ni + 1, nt + 1, nb + 1
-        local icone = Icone(ni)
-        icone:ClearAllPoints()
-        icone:SetPoint("TOPLEFT", panneau.contenu, "TOPLEFT", x0 + 2, -(y + 3))
-        icone:SetTexture(NS.Appeler(NS.jeu.iconeObjet, objet) or "Interface\\Icons\\INV_Misc_QuestionMark")
+    -- Le petit bouton au bout d'une ligne (Acheter, Chercher, Poser) : le
+    -- meme partout, au bord droit, centre sur la ligne.
+    local BOUTON_LIGNE = 76
+    local RESERVE_BOUTON = BOUTON_LIGNE + C.ECART
+    local RESERVE_CASE = CASE + C.ECART
+    local function BoutonDeLigne(libelle, auClic, actif, cle)
+        nb = nb + 1
         local b = Bouton(nb)
         b:ClearAllPoints()
-        b:SetSize(76, 20)
-        b:SetPoint("TOPRIGHT", panneau.contenu, "TOPLEFT", x0 + largeur, -y)
+        b:SetSize(BOUTON_LIGNE, 20)
+        b:SetPoint("RIGHT", panneau.contenu, "TOPLEFT", x0 + largeur, Milieu())
         b.libelle = libelle
         b:SetText(libelle)
         b:SetAlpha(1)
         b:UnlockHighlight()
         b:SetScript("OnClick", auClic)
-        b:SetEnabled(not enCours)
-        Choisissable(b, "ligne:" .. tostring(objet))
+        b:SetEnabled(not enCours and actif ~= false)
+        Choisissable(b, cle)
+        return b
+    end
+
+    -- Une ligne d'objet avec un petit bouton a droite : le nom s'arrete
+    -- avant le bouton, jamais par-dessus.
+    local function LigneAvecBouton(objet, droite, libelle, auClic, faite)
+        ni, nt = ni + 1, nt + 1
+        local icone = Icone(ni)
+        icone:ClearAllPoints()
+        icone:SetPoint("LEFT", panneau.contenu, "TOPLEFT", x0 + 2, Milieu())
+        icone:SetTexture(NS.Appeler(NS.jeu.iconeObjet, objet) or "Interface\\Icons\\INV_Misc_QuestionMark")
+        BoutonDeLigne(libelle, auClic, not faite, "ligne:" .. tostring(objet))
         local t = Texte(nt)
         t:ClearAllPoints()
         t:SetPoint("LEFT", icone, "RIGHT", 6, 0)
-        t:SetWidth(largeur - 26 - 82)
-        t:SetText(NS.inventaire.NomDObjet(objet) .. "  |cffffffff" .. droite .. "|r")
-        y = y + 24
+        t:SetWidth(largeur - DEBUT_NOM - RESERVE_BOUTON)
+        if faite then
+            t:SetText(NomColore(objet, VERT_FAIT) .. "  " .. EnCouleur(droite, VERT_FAIT))
+        else
+            t:SetText(NomColore(objet) .. "  |cffffffff" .. droite .. "|r")
+        end
+        y = y + H_LIGNE
     end
 
-    -- Une ligne a vendre : toute la ligne se clique (souris ou manette) et
-    -- met l'objet en vente dans la fenetre du jeu.
+    -- Une ligne a vendre : le nom (le survol montre l'objet), les colonnes,
+    -- puis Preparer et Vendre. Vendue : toute la ligne en vert, sans bouton actif.
     local nv = 0
-    local function LigneVente(v)
+    local function LigneVente(v, faite)
         nv = nv + 1
         panneau.ventes = panneau.ventes or {}
         local l = panneau.ventes[nv]
         if not l then
             l = CreateFrame("Button", "CraftCoreAssistantVente" .. nv, panneau.contenu)
-            l:SetHeight(20)
+            l:SetHeight(H_LIGNE)
             l:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-            l.icone = l:CreateTexture(nil, "ARTWORK")
-            l.icone:SetSize(16, 16)
+            l.icone = IconeEnBiseau(l, ICONE)
             l.icone:SetPoint("LEFT", l, "LEFT", 2, 0)
             -- Deux petits boutons au bout de la ligne : Voir (apercu de la
             -- vente, a valider) et Vendre (vente directe).
@@ -1454,22 +1593,22 @@ local function Remplir(plan)
                 pcall(bt.SetDisabledFontObject, bt, "GameFontDisableSmall")
             end
             -- Trois colonnes alignees : quantite, prix a l'unite, total.
-            l.total = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            l.total:SetPoint("RIGHT", l.voir, "LEFT", -10, 0)
-            l.total:SetWidth(COL_PRIX)
-            l.total:SetJustifyH("RIGHT")
-            l.total:SetWordWrap(false)
-            l.prix = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            l.prix:SetPoint("RIGHT", l.total, "LEFT", -8, 0)
-            l.prix:SetWidth(COL_PRIX)
-            l.prix:SetJustifyH("RIGHT")
-            l.prix:SetWordWrap(false)
-            l.qte = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            l.qte:SetPoint("RIGHT", l.prix, "LEFT", -8, 0)
-            l.qte:SetWidth(COL_QTE)
-            l.qte:SetJustifyH("RIGHT")
-            l.qte:SetWordWrap(false)
+            local function Colonne(largeurC)
+                local fs = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                if C.PoliceStable then C.PoliceStable(fs) end
+                fs:SetWidth(largeurC)
+                fs:SetJustifyH("RIGHT")
+                fs:SetWordWrap(false)
+                return fs
+            end
+            l.total = Colonne(COL_PRIX)
+            l.total:SetPoint("RIGHT", l.voir, "LEFT", -C.ECART, 0)
+            l.prix = Colonne(COL_PRIX)
+            l.prix:SetPoint("RIGHT", l.total, "LEFT", -C.ECART, 0)
+            l.qte = Colonne(COL_QTE)
+            l.qte:SetPoint("RIGHT", l.prix, "LEFT", -C.ECART, 0)
             l.nom = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            if C.PoliceStable then C.PoliceStable(l.nom) end
             l.nom:SetPoint("LEFT", l.icone, "RIGHT", 6, 0)
             l.nom:SetPoint("RIGHT", l.qte, "LEFT", -6, 0)
             l.nom:SetJustifyH("LEFT")
@@ -1480,26 +1619,36 @@ local function Remplir(plan)
         l:SetPoint("TOPLEFT", panneau.contenu, "TOPLEFT", x0, -y)
         l:SetWidth(largeur)
         l.icone:SetTexture(NS.Appeler(NS.jeu.iconeObjet, v.objet) or "Interface\\Icons\\INV_Misc_QuestionMark")
-        -- Un objet dont mes fabrications se servent : son nom en gris clair.
-        l.nom:SetText((v.utile and "|cffb3b3b3" or "") .. NS.inventaire.NomDObjet(v.objet) .. (v.utile and "|r" or ""))
-        l.qte:SetText("x" .. v.nombre)
+        -- Le nom garde sa couleur de qualite ; un objet dont mes fabrications
+        -- se servent se signale par sa quantite en gris (et son infobulle).
         local prixV = NS.encheres.PrixDeVente(v.objet)
+        if faite then
+            l.nom:SetText(NomColore(v.objet, VERT_FAIT))
+            l.qte:SetText(EnCouleur("x" .. v.nombre, VERT_FAIT))
+        else
+            l.nom:SetText(NomColore(v.objet))
+            l.qte:SetText(v.utile and ("|cff" .. GRIS .. "x" .. v.nombre .. "|r") or ("x" .. v.nombre))
+        end
         if prixV then
             l.prix:SetText(NS.marchands.Monnaie(prixV))
             l.total:SetText(NS.marchands.Monnaie(prixV * v.nombre))
         elseif v.marchand and v.marchand > 0 then
-            l.prix:SetText("|cff8c8c8c" .. NS.marchands.Monnaie(v.marchand) .. "|r")
-            l.total:SetText("|cff8c8c8c" .. (L().AH_COL_VENDOR or "") .. "|r")
+            l.prix:SetText("|cff" .. GRIS .. NS.marchands.Monnaie(v.marchand) .. "|r")
+            l.total:SetText("|cff" .. GRIS .. (L().AH_COL_VENDOR or "") .. "|r")
         else
-            l.prix:SetText("|cff8c8c8c" .. L().AH_NEVER .. "|r")
+            l.prix:SetText("|cff" .. GRIS .. L().AH_NEVER .. "|r")
             l.total:SetText("")
+        end
+        if faite then
+            l.prix:SetText(EnCouleur(l.prix:GetText(), VERT_FAIT))
+            l.total:SetText(EnCouleur(l.total:GetText(), VERT_FAIT))
         end
         local vv = v
         -- La ligne : rien a cliquer (le survol montre l'objet) ; le bouton vend.
         l:SetScript("OnClick", nil)
-        local prixVente = NS.encheres.PrixDeVente(v.objet)
+        local prixVente = prixV
         l.vendre:SetText(L().AH_SELL_BUTTON)
-        l.vendre:SetEnabled(prixVente ~= nil and not enCours)
+        l.vendre:SetEnabled(prixVente ~= nil and not enCours and not faite)
         if l.vendre.SetMotionScriptsWhileDisabled then pcall(l.vendre.SetMotionScriptsWhileDisabled, l.vendre, true) end
         l.vendre:SetScript("OnClick", function()
             local ok, detail = NS.encheres.Vendre(vv)
@@ -1521,7 +1670,7 @@ local function Remplir(plan)
         end)
         l.vendre:SetScript("OnLeave", function() GameTooltip:Hide() end)
         l.voir:SetText(L().AH_PREVIEW_BUTTON)
-        l.voir:SetEnabled(prixVente ~= nil and not enCours)
+        l.voir:SetEnabled(prixVente ~= nil and not enCours and not faite)
         -- Preparer : la vente se pose dans la fenetre de l'hotel des ventes ;
         -- on y regle la quantite et on valide soi-meme.
         l.voir:SetScript("OnClick", function()
@@ -1549,15 +1698,16 @@ local function Remplir(plan)
         l:SetScript("OnLeave", function() GameTooltip:Hide() end)
         l:Show()
 
-        y = y + 20
+        y = y + H_LIGNE
     end
 
-    -- Une ligne avec sa case a cocher (completer les piles).
+    -- Une ligne avec sa case a cocher (completer les piles, joindre a un
+    -- envoi) : le nom a gauche, la case au bord droit.
     local function LigneACocher(objet, droite, coche, auClic)
         nc, nt = nc + 1, nt + 1
         local c = Case(nc)
         c:ClearAllPoints()
-        c:SetPoint("TOPLEFT", panneau.contenu, "TOPLEFT", x0 + -2, -(y - 2))
+        c:SetPoint("RIGHT", panneau.contenu, "TOPLEFT", x0 + largeur, Milieu())
         if coche == nil then coche = courrier.PileChoisie(objet) end
         c:SetChecked(coche)
         c:UnlockHighlight()
@@ -1570,22 +1720,21 @@ local function Remplir(plan)
         ni = ni + 1
         local icone = Icone(ni)
         icone:ClearAllPoints()
-        icone:SetPoint("LEFT", c, "RIGHT", 2, 0)
+        icone:SetPoint("LEFT", panneau.contenu, "TOPLEFT", x0 + 2, Milieu())
         icone:SetTexture(NS.Appeler(NS.jeu.iconeObjet, objet) or "Interface\\Icons\\INV_Misc_QuestionMark")
         local t = Texte(nt)
         t:ClearAllPoints()
         t:SetPoint("LEFT", icone, "RIGHT", 6, 0)
-        t:SetWidth(largeur - 48)
-        t:SetText(NS.inventaire.NomDObjet(objet) .. "  |cffffffff" .. droite .. "|r")
-        y = y + 20
+        t:SetWidth(largeur - DEBUT_NOM - RESERVE_CASE)
+        t:SetText(NomColore(objet) .. "  |cffffffff" .. droite .. "|r")
+        y = y + H_LIGNE
     end
 
     -- Hotel des ventes : des tableaux a colonnes, comme sa liste d'objets.
-    -- Les colonnes se calent sur le bord droit (avant le bouton de la ligne),
-    -- le nom prend le reste ; jamais de texte sur deux lignes.
-    local BOUTON_LIGNE = 76
-    local function Colonnes(cols, ligneY, avecBouton, police)
-        local x = x0 + largeur - (avecBouton and (BOUTON_LIGNE + 10) or 0)
+    -- Les colonnes se calent sur le bord droit (avant le bouton ou la case
+    -- de la ligne), le nom prend le reste ; jamais de texte sur deux lignes.
+    local function Colonnes(cols, reserve, police)
+        local x = x0 + largeur - (reserve or 0)
         for i = #cols, 1, -1 do
             local c = cols[i]
             nt = nt + 1
@@ -1593,99 +1742,71 @@ local function Remplir(plan)
             t:ClearAllPoints()
             t:SetWidth(c[2])
             t:SetJustifyH("RIGHT")
-            t:SetPoint("TOPRIGHT", panneau.contenu, "TOPLEFT", x, -ligneY)
+            t:SetPoint("RIGHT", panneau.contenu, "TOPLEFT", x, Milieu())
             t:SetText(c[1] or "")
-            x = x - c[2] - 8
+            x = x - c[2] - C.ECART
         end
         return x
     end
-    -- La ligne de titres des colonnes, en or, avec un filet dessous.
-    local function EnTete(nomColonne, cols, avecBouton, retrait)
+    -- La ligne de titres des colonnes, en or, alignee sur les noms.
+    local function EnTete(nomColonne, cols, reserve)
         nt = nt + 1
         local t = Texte(nt, "GameFontNormalSmall")
         t:ClearAllPoints()
-        t:SetPoint("TOPLEFT", panneau.contenu, "TOPLEFT", x0 + (retrait or 24), -y)
+        t:SetPoint("LEFT", panneau.contenu, "TOPLEFT", x0 + DEBUT_NOM, Milieu())
         t:SetText(nomColonne or "")
-        Colonnes(cols, y, avecBouton, "GameFontNormalSmall")
-        y = y + 16
+        Colonnes(cols, reserve, "GameFontNormalSmall")
+        y = y + H_LIGNE
     end
-    -- Une ligne : case (facultative), icone, nom, colonnes, bouton (facultatif).
+    -- Une ligne : icone, nom, colonnes, puis au bord droit un bouton ou une
+    -- case (facultatifs). `retrait` : un niveau de plus (charte.RETRAIT).
     local function LigneTableau(objet, cols, bouton, caseC, couleurNom, libelle, retrait)
         local gauche = x0 + 2 + (retrait or 0)
+        local reserve = (bouton and RESERVE_BOUTON) or (caseC and RESERVE_CASE) or 0
         if caseC then
             nc = nc + 1
             local c = Case(nc)
             c:ClearAllPoints()
-            c:SetPoint("TOPLEFT", panneau.contenu, "TOPLEFT", x0 - 2, -(y - 1))
+            c:SetPoint("RIGHT", panneau.contenu, "TOPLEFT", x0 + largeur, Milieu())
             c:SetChecked(caseC.coche and true or false)
             c:UnlockHighlight()
             c:SetScript("OnClick", function(self)
                 caseC.auClic(self:GetChecked() and true or false)
                 courrier.Actualiser()
             end)
-            gauche = x0 + 22
         end
         ni = ni + 1
         local icone = Icone(ni)
         icone:ClearAllPoints()
-        icone:SetPoint("TOPLEFT", panneau.contenu, "TOPLEFT", gauche, -(y + 2))
+        icone:SetPoint("LEFT", panneau.contenu, "TOPLEFT", gauche, Milieu())
         icone:SetTexture(NS.Appeler(NS.jeu.iconeObjet, objet) or "Interface\\Icons\\INV_Misc_QuestionMark")
         if bouton then
-            nb = nb + 1
-            local b = Bouton(nb)
-            b:ClearAllPoints()
-            b:SetSize(BOUTON_LIGNE, 20)
-            b:SetPoint("TOPRIGHT", panneau.contenu, "TOPLEFT", x0 + largeur, -y)
-            b.libelle = bouton.libelle
-            b:SetText(bouton.libelle)
-            b:SetAlpha(1)
-            b:UnlockHighlight()
-            b:SetScript("OnClick", bouton.auClic)
-            b:SetEnabled(not enCours and bouton.actif ~= false)
-            Choisissable(b, "ligne:" .. tostring(objet) .. ":" .. tostring(bouton.cle or ""))
+            BoutonDeLigne(bouton.libelle, bouton.auClic, bouton.actif,
+                "ligne:" .. tostring(objet) .. ":" .. tostring(bouton.cle or ""))
         end
-        local limite = Colonnes(cols, y + 3, bouton ~= nil)
+        local limite = Colonnes(cols, reserve)
         nt = nt + 1
         local t = Texte(nt)
         t:ClearAllPoints()
         t:SetPoint("LEFT", icone, "RIGHT", 6, 0)
-        t:SetWidth(math.max(40, limite - (gauche + 22) - 6))
-        t:SetText((couleurNom and ("|cff" .. couleurNom) or "") .. (libelle or NS.inventaire.NomDObjet(objet)) .. (couleurNom and "|r" or ""))
-        y = y + 22
+        t:SetWidth(math.max(40, limite - (gauche + ICONE) - 6 - C.ECART))
+        t:SetText(libelle or NomColore(objet, couleurNom))
+        y = y + H_LIGNE
     end
     -- Un titre de section (metier, objectif) avec un petit bouton a droite.
     local function Section(texte, bouton)
-        y = y + 4
+        Espacer()
         nt = nt + 1
         local t = Texte(nt, "GameFontNormal")
         t:ClearAllPoints()
-        t:SetPoint("TOPLEFT", panneau.contenu, "TOPLEFT", x0, -y)
-        t:SetWidth(largeur - (bouton and (BOUTON_LIGNE + 30) or 0))
+        t:SetPoint("LEFT", panneau.contenu, "TOPLEFT", x0, Milieu())
+        t:SetWidth(largeur - (bouton and (BOUTON_LIGNE + 24 + C.ECART) or 0))
         t:SetText(texte)
         if bouton then
-            nb = nb + 1
-            local b = Bouton(nb)
-            b:ClearAllPoints()
-            b:SetSize(BOUTON_LIGNE + 24, 20)
-            b:SetPoint("TOPRIGHT", panneau.contenu, "TOPLEFT", x0 + largeur, -(y - 2))
-            b.libelle = bouton.libelle
-            b:SetText(bouton.libelle)
-            b:SetAlpha(1)
-            b:UnlockHighlight()
-            b:SetScript("OnClick", bouton.auClic)
-            b:SetEnabled(not enCours and bouton.actif ~= false)
-            Choisissable(b, "section:" .. tostring(texte))
+            local b = BoutonDeLigne(bouton.libelle, bouton.auClic, bouton.actif, "section:" .. tostring(texte))
+            b:SetWidth(BOUTON_LIGNE + 24)
         end
-        y = y + 22
-    end
-    local function Vide(texte)
-        nt = nt + 1
-        local t = Texte(nt, "GameFontDisableSmall")
-        t:ClearAllPoints()
-        t:SetPoint("TOPLEFT", panneau.contenu, "TOPLEFT", x0 + 24, -y)
-        t:SetWidth(largeur - 24)
-        t:SetText(texte)
-        y = y + 18
+        y = y + H_LIGNE
     end
     local function Releve(liste)
         if NS.encheres.EnCours() then
@@ -1702,32 +1823,41 @@ local function Remplir(plan)
             courrier.Actualiser()
         end)
     end
-    local function Monnaie(n) return n and NS.marchands.Monnaie(n) or ("|cff8c8c8c" .. (L().AH_NEVER or "") .. "|r") end
+    local function Monnaie(n) return n and NS.marchands.Monnaie(n) or ("|cff" .. GRIS .. (L().AH_NEVER or "") .. "|r") end
 
     local vide = true
-    if lieu == "banque" and #plan.sortir > 0 then
-        vide = false
-        Titre(L().ASSIST_TAKE_TITLE)
-        Lignes(plan.sortir, function(l) return "x" .. l.quantite end)
-        if Lire("C_Container.PickupContainerItem") or Lire("PickupContainerItem") then
-            Action(L().ASSIST_TAKE_ALL, courrier.ToutSortir)
-        end
-    end
     if lieu == "banque" then
-        local okP, piles = pcall(courrier.PilesACompleter, plan)
-        if okP and piles and #piles > 0 then
-            if not vide then y = y + 6 end
+        -- A sortir : le titre, l'action, puis les lignes (sorties : en vert).
+        local sortir = AvecFaites("sortir", plan.sortir, function(l) return tostring(l.objet) end)
+        if #sortir > 0 then
             vide = false
+            Espacer()
+            Titre(L().ASSIST_TAKE_TITLE)
+            if Lire("C_Container.PickupContainerItem") or Lire("PickupContainerItem") then
+                local b = Action(L().ASSIST_TAKE_ALL, courrier.ToutSortir)
+                if #plan.sortir == 0 then b:SetEnabled(false) end
+            end
+            for rang, e in ipairs(sortir) do
+                if rang > LIGNES_MAX then Reste(#sortir - LIGNES_MAX) break end
+                Ligne(e.ligne.objet, "x" .. e.ligne.quantite, e.faite)
+            end
+        end
+        local okP, piles = pcall(courrier.PilesACompleter, plan)
+        piles = AvecFaites("piles", okP and piles or {}, function(l) return tostring(l.objet) end)
+        if #piles > 0 then
+            vide = false
+            Espacer()
             Titre(L().ASSIST_STACK_TITLE)
             local n = 0
-            for rang, l in ipairs(piles) do
-                if rang > 12 then Reste(#piles - 12) break end
-                LigneACocher(l.objet, "x" .. l.quantite)
-            end
-            for _, l in ipairs(piles) do if courrier.PileChoisie(l.objet) then n = n + 1 end end
+            for _, e in ipairs(piles) do if not e.faite and courrier.PileChoisie(e.ligne.objet) then n = n + 1 end end
             if Lire("C_Container.UseContainerItem") or Lire("UseContainerItem") then
-                Action(string.format(L().ASSIST_STACK_DO, n), courrier.RangerLesPiles)
-                if n == 0 then panneau.boutons[nb]:SetEnabled(false) end
+                local b = Action(string.format(L().ASSIST_STACK_DO, n), courrier.RangerLesPiles)
+                if n == 0 then b:SetEnabled(false) end
+            end
+            for rang, e in ipairs(piles) do
+                if rang > 12 then Reste(#piles - 12) break end
+                if e.faite then Ligne(e.ligne.objet, "x" .. e.ligne.quantite, true)
+                else LigneACocher(e.ligne.objet, "x" .. e.ligne.quantite) end
             end
         end
     elseif lieu == "courrier" then
@@ -1754,56 +1884,67 @@ local function Remplir(plan)
         choisi = choisi or preparables[1]
         courrier.envoiChoisi = choisi and choisi.cle or nil
         courrier.preparables = preparables
-        for rang, envoi in ipairs(plan.envois) do
-            if rang > 1 then y = y + 6 end
+        -- Un envoi parti reste montre, en vert, jusqu'a la fin de la visite.
+        local envois = AvecFaites("envois", plan.envois, function(e) return tostring(e.cle) end)
+        local function CleLigne(l)
+            return tostring(l.objet) .. (l.caisse and ":caisse" or "") .. (l.commande and ":commande" or "")
+        end
+        for _, ee in ipairs(envois) do
+            local envoi = ee.ligne
+            Espacer()
             vide = false
             local estChoisi = (envoi == choisi)
-            Titre(string.format(L().ASSIST_SEND_TO, envoi.nom))
-            local titre = panneau.textes[nt]
-            if titre and #preparables > 1 and not estChoisi then titre:SetFontObject("GameFontDisable") end
+            local titre = Titre(string.format(L().ASSIST_SEND_TO, envoi.nom))
+            -- Plusieurs envois : celui qui n'est pas choisi s'eteint, son
+            -- titre comme son bouton (la meme maniere partout).
+            local eteint = #preparables > 1 and not estChoisi and not ee.faite
+            if eteint then titre:SetAlpha(0.6) else titre:SetAlpha(1) end
+            -- L'action d'abord : Preparer l'envoi (ou, sans rien dans les
+            -- sacs, l'explication a sa place).
+            if ee.faite or (envoi.enSacs or 0) > 0 then
+                if Lire("ClickSendMailItemButton") then
+                    local e = envoi
+                    local b = Action(L().ASSIST_PREPARE, function()
+                        courrier.envoiChoisi = e.cle
+                        courrier.PreparerEnvoi(e)
+                    end, "envoi:" .. tostring(e.cle))
+                    elements[#elements].envoi = e.cle
+                    if ee.faite or (envoi.coches or 0) == 0 then b:SetEnabled(false) end
+                    if eteint then b:SetAlpha(0.6) end
+                end
+            else
+                Vide(L().ASSIST_NOTHING_IN_BAGS)
+            end
             -- Chaque objet a joindre : une case, cochee par defaut ; decochee,
-            -- l'objet reste dans les sacs.
-            for _, l in ipairs(envoi.lignes) do
+            -- l'objet reste dans les sacs. Parti : la ligne en vert.
+            local lignes = AvecFaites("envoi:" .. tostring(envoi.cle), (not ee.faite) and envoi.lignes or {}, CleLigne)
+            for _, el in ipairs(lignes) do
+                local l = el.ligne
                 local enSacs = math.max(0, l.quantite - (l.enBanque or 0))
                 local droite = enSacs > 0 and ("x" .. enSacs) or ""
                 if (l.enBanque or 0) > 0 then
-                    droite = droite .. (enSacs > 0 and "  " or "") .. "|cff8c8c8c" .. string.format(L().ASSIST_ALSO_BANK, l.enBanque) .. "|r"
+                    droite = droite .. (enSacs > 0 and "  " or "") .. "|cff" .. GRIS .. string.format(L().ASSIST_ALSO_BANK, l.enBanque) .. "|r"
                 end
-                if l.caisse then droite = droite .. "  |cff8c8c8c" .. L().ASSIST_FOR_CRATE .. "|r" end
-                if l.commande then droite = droite .. "  |cff8c8c8c" .. L().ASSIST_FOR_ORDER .. "|r" end
-                if enSacs > 0 then
+                if l.caisse then droite = droite .. "  |cff" .. GRIS .. L().ASSIST_FOR_CRATE .. "|r" end
+                if l.commande then droite = droite .. "  |cff" .. GRIS .. L().ASSIST_FOR_ORDER .. "|r" end
+                if el.faite then
+                    Ligne(l.objet, "x" .. l.quantite, true)
+                elseif enSacs > 0 then
                     local e, objet = envoi, l.objet
                     LigneACocher(objet, droite, courrier.ObjetEnvoye(e, objet), function(oui) courrier.ChoisirObjetEnvoye(e, objet, oui) end)
                 else
                     Ligne(l.objet, droite)
                 end
             end
-            if envoi.enSacs > 0 and Lire("ClickSendMailItemButton") then
-                local e = envoi
-                Action(L().ASSIST_PREPARE, function()
-                    courrier.envoiChoisi = e.cle
-                    courrier.PreparerEnvoi(e)
-                end, "envoi:" .. tostring(e.cle))
-                elements[#elements].envoi = e.cle
-                if (envoi.coches or 0) == 0 then panneau.boutons[nb]:SetEnabled(false) end
-                if #preparables > 1 and not estChoisi then panneau.boutons[nb]:SetAlpha(0.6) end
-            elseif envoi.enSacs == 0 then
-                nt = nt + 1
-                local t = Texte(nt, "GameFontDisableSmall")
-                t:ClearAllPoints()
-                t:SetPoint("TOPLEFT", panneau.contenu, "TOPLEFT", x0 + 0, -y)
-                t:SetWidth(largeur)
-                t:SetText(L().ASSIST_NOTHING_IN_BAGS)
-                y = y + 16
-            end
         end
         if #plan.demandes > 0 then
-            if not vide then y = y + 6 end
+            Espacer()
             vide = false
             Titre(L().ASSIST_ASK_TITLE)
-            Lignes(plan.demandes, function(l)
-                return "x" .. l.quantite .. "  " .. string.format(L().ASSIST_FROM, l.chez)
-            end)
+            for rang, l in ipairs(plan.demandes) do
+                if rang > LIGNES_MAX then Reste(#plan.demandes - LIGNES_MAX) break end
+                Ligne(l.objet, "x" .. l.quantite .. "  " .. string.format(L().ASSIST_FROM, l.chez))
+            end
         end
     end
     local HV = lieu == "encheres" and NS.encheres and NS.encheres.Disponible()
@@ -1883,19 +2024,20 @@ local function Remplir(plan)
         if #quetes > 0 then table.insert(groupes, { titre = L().AH_FOR_QUESTS or "", lignes = quetes }) end
         Releve(tous)
         if #groupes == 0 then
+            Espacer()
             Titre(L().AH_BUY_TITLE)
             Vide(L().AH_NOTHING)
         end
         for _, g in ipairs(groupes) do
             Section(g.titre)
-            EnTete(L().AH_COL_ITEM, { { L().AH_COL_MISSING, COL_QTE }, { L().AH_COL_UNIT, COL_PRIX }, { L().AH_COL_TOTAL, COL_PRIX } }, true)
+            EnTete(L().AH_COL_ITEM, { { L().AH_COL_MISSING, COL_QTE }, { L().AH_COL_UNIT, COL_PRIX }, { L().AH_COL_TOTAL, COL_PRIX } }, RESERVE_BOUTON)
             table.sort(g.lignes, function(p, q) return NS.inventaire.NomDObjet(p.objet) < NS.inventaire.NomDObjet(q.objet) end)
             -- Un objet qu'on fabrique soi-meme a partir d'un autre de la liste
             -- (barre de cuivre a partir du minerai) : une seule ligne pour
             -- l'objet, au total, puis « ou » la matiere a fabriquer en dessous.
             -- C'est l'un ou l'autre, pas les deux.
             local catalogueR = CraftCoreDB and CraftCoreDB.recettes or {}
-            local parObjet, sous = {}, {}
+            local parObjet = {}
             for _, l in ipairs(g.lignes) do parObjet[l.objet] = l end
             for _, l in ipairs(g.lignes) do
                 for _, r in pairs(catalogueR) do
@@ -1920,8 +2062,8 @@ local function Remplir(plan)
                 local enRoute = NS.encheres.EnRoute and NS.encheres.EnRoute(o) or 0
                 local reste = math.max(0, l.n - enRoute)
                 local prix, _, absent = NS.encheres.Prix(o, 1)
-                local unite = prix and NS.marchands.Monnaie(prix) or ("|cff8c8c8c" .. (absent and L().AH_COL_NONE or L().AH_NEVER) .. "|r")
-                local total = (reste == 0) and ("|cff4fd16a" .. string.format(L().AH_IN_MAIL or "%d", enRoute) .. "|r")
+                local unite = prix and NS.marchands.Monnaie(prix) or ("|cff" .. GRIS .. (absent and L().AH_COL_NONE or L().AH_NEVER) .. "|r")
+                local total = (reste == 0) and ("|cff" .. VERT_FAIT .. string.format(L().AH_IN_MAIL or "%d", enRoute) .. "|r")
                     or (prix and NS.marchands.Monnaie(prix * reste) or "")
                 if l.matiere then
                     -- L'objet tout fait, au total ; puis « ou » sa matiere.
@@ -1931,14 +2073,18 @@ local function Remplir(plan)
                         { libelle = L().AH_FIND_SHORT, auClic = function() NS.encheres.Chercher(o) end, actif = true, cle = g.titre })
                     local m = l.matiere
                     local pm, _, am = NS.encheres.Prix(m.objet, 1)
-                    local uniteM = pm and NS.marchands.Monnaie(pm) or ("|cff8c8c8c" .. (am and L().AH_COL_NONE or L().AH_NEVER) .. "|r")
+                    local uniteM = pm and NS.marchands.Monnaie(pm) or ("|cff" .. GRIS .. (am and L().AH_COL_NONE or L().AH_NEVER) .. "|r")
                     local totalM = pm and NS.marchands.Monnaie(pm * m.n) or ""
-                    local libelleM = string.format(L().AH_OR_MATERIAL or "ou %s à fabriquer, + %d %s", NS.inventaire.NomDObjet(m.objet), l.n,
-                        NS.inventaire.NomDObjet(o))
-                    if l.n <= 0 then libelleM = string.format(L().AH_OR_MATERIAL_ONLY or "ou %s à fabriquer", NS.inventaire.NomDObjet(m.objet)) end
+                    -- La phrase en gris, les noms d'objets a leur couleur de qualite.
+                    local gris = "|cff" .. GRIS
+                    local libelleM = gris .. string.format(L().AH_OR_MATERIAL or "ou %s à fabriquer, + %d %s",
+                        NomColore(m.objet) .. gris, l.n, NomColore(o) .. gris) .. "|r"
+                    if l.n <= 0 then
+                        libelleM = gris .. string.format(L().AH_OR_MATERIAL_ONLY or "ou %s à fabriquer", NomColore(m.objet) .. gris) .. "|r"
+                    end
                     LigneTableau(m.objet, { { "x" .. m.n, COL_QTE }, { uniteM, COL_PRIX }, { totalM, COL_PRIX } },
                         { libelle = L().AH_FIND_SHORT, auClic = function() NS.encheres.Chercher(m.objet) end, actif = true, cle = g.titre .. ":ou" },
-                        nil, "b3b3b3", libelleM, 16)
+                        nil, nil, libelleM, C.RETRAIT)
                 else
                     LigneTableau(o, { { "x" .. l.n, COL_QTE }, { unite, COL_PRIX }, { total, COL_PRIX } },
                         { libelle = L().AH_FIND_SHORT, auClic = function() NS.encheres.Chercher(o) end, actif = reste > 0, cle = g.titre })
@@ -1949,36 +2095,39 @@ local function Remplir(plan)
     end
     if HV and OngletHV() == "vendre" then
         -- Vendre : tout ce qui se vend dans mes sacs (sauf les munitions et
-        -- composants de classe) ; ce qui sert a mes fabrications, en gris.
+        -- composants de classe) ; ce qui sert a mes fabrications, sa
+        -- quantite en gris. Vendu : la ligne reste, en vert.
         vide = false
         local okV, aVendre = pcall(NS.encheres.AVendre)
         aVendre = okV and aVendre or {}
         local sansPrix = {}
         for _, v in ipairs(aVendre) do if not v.unite and not v.releve then table.insert(sansPrix, v.objet) end end
         Releve(sansPrix)
+        local ventes = AvecFaites("vendre", aVendre, function(v) return tostring(v.objet) end)
+        Espacer()
         Titre(L().AH_SELL_TITLE)
-        if #aVendre == 0 then
+        if #ventes == 0 then
             Vide(L().AH_SELL_NONE)
         else
             nt = nt + 1
             local t = Texte(nt, "GameFontNormalSmall")
             t:ClearAllPoints()
-            t:SetPoint("TOPLEFT", panneau.contenu, "TOPLEFT", x0 + 24, -y)
+            t:SetPoint("LEFT", panneau.contenu, "TOPLEFT", x0 + DEBUT_NOM, Milieu())
             t:SetText(L().AH_COL_ITEM)
             -- Memes colonnes que les lignes (boutons Preparer et Vendre a droite).
-            local x = x0 + largeur - 52 - 2 - 64 - 10
+            local x = x0 + largeur - 52 - 2 - 64 - C.ECART
             for _, c in ipairs({ { L().AH_COL_TOTAL, COL_PRIX }, { L().AH_COL_UNIT, COL_PRIX }, { L().AH_COL_QTY, COL_QTE } }) do
                 nt = nt + 1
                 local h = Texte(nt, "GameFontNormalSmall")
                 h:ClearAllPoints()
                 h:SetWidth(c[2])
                 h:SetJustifyH("RIGHT")
-                h:SetPoint("TOPRIGHT", panneau.contenu, "TOPLEFT", x, -y)
+                h:SetPoint("RIGHT", panneau.contenu, "TOPLEFT", x, Milieu())
                 h:SetText(c[1])
-                x = x - c[2] - 8
+                x = x - c[2] - C.ECART
             end
-            y = y + 16
-            for _, v in ipairs(aVendre) do LigneVente(v) end
+            y = y + H_LIGNE
+            for _, e in ipairs(ventes) do LigneVente(e.ligne, e.faite) end
         end
     end
     if HV and OngletHV() == "rentable" then
@@ -1989,17 +2138,17 @@ local function Remplir(plan)
         toutes = okT and toutes or {}
         local coches = {}
         for _, f in ipairs(toutes) do if choixRentables[tostring(f.recette.id)] then table.insert(coches, f) end end
-        Action(string.format(L().AH_TRADE_PROJECT or "%d", #coches), function()
+        local bP = Action(string.format(L().AH_TRADE_PROJECT or "%d", #coches), function()
             if #coches == 0 then return end
             -- D'abord les quantites : une fenetre les propose (par defaut, ce
             -- que je peux deja faire), puis le projet est cree.
             courrier.ProposerProjetCommercial(coches)
         end, "projetCommercial")
-        panneau.boutons[nb]:SetEnabled(#coches > 0 and not enCours)
+        bP:SetEnabled(#coches > 0 and not enCours)
         if NS.encheres.EnCours() then
             local r, total = NS.encheres.Avancement()
-            Action(string.format(L().AH_SCANNING, math.min(r, total), total), function() end)
-            panneau.boutons[nb]:SetEnabled(false)
+            local bR = Action(string.format(L().AH_SCANNING, math.min(r, total), total), function() end)
+            bR:SetEnabled(false)
         end
         local parMetier, ordre = {}, {}
         for _, f in ipairs(toutes) do
@@ -2009,7 +2158,7 @@ local function Remplir(plan)
             table.insert(parMetier[nom], f)
         end
         table.sort(ordre)
-        if #ordre == 0 then Titre(L().AH_TRADE_TITLE or "") Vide(L().AH_TRADE_NONE or "") end
+        if #ordre == 0 then Espacer() Titre(L().AH_TRADE_TITLE or "") Vide(L().AH_TRADE_NONE or "") end
         for _, nom in ipairs(ordre) do
             local liste = parMetier[nom]
             local aRelever, vusR = {}, {}
@@ -2024,15 +2173,15 @@ local function Remplir(plan)
             end
             Section(nom, { libelle = string.format(L().AH_SCAN_SHORT or "%d", #aRelever), actif = #aRelever > 0 and not NS.encheres.EnCours(),
                 auClic = function() statut = nil NS.encheres.Relever(aRelever) courrier.Actualiser() end })
-            EnTete(L().AH_COL_CRAFT, { { L().AH_COL_SELLS, COL_PRIX }, { L().AH_COL_PROFIT, COL_PRIX }, { L().AH_COL_CAN, COL_QTE } }, false, 46)
+            EnTete(L().AH_COL_CRAFT, { { L().AH_COL_SELLS, COL_PRIX }, { L().AH_COL_PROFIT, COL_PRIX }, { L().AH_COL_CAN, COL_QTE } }, RESERVE_CASE)
             for _, f in ipairs(liste) do
                 local benef = ""
                 if f.benefice then
-                    benef = (f.benefice >= 0 and "|cff4fd16a" or "|cffff6060-") .. NS.marchands.Monnaie(math.abs(f.benefice)) .. "|r"
+                    benef = (f.benefice >= 0 and ("|cff" .. VERT_FAIT) or "|cffff6060-") .. NS.marchands.Monnaie(math.abs(f.benefice)) .. "|r"
                 end
                 local id = tostring(f.recette.id)
                 LigneTableau(f.recette.objetProduit,
-                    { { Monnaie(f.rapporte), COL_PRIX }, { benef, COL_PRIX }, { (f.n > 0 and "|cffffffff" or "|cff8c8c8c") .. f.n .. "|r", COL_QTE } },
+                    { { Monnaie(f.rapporte), COL_PRIX }, { benef, COL_PRIX }, { (f.n > 0 and "|cffffffff" or ("|cff" .. GRIS)) .. f.n .. "|r", COL_QTE } },
                     nil, { coche = choixRentables[id] == true, auClic = function(oui) choixRentables[id] = oui or nil end })
             end
         end
@@ -2050,7 +2199,7 @@ local function Remplir(plan)
         end
         Releve(sansPrix)
         -- Les recettes que mon plan prevoit d'apprendre (ou la voie plus
-        -- courte proposee par le guide) : en tete, en vert, marquees.
+        -- courte proposee par le guide) : en tete, marquees en vert.
         local duPlan = {}
         local moiR = NS.base.Personnage and NS.base.Personnage()
         pcall(function()
@@ -2079,7 +2228,7 @@ local function Remplir(plan)
             table.insert(parMetier[nom], p)
         end
         table.sort(ordre)
-        if #ordre == 0 then Titre(L().AH_RECIPES_TITLE) Vide(L().AH_RECIPES_NONE) end
+        if #ordre == 0 then Espacer() Titre(L().AH_RECIPES_TITLE) Vide(L().AH_RECIPES_NONE) end
         for _, nom in ipairs(ordre) do
             local liste = parMetier[nom]
             table.sort(liste, function(a2, b2)
@@ -2089,42 +2238,46 @@ local function Remplir(plan)
                 return NS.inventaire.NomDObjet(a2.objet) < NS.inventaire.NomDObjet(b2.objet)
             end)
             Section(nom)
-            EnTete(L().AH_COL_RECIPE, { { "", COL_PRIX }, { L().AH_COL_RANK, COL_RANG }, { L().AH_COL_UNIT, COL_PRIX } }, true)
+            EnTete(L().AH_COL_RECIPE, { { "", COL_PRIX }, { L().AH_COL_RANK, COL_RANG }, { L().AH_COL_UNIT, COL_PRIX } }, RESERVE_BOUTON)
             for _, p in ipairs(liste) do
                 local prix, _, absent = NS.encheres.Prix(p.objet, 1)
                 local o = p.objet
                 local plan = EstDuPlan(p)
-                LigneTableau(o, { { plan and ("|cff4fd16a" .. (L().AH_IN_MY_PLAN or "") .. "|r") or "", COL_PRIX }, { tostring(p.rang), COL_RANG },
-                    { prix and NS.marchands.Monnaie(prix) or ("|cff8c8c8c" .. (absent and L().AH_COL_NONE or L().AH_NEVER) .. "|r"), COL_PRIX } },
-                    { libelle = L().AH_FIND_SHORT, auClic = function() NS.encheres.Chercher(o) end, cle = nom }, nil, plan and "4fd16a" or nil)
+                -- Le nom garde sa couleur de qualite ; « dans mon plan » le
+                -- dit en vert dans sa colonne.
+                LigneTableau(o, { { plan and ("|cff" .. VERT_FAIT .. (L().AH_IN_MY_PLAN or "") .. "|r") or "", COL_PRIX }, { tostring(p.rang), COL_RANG },
+                    { prix and NS.marchands.Monnaie(prix) or ("|cff" .. GRIS .. (absent and L().AH_COL_NONE or L().AH_NEVER) .. "|r"), COL_PRIX } },
+                    { libelle = L().AH_FIND_SHORT, auClic = function() NS.encheres.Chercher(o) end, cle = nom })
             end
         end
     end
     if lieu == "marchand" then
         local okA, achats = pcall(courrier.AchatsMarchand)
         achats = okA and achats or {}
-        if #achats > 0 then
+        -- Achete : la ligne reste, en vert, avec ce qui a ete achete.
+        local lignesM = AvecFaites("marchand", achats, function(a) return tostring(a.objet) end)
+        if #lignesM > 0 then
             vide = false
             local total = 0
             for _, a in ipairs(achats) do total = total + a.lots * a.prix end
-            -- L'action en haut, sous la main : tout acheter, juste ce qui manque.
-            Action(string.format(L().MERCHANT_BUY_ALL or "%s", NS.marchands.Monnaie(total)), function() courrier.Acheter(achats) end)
-            if achatEnCours then panneau.boutons[nb]:SetEnabled(false) end
+            Espacer()
             Titre(L().MERCHANT_TITLE or "")
-            for _, a in ipairs(achats) do
-                local ligne = a
-                local n = a.lots * a.lot
-                LigneAvecBouton(a.objet, "x" .. n .. "  " .. NS.marchands.Monnaie(a.lots * a.prix), L().MERCHANT_BUY or "", function()
+            -- L'action en haut, sous la main : tout acheter, juste ce qui manque.
+            local b = Action(string.format(L().MERCHANT_BUY_ALL or "%s", NS.marchands.Monnaie(total)), function() courrier.Acheter(achats) end)
+            if achatEnCours or #achats == 0 then b:SetEnabled(false) end
+            for _, e in ipairs(lignesM) do
+                local ligne = e.ligne
+                local n = ligne.lots * ligne.lot
+                LigneAvecBouton(ligne.objet, "x" .. n .. "  " .. NS.marchands.Monnaie(ligne.lots * ligne.prix), L().MERCHANT_BUY or "", function()
                     courrier.Acheter({ ligne })
-                end)
+                end, e.faite)
                 if achatEnCours then panneau.boutons[nb]:SetEnabled(false) end
             end
         end
     end
     -- A l'echange : les commandes ouvertes avec ce joueur, et ce que j'y
     -- apporte. Poser met les objets dans la fenetre d'echange ; on valide
-    -- soi-meme, dans la fenetre du jeu.
-    if panneau.titre then panneau.titre:SetText(lieu == "echange" and (L().WINDOW_TITLE_GROUP or "CraftCore") or "CraftCore") end
+    -- soi-meme, dans la fenetre du jeu. Le titre du panneau reste l'add-on.
     if lieu == "echange" and NS.groupe then
         local qui = NS.groupe.partenaire
         local okC, liste = pcall(NS.groupe.AvecJoueur, qui)
@@ -2132,7 +2285,7 @@ local function Remplir(plan)
         if qui and #liste > 0 then
             vide = false
             Section(string.format(L().TRADE_TITLE or "%s", NS.groupe.NomSeul(qui)))
-            EnTete(L().GROUP_COL_ORDER, { { L().AH_COL_QTY, COL_QTE }, { L().GROUP_COL_STATE, COL_PRIX } }, true)
+            EnTete(L().GROUP_COL_ORDER, { { L().AH_COL_QTY, COL_QTE }, { L().GROUP_COL_STATE, COL_PRIX } }, RESERVE_BOUTON)
             for _, c in ipairs(liste) do
                 local commande = c
                 local apporter = NS.groupe.AApporter(c)
@@ -2217,23 +2370,29 @@ local function Remplir(plan)
         nt = nt + 1
         local t = Texte(nt, "GameFontHighlightSmall")
         t:ClearAllPoints()
-        t:SetPoint("TOPLEFT", panneau.contenu, "TOPLEFT", x0 + 0, -(y + 2))
+        t:SetPoint("LEFT", panneau.contenu, "TOPLEFT", x0 + 0, Milieu())
         t:SetWidth(largeur)
         t:SetText(statutManette)
-        y = y + 18
+        y = y + H_LIGNE
     end
-    -- Resultat de la derniere action, ici meme : pas seulement dans la discussion.
-    if statut and not vide then
+    -- Resultat de la derniere action, ici meme : pas seulement dans la
+    -- discussion. Sa ligne est toujours gardee (vide tant qu'il n'y a pas de
+    -- resultat) : le resultat qui arrive ne fait rien bouger. Une seule
+    -- ligne ; le texte entier est aussi dit dans la discussion.
+    if not vide then
+        y = y + C.ECART
         nt = nt + 1
         local t = Texte(nt, "GameFontHighlightSmall")
         t:ClearAllPoints()
-        t:SetPoint("TOPLEFT", panneau.contenu, "TOPLEFT", x0 + 0, -(y + 2))
+        t:SetPoint("LEFT", panneau.contenu, "TOPLEFT", x0 + 0, Milieu())
         t:SetWidth(largeur)
-        t:SetWordWrap(true)
-        t:SetText("|cff80ff80" .. statut .. "|r")
-        y = y + (t:GetStringHeight() or 14) + 6
+        t:SetText(statut and ("|cff" .. VERT_FAIT .. statut .. "|r") or "")
+        y = y + H_LIGNE
     end
     panneau.contenu:SetHeight(math.max(1, y))
+    -- Toute la page a la taille de corps de la charte (une seule police, une
+    -- seule taille), sur le fond du jeu que le panneau prolonge.
+    if C.Encrer then pcall(C.Encrer, panneau.contenu, false) end
     LierManetteBientot(#actifs > 0)
     -- Hauteur : a l'hotel des ventes, toute la sienne ; ailleurs, celle du
     -- contenu, sans depasser la fenetre accompagnee. Au-dela, ca defile.
@@ -2247,16 +2406,22 @@ local function Remplir(plan)
     else
         hauteur = math.min(voulu, (UIParent:GetHeight() or 800) * 0.8)
     end
-    panneau:SetHeight(hauteur)
-    local defile = voulu > hauteur + 1
-    -- Les boutons Vendre au bord droit du panneau : dans la place de la barre
-    -- de defilement quand elle n'est pas la.
-    for _, l in ipairs(panneau.ventes or {}) do
-        if l.vendre then
-            l.vendre:ClearAllPoints()
-            l.vendre:SetPoint("RIGHT", l, "RIGHT", defile and 0 or 18, 0)
+    -- Pendant une visite, le panneau ne rapetisse jamais (les lignes faites
+    -- restent) ; pendant une action en cours (sortie, rangement, envoi,
+    -- achats), il ne change pas du tout de taille : au besoin, ca defile.
+    if panneau.hauteurVisite then
+        if enCours or achatEnCours then
+            hauteur = panneau.hauteurVisite
+        else
+            hauteur = math.max(hauteur, panneau.hauteurVisite)
         end
     end
+    panneau.hauteurVisite = hauteur
+    panneau:SetHeight(hauteur)
+    local defile = voulu > hauteur + 1
+    -- Les boutons Vendre restent au bord droit de leur ligne, sous les
+    -- titres de leurs colonnes (la place de la barre de defilement est
+    -- toujours gardee).
     if panneau.defil then
         panneau.defil:ClearAllPoints()
         panneau.defil:SetPoint("TOPLEFT", panneau.zone, "TOPLEFT", 0, 0)
@@ -2300,8 +2465,8 @@ Placer = function()
     panneau:ClearAllPoints()
     panneau:SetWidth(LargeurDuLieu(lieu))
     if panneau.contenu then panneau.contenu:SetWidth(LargeurDuLieu(lieu) - 2 * NS.charte.MARGE - 10 - 22) end
-    -- Le meme fond partout (banque, courrier, encheres).
-    if panneau.cuir then panneau.cuir:Hide() end
+    -- Le meme fond partout (banque, courrier, marchand) ; a l'hotel des
+    -- ventes, le sien.
     if panneau.fondHV then panneau.fondHV:SetShown(lieu == "encheres" and panneau.fondHV.ok == true) end
     local gauche, droite, bas, haut = Bornes(FENETRES[lieu] or {})
     panneau.hauteurCible = (haut and bas) and (haut - bas) or nil
@@ -2378,7 +2543,9 @@ function courrier.Chronometrer(fn)
             local maintenant = NS.Appeler(_G.GetTime) or 0
             if maintenant - dernierAvis > 60 then
                 dernierAvis = maintenant
-                print("|cffffd100CraftCore|r calcul lent du panneau (" .. math.floor(ms) .. " ms), noté pour analyse.")
+                local fr = (_G.GetLocale and _G.GetLocale() == "frFR")
+                print("|cffffd100CraftCore|r " .. string.format(fr and "calcul lent du panneau (%d ms), noté pour analyse."
+                    or "slow panel update (%d ms), noted for analysis.", math.floor(ms)))
             end
         end
     end
@@ -2531,6 +2698,12 @@ do
 end
 
 function courrier.Ouvert(nouveauLieu)
+    -- Une nouvelle visite : les lignes faites et la hauteur de la visite
+    -- d'avant sont oubliees.
+    if lieu ~= nouveauLieu then
+        OublierFaites()
+        if panneau then panneau.hauteurVisite = nil end
+    end
     lieu = nouveauLieu
     statut = nil
     Brancher()
@@ -2542,6 +2715,8 @@ function courrier.Ferme(ancienLieu)
     if panneau and not lieu then
         panneau:Hide()
         LierManette(false)
+        OublierFaites()
+        panneau.hauteurVisite = nil
     end
 end
 
@@ -2587,10 +2762,21 @@ function courrier.ProposerProjetCommercial(coches)
     if not fenQ then
         local f = NS.charte.Fenetre("CraftCoreProjetCommercial", 520, 200, { portrait = false, strate = "DIALOG" })
         f:SetPoint("CENTER", UIParent, "CENTER", 0, 80)
-        if f.titre then f.titre:SetText(L2.AH_TRADE_QTY_TITLE or "") end
-        f.intro = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        f.intro:SetPoint("TOPLEFT", f.zone, "TOPLEFT", 0, 0)
+        -- La page standard : la fenetre porte le nom de l'add-on ; dedans, le
+        -- titre de la page, son explication sur une ligne, puis les lignes.
+        TitreDeLAddon(f)
+        courrier.InfobulleFixe("CraftCoreProjetCommercial")
+        f.entete = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        f.entete:SetPoint("LEFT", f.zone, "TOPLEFT", 0, -H_LIGNE / 2)
+        f.entete:SetPoint("RIGHT", f.zone, "RIGHT", 0, 0)
+        f.entete:SetJustifyH("LEFT")
+        f.entete:SetWordWrap(false)
+        f.intro = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        f.intro:SetPoint("LEFT", f.zone, "TOPLEFT", 0, -H_LIGNE * 3 / 2)
+        f.intro:SetPoint("RIGHT", f.zone, "RIGHT", 0, 0)
+        f.intro:SetJustifyH("LEFT")
         f.intro:SetWordWrap(false)
+        if NS.Explication then NS.Explication(f.intro) end
         f.lignes = {}
         f.creer = NS.charte.BoutonDePied(f, L2.AH_TRADE_QTY_CREATE or "", 150)
         f.annuler = NS.charte.BoutonDePied(f, L2.AH_TRADE_QTY_CANCEL or "", 110, f.creer)
@@ -2600,19 +2786,21 @@ function courrier.ProposerProjetCommercial(coches)
         fenQ = f
     end
     local f = fenQ
+    if f.entete then f.entete:SetText(L2.AH_TRADE_QTY_TITLE or "") end
     f.intro:SetText(L2.AH_TRADE_QTY_TEXT or "")
     local quantites = {}
     for _, l in ipairs(f.lignes) do l:Hide() end
-    local y = 24
+    local y = 2 * H_LIGNE + NS.charte.ECART
     for i, c in ipairs(coches) do
         local l = f.lignes[i]
         if not l then
             l = CreateFrame("Frame", nil, f)
             l:SetHeight(28)
-            l.icone = l:CreateTexture(nil, "ARTWORK")
-            l.icone:SetSize(20, 20)
-            l.icone:SetPoint("LEFT", l, "LEFT", 0, 0)
-            l.nom = l:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            -- Les memes lignes que le panneau : icone dans le biseau, nom a
+            -- sa couleur de qualite, une seule taille de texte (le corps).
+            l.icone = IconeEnBiseau(l, ICONE)
+            l.icone:SetPoint("LEFT", l, "LEFT", 2, 0)
+            l.nom = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
             l.nom:SetPoint("LEFT", l.icone, "RIGHT", 6, 0)
             l.nom:SetJustifyH("LEFT")
             l.nom:SetWordWrap(false)
@@ -2627,7 +2815,12 @@ function courrier.ProposerProjetCommercial(coches)
         local id = c.recette.id
         quantites[i] = math.max(1, math.min(999, tonumber(c.n) or 0))
         l.icone:SetTexture(NS.Appeler(NS.jeu.iconeObjet, c.recette.objetProduit) or "Interface\\Icons\\INV_Misc_QuestionMark")
-        l.nom:SetText(c.recette.nom or NS.inventaire.NomDObjet(c.recette.objetProduit))
+        local couleurN = "ffffff"
+        if c.recette.objetProduit and NS.objets and NS.objets.CouleurDuNom then
+            local okN, r, g, b = pcall(NS.objets.CouleurDuNom, c.recette.objetProduit)
+            if okN and r then couleurN = Hexa(r, g, b) end
+        end
+        l.nom:SetText("|cff" .. couleurN .. (c.recette.nom or NS.inventaire.NomDObjet(c.recette.objetProduit)) .. "|r")
         l.faisables:SetText(string.format(L2.AH_TRADE_CAN or "(%d)", tonumber(c.n) or 0))
         if l.curseur then l.curseur:Hide() end
         if S and S.Curseur then
@@ -2645,6 +2838,8 @@ function courrier.ProposerProjetCommercial(coches)
         y = y + 30
     end
     f:SetHeight(y + 24 + 70)
+    -- Toute la fenetre a la taille de corps de la charte, sur le fond du jeu.
+    if NS.charte.Encrer then pcall(NS.charte.Encrer, f, false) end
     -- Centree sur le panneau a cote de l'hotel des ventes, pas sur l'ecran.
     f:ClearAllPoints()
     if panneau and panneau:IsShown() then f:SetPoint("CENTER", panneau, "CENTER", 0, 0)
@@ -2653,7 +2848,11 @@ function courrier.ProposerProjetCommercial(coches)
         local n = 1
         for _, p in ipairs(NS.projets.Tous and NS.projets.Tous(true) or {}) do if p.commercial then n = n + 1 end end
         local projet = NS.projets.Creer(string.format(L2.AH_TRADE_NAME or "%d", n))
-        if not projet then return end
+        if not projet then
+            -- Jamais d'echec muet : le refus est note dans les incidents.
+            if NS.base and NS.base.NoterIncident then NS.base.NoterIncident("projet commercial", "creation refusee") end
+            return
+        end
         projet.commercial = true
         for i, c in ipairs(coches) do NS.projets.Ajouter(projet.id, c.recette.id, quantites[i] or 1) end
         for k in pairs(choixRentables) do choixRentables[k] = nil end

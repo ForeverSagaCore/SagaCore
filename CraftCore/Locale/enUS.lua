@@ -1293,3 +1293,6 @@ L.RECIPES_HOW_ELSEWHERE = "not from the trainer"
 L.RECIPES_HOW_ELSEWHERE_TIP = "The trainer does not teach it : it comes from a quest, loot or a vendor CraftCore does not know yet."
 L.PROG_REDO_PLAN = "Redo the plan"
 L.PROG_REDO_PLAN_TIP = "Recomputes the plan from today : what is in your bags, the recipes you know. Your current plan is replaced."
+
+-- My orders: label of the "give to" dropdown (harmonisation).
+L.ORDER_CRAFTER_LABEL = "Crafter :"

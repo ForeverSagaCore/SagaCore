@@ -15,14 +15,14 @@ L.TREE_SPENT = "  (%d points)"
 L.TIER = "Row %d"
 L.LEVEL = "Level %d"
 L.LOCKED_LEVEL = "Legacy unlocks at level %d (this character: %d)."
-L.NO_DATA_HERE = "Nothing read yet for this character: open your Legacy window once, then /reload."
-L.NO_DATA_OTHER = "Not read yet: log in once on this character with LegacyCore enabled."
+L.NO_DATA_HERE = "Nothing read yet: open your Legacy window once, then /reload."
+L.NO_DATA_OTHER = "Not read yet: log in once on this character."
 L.POINTS_SPENT = "Points spent: %d / %d"
 L.POINTS_FREE = "%d to spend"
 L.READ_ON = "Read on %s"
 L.DONE_MARK = "Done"
 L.TODO_MARK = "To do"
-L.CHALLENGES_NOTE = "Worked out from your known characters (QuestCore, CraftCore, LegacyCore). The game's Legacy window is the reference."
+L.CHALLENGES_NOTE = "Worked out from your characters known to the suite. The game's Legacy window is the reference."
 L.CHALLENGES_CLASSES = "Classes: levels 25, 45 and 60"
 L.CHALLENGES_TRADES = "Crafting professions: 150, 225 and 300"
 L.BEST_CHAR = "Closest: %s, level %d"
@@ -37,7 +37,7 @@ L.PROF_171 = "Alchemy"
 L.PROF_197 = "Tailoring"
 L.PROF_202 = "Engineering"
 L.PROF_333 = "Enchanting"
-L.ADVICE_NOTE = "Most common choices in community guides (WoW Forever launch). Talent names are translated; the game's own names are on the My trees page."
+L.ADVICE_NOTE = "Most common choices in community guides; the game's exact talent names are on My trees."
 L.ADVICE = {
     { "Leveling (Adventure)",
         { "Well Rested 5/5", "Rested experience builds faster and holds more. Required for Talented." },
@@ -54,7 +54,7 @@ L.ADVICE = {
         { "Reinforce", "Less durability lost on death." },
         { "For Great Honor or Diplomat", "More honor, or more reputation." } },
     { "Reminder",
-        { "Respec at your class trainer", "Points are shared by the account but spent per character: reset at 60 to move from leveling to your end game build." } },
+        { "Respec at your class trainer", "Account points, spent per character: reset at 60 to switch to your end game build." } },
 }
 L.PAD_SUITE = "Add-ons"
 L.CHALLENGE_CLICK_ROUTE = "Click : guide to level %d (QuestCore)"
@@ -73,7 +73,7 @@ L.TIMELINE_LEVELS = "Time per level: %s"
 L.LONGEST_LEVEL = "Longest: level %d (%s)"
 L.AVERAGE_LEVEL = "Average: %s per level"
 L.TIMELINE_NO_TIME = "No time recorded yet for this character: log in once on it."
-L.TIMELINE_NOTE = "Each column is a level, its height the time spent on it. |cff4da847Green: finished levels|r; |cff4285e6blue: the current level|r; |cff999999gray: levels reached before|r installation (time unknown)."
+L.TIMELINE_NOTE = "One column per level, as tall as the time spent: |cff4da847finished|r, |cff4285e6current|r, |cff999999reached before LegacyCore|r."
 L.TIMELINE_ACCOUNT = "Account timeline"
 L.TIMELINE_EMPTY = "Nothing yet: every level your characters gain will be listed here."
 L.LEVELS_TWO = "Levels %d and %d"
@@ -93,3 +93,6 @@ L.OPEN_LEGACY_OTHER = "Log in on %s to spend their points."
 L.MENU_LEGACY = "Legacy"
 L.MENU_FAMILY = "My characters"
 L.MENU_HELP = "Help"
+L.CHARACTERS_NOTE = "Click a character to see their trees."
+L.PAD_ZONE_IN = "Navigate the page"
+L.PAD_ZONE_OUT = "Leave the page"

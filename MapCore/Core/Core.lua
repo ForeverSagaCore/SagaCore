@@ -1,8 +1,14 @@
-local _, NS = ...
+local NOM_ADDON, NS = ...
 
 -- Socle de MapCore : lectures sous filet, base de sauvegarde.
 
-NS.VERSION = "0.11.0"
+-- La version du .toc : celle que le jeu affiche (jamais une version a part).
+do
+    local lire = (_G.C_AddOns and _G.C_AddOns.GetAddOnMetadata) or _G.GetAddOnMetadata
+    local ok, v = false, nil
+    if lire then ok, v = pcall(lire, NOM_ADDON or "MapCore", "Version") end
+    NS.VERSION = (ok and type(v) == "string" and v ~= "") and v or "4.0.13"
+end
 NS.base = {}
 local base = NS.base
 
@@ -30,7 +36,7 @@ function NS.Appeler(fn, ...)
 end
 
 function NS.Dire(texte)
-    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cffffd100MapCore|r " .. tostring(texte)) end
+    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cff6cc283MapCore|r " .. tostring(texte)) end
 end
 
 -- "Nom - Royaume", la meme cle que les autres add-ons de la suite.

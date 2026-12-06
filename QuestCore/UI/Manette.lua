@@ -3,9 +3,9 @@ local _, NS = ...
 -- Navigation a la manette, reprise de CraftCore a l'identique.
 --
 --   LB / RB          rubrique precedente / suivante (menu de gauche)
---   LT / RT          onglet de droite (Equipement) / retour
+--   LT / RT          onglets de droite : QuestCore n'en a pas, rien ne change
 --   croix gauche/droite  personnage precedent / suivant
---   LT / RT          onglets lateraux ; au bout, l'add-on voisin de la suite
+--   L3 / R3          add-on precedent / suivant de la suite
 --   croix haut/bas   fait defiler la page
 --   Vue (deux rectangles)  entre dans la page, ou en sort
 --
@@ -518,7 +518,9 @@ local function BarreManette(cadre, actions)
     if not barre then
         local ok, cree = pcall(CreateFrame, "Frame", nil, cadre, "TooltipBackdropTemplate")
         barre = ok and cree or CreateFrame("Frame", nil, cadre)
-        barre:SetPoint("TOPLEFT", cadre, "BOTTOMLEFT", 10, 2)
+        -- Exactement la largeur de la fenetre, d'un bord a l'autre.
+        barre:SetPoint("TOPLEFT", cadre, "BOTTOMLEFT", 0, 2)
+        barre:SetPoint("TOPRIGHT", cadre, "BOTTOMRIGHT", 0, 2)
         barre:SetHeight(38)
         barre:SetFrameLevel(cadre:GetFrameLevel() + 10)
         barre.textes = {}
@@ -547,7 +549,6 @@ local function BarreManette(cadre, actions)
         x = x + (t:GetStringWidth() or 100) + 26
     end
     for rang = #actions + 1, #barre.textes do barre.textes[rang]:Hide() end
-    barre:SetWidth(x - 14)
     barre:Show()
 end
 

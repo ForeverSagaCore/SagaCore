@@ -168,7 +168,8 @@ end)
 
 -- Nom de la touche (Echap, Options, Raccourcis, Add-ons).
 BINDING_HEADER_CRAFTCORE = "CraftCore"
-BINDING_NAME_CRAFTCORE_PILOTER_SUIVI = (GetLocale and GetLocale() == "frFR") and "Naviguer dans la fenêtre CraftCore (suivi, banque, courrier, hôtel des ventes)" or "Navigate the CraftCore window (tracker, bank, mail, auction house)"
+-- Court : il tient sur une ligne de la liste des raccourcis du jeu.
+BINDING_NAME_CRAFTCORE_PILOTER_SUIVI = (GetLocale and GetLocale() == "frFR") and "Naviguer dans CraftCore" or "Navigate CraftCore"
 
 -- Reglages de CraftCore dans Options, Add-ons, Forever SagaCore.
 do

@@ -19,6 +19,15 @@ end
 
 local BOUTON = 40
 local ICONE = 36
+-- Mise en page : les constantes de la charte et des outils de page (O).
+local CH = NS.charte or {}
+local ECART = CH.ECART or 8                  -- entre deux boutons voisins
+local ESPACE_SECTION = CH.ESPACE_SECTION or 14
+local HAUTEUR_LIGNE = 20                     -- une ligne de texte (comme CraftCore et QuestCore)
+local HAUTEUR_RANGEE = 24                    -- une rangee de reglage (O.Rangee)
+local ECART_RANGEE = 6                       -- entre deux rangees (O.Rangee)
+local HAUTEUR_CONTROLE = CH.HAUTEUR_BOUTON or 22
+local LARGEUR_LISTE = 200                    -- une liste deroulante de la suite
 local JAUNE = { 1, 0.82, 0 }
 local VERT = { 0.12, 1, 0.12 }
 local GRIS = { 0.5, 0.5, 0.5 }
@@ -488,19 +497,26 @@ function Ta.OrdreSimulation(s)
     return suite
 end
 
+-- La cle d'un modele conseille : son activite et son ordre de points, la
+-- meme d'une version a l'autre (jamais son rang dans la liste, qui change
+-- quand un modele s'ajoute).
+function Ta.CleStandard(m)
+    return "std|" .. tostring(m and m.activite or "") .. "|" .. tostring(m and (m.code or m.rangs) or "")
+end
+
 -- { { nom, icone, suite, rangs, repartition, modele } } pour une structure.
 function Ta.Modeles(classe, s)
     local liste = {}
     if not s then return liste end
     local diag = {}
     local sources = {}
-    for i, m in ipairs(NS.MODELES and NS.MODELES[classe or ""] or {}) do table.insert(sources, { m = m, cle = "std:" .. i }) end
+    for _, m in ipairs(NS.MODELES and NS.MODELES[classe or ""] or {}) do table.insert(sources, { m = m, cle = Ta.CleStandard(m) }) end
     for _, e in ipairs(NS.mesModeles and NS.mesModeles.Liste(classe) or {}) do table.insert(sources, e) end
     for _, src in ipairs(sources) do
         local m = src.m
         local suite, rangs
         if m.code then suite, rangs = Ta.Decoder(s, m.code) else suite, rangs = Ta.DecoderRangs(s, m.rangs) end
-        if not suite and src.cle:sub(1, 4) == "std:" then table.insert(diag, tostring(m.code or m.rangs):sub(1, 14) .. " : " .. tostring(rangs)) end
+        if not suite and src.cle:sub(1, 4) == "std|" then table.insert(diag, tostring(m.code or m.rangs):sub(1, 14) .. " : " .. tostring(rangs)) end
         if suite then
             local _, parArbre = Ta.Depenses(s, rangs)
             local rep, principal, maxi = {}, 1, -1
@@ -569,7 +585,7 @@ local function TitreArbre(page, g, i)
     local t = g.titres[i]
     if t then return t end
     t = { fs = page.zone:CreateFontString(nil, "OVERLAY", "GameFontNormal"), filet = page.zone:CreateTexture(nil, "ARTWORK"),
-          droite = page.zone:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall") }
+          droite = page.zone:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall") }
     t.fs:SetJustifyH("LEFT") t.fs:SetWordWrap(false)
     t.droite:SetJustifyH("RIGHT") t.droite:SetWordWrap(false)
     g.titres[i] = t
@@ -821,49 +837,64 @@ local function ModelesDispo(page, s, classe)
     return page.cacheModeles.liste
 end
 
-local function ModeleChoisi(page, s, classe, rangs)
+-- Les anciennes cles ("std:3", "mes:2", "recu:1" : le rang dans une liste)
+-- deviennent la cle stable du modele qu'elles designaient a cet instant.
+-- Une cle qui ne designe plus rien est oubliee : aucun modele n'est alors
+-- suivi, rien n'est choisi a la place du joueur.
+local function MigrerChoix(classe)
+    local c = Ta.choix[classe or ""]
+    if type(c) ~= "table" or type(c.cle) ~= "string" then return end
+    local genre, rang = c.cle:match("^(%a+):(%d+)$")
+    if not genre then return end
+    rang = tonumber(rang)
+    local nouvelle
+    if genre == "std" then
+        local m = NS.MODELES and NS.MODELES[classe or ""] and NS.MODELES[classe or ""][rang]
+        nouvelle = m and Ta.CleStandard(m) or nil
+    elseif (genre == "mes" or genre == "recu") and NS.mesModeles and NS.mesModeles.CleAncienne then
+        nouvelle = NS.mesModeles.CleAncienne(classe, genre, rang)
+    end
+    c.cle = nouvelle
+    Ta.choix[classe or ""] = c
+end
+Ta.MigrerChoix = MigrerChoix
+
+-- Le modele suivi : seulement celui que le joueur a choisi. Sans choix, aucun
+-- modele (ni halo, ni prochain point).
+local function ModeleChoisi(page, s, classe)
     local liste = ModelesDispo(page, s, classe)
-    if #liste == 0 then return nil, liste end
-    local c = Ta.choix[classe or ""] or {}
-    -- Par defaut : montee de niveau, dans la specialisation du personnage.
-    local _, parArbre = Ta.Depenses(s, rangs)
-    local principal, maxi = 1, -1
-    for k = 1, #s.arbres do if (parArbre[k] or 0) > maxi then principal, maxi = k, parArbre[k] or 0 end end
-    -- Un modele court deja termine (niveau depasse) ne se propose plus.
-    local niveau = tonumber(UnitLevel and UnitLevel("player")) or 0
-    local function Valide(m) return not (m.modele.jusqua and niveau > m.modele.jusqua) end
-    local function Trouver(act, arbre, cle)
-        for _, m in ipairs(liste) do
-            if m.modele.activite == act and (arbre == nil or m.arbre == arbre) and (cle == nil or m.cle == cle) and (cle or Valide(m)) then return m end
-        end
-    end
-    local act = c.activite or "solo"
-    if not Trouver(act) then act = liste[1].modele.activite end
-    local m = (c.cle and Trouver(act, nil, c.cle)) or Trouver(act, principal) or Trouver(act)
-    -- Rien dans cette activite : la specialisation du personnage, toute activite.
-    if not m then
-        for _, x in ipairs(liste) do if not m and x.arbre == principal and Valide(x) then m = x end end
-        for _, x in ipairs(liste) do if not m and Valide(x) then m = x end end
-        m = m or liste[1]
-        if m then act = m.modele.activite end
-    end
-    if c.activite ~= act or c.cle ~= (m and m.cle) then
-        c.activite, c.cle = act, m and m.cle
-        Ta.choix[classe or ""] = c
-    end
-    return m, liste
+    MigrerChoix(classe)
+    local c = Ta.choix[classe or ""]
+    local cle = type(c) == "table" and c.cle or nil
+    if not cle then return nil, liste end
+    for _, m in ipairs(liste) do if m.cle == cle then return m, liste end end
+    return nil, liste
+end
+
+-- Le filtre d'activite de la liste des modeles : celui du joueur s'il a
+-- encore des modeles, sinon aucun (tous les modeles).
+local function FiltreActivite(liste, classe)
+    local c = Ta.choix[classe or ""]
+    local act = type(c) == "table" and c.activite or nil
+    if not act then return nil end
+    for _, m in ipairs(liste or {}) do if m.modele.activite == act then return act end end
+    return nil
 end
 
 local function BlocModele(page, s, classe, rangs, simulation)
-    local m = ModeleChoisi(page, s, classe, rangs)
-    if not m then return nil end
+    local m, liste = ModeleChoisi(page, s, classe)
+    if #liste == 0 then return nil end
+    local titre = T("Modèle suivi", "Followed build")
+    if not m then
+        return { titre = titre, vide = T("Aucun : choisissez un modèle dans la liste à droite.", "None : pick a build in the list on the right.") }, nil
+    end
     local droite
     if not simulation then
         local t = Ta.Prochain(m, rangs)
         droite = t and string.format(T("Prochain point : %s", "Next point : %s"), t.nom)
             or T("Modèle terminé : choisissez-en un plus long", "Build finished : pick a longer one")
     end
-    return { titre = T("Modèle suivi", "Followed build"), espaceApresTitre = 30, lignes = { { icone = m.icone,
+    return { titre = titre, lignes = { { icone = m.icone,
         texte = m.nom .. "  (" .. m.repartition .. ")", droite = droite, largeurDroite = 260,
         infobulle = function(tt)
             tt:AddLine(m.nom .. "  (" .. m.repartition .. ")")
@@ -918,10 +949,11 @@ function Ta.Page()
         construire = function(page, O)
             Ta.pageActive = page
             page.t1 = O.Section()
-            -- La liste sur la ligne du titre, calee a droite.
+            -- La liste sur la ligne du titre, calee a droite (comme les
+            -- boutons de titre des autres pages).
             local r = CreateFrame("Frame", nil, page.cadre)
-            r:SetSize(O.LARGEUR - 10, 22)
-            r:SetPoint("TOPLEFT", page.cadre, "TOPLEFT", 0, -38)
+            r:SetSize(O.LARGEUR - 10, HAUTEUR_CONTROLE)
+            r:SetPoint("TOPLEFT", page.cadre, "TOPLEFT", 0, 0)
             page.choix = O.Segments(r, function()
                 local p = NS.fenetre.Profil() or {}
                 local l = { { "principale", T("Principale", "Primary") } }
@@ -932,51 +964,78 @@ function Ta.Page()
             -- Les deux listes des modeles (placees au rendu, sur la ligne de
             -- titre de la rubrique).
             page.rActivite = CreateFrame("Frame", nil, page.cadre)
-            page.rActivite:SetSize(O.LARGEUR - 10 - 220, 22)
+            page.rActivite:SetSize(O.LARGEUR - 10 - LARGEUR_LISTE - ECART, HAUTEUR_CONTROLE)
             page.rSpe = CreateFrame("Frame", nil, page.cadre)
-            page.rSpe:SetSize(O.LARGEUR - 10, 22)
+            page.rSpe:SetSize(O.LARGEUR - 10, HAUTEUR_CONTROLE)
             local function Contexte()
                 local p = NS.fenetre.Profil() or {}
                 local s = page.mode == "simulation" and Ta.sim.structure or Ta.Structure(p, page.mode == "secondaire" and 2 or 1) or Ta.sim.structure
                 return p, s
             end
-            local function Charger()
-                local p, s = Contexte()
-                if not s then return end
-                local m = ModeleChoisi(page, s, p.classe, Ta.Rangs(s))
-                if m then ChargerModele(m, p.classe) page.mode = "simulation" end
-            end
+            -- Le filtre d'activite : « Toutes les activites » au depart.
             page.choixActivite = O.Segments(page.rActivite, function()
                 local p, s = Contexte()
-                local l, vus = {}, {}
+                local l, vus = { { "", T("Toutes les activités", "All activities") } }, {}
                 for _, m in ipairs(s and ModelesDispo(page, s, p.classe) or {}) do vus[m.modele.activite] = true end
                 for _, a in ipairs(ORDRE_ACTIVITES) do
                     if vus[a] then table.insert(l, { a, ACTIVITES[a]() }) end
                 end
                 return l
-            end, function() local p = NS.fenetre.Profil() or {} return (Ta.choix[p.classe or ""] or {}).activite end,
-            function(v) local p = NS.fenetre.Profil() or {} local c = Ta.choix[p.classe or ""] or {} c.activite = v c.cle = nil Ta.choix[p.classe or ""] = c Ta.MettreEnAvant() end)
-            page.choixSpe = O.Segments(page.rSpe, function()
+            end, function()
+                local p, s = Contexte()
+                return FiltreActivite(s and ModelesDispo(page, s, p.classe) or {}, p.classe) or ""
+            end, function(v)
                 local p, s = Contexte()
                 local c = Ta.choix[p.classe or ""] or {}
-                local l = {}
-                for _, m in ipairs(s and ModelesDispo(page, s, p.classe) or {}) do
-                    if m.modele.activite == c.activite then table.insert(l, { m.cle, m.nom }) end
+                c.activite = (v ~= "" and v) or nil
+                -- Le modele suivi reste suivi s'il est dans la nouvelle activite.
+                if c.activite and c.cle then
+                    local garde = false
+                    for _, m in ipairs(s and ModelesDispo(page, s, p.classe) or {}) do
+                        if m.cle == c.cle and m.modele.activite == c.activite then garde = true end
+                    end
+                    if not garde then c.cle = nil end
+                end
+                Ta.choix[p.classe or ""] = c
+                Ta.MettreEnAvant()
+            end)
+            -- Le modele suivi : « Aucun modele » tant que le joueur n'en choisit pas.
+            page.choixSpe = O.Segments(page.rSpe, function()
+                local p, s = Contexte()
+                local liste = s and ModelesDispo(page, s, p.classe) or {}
+                local filtre = FiltreActivite(liste, p.classe)
+                local l = { { "", T("Aucun modèle", "No build") } }
+                for _, m in ipairs(liste) do
+                    if filtre == nil then
+                        local a = ACTIVITES[m.modele.activite]
+                        table.insert(l, { m.cle, a and (m.nom .. ", " .. a()) or m.nom })
+                    elseif m.modele.activite == filtre then
+                        table.insert(l, { m.cle, m.nom })
+                    end
                 end
                 return l
-            end, function() local p = NS.fenetre.Profil() or {} return (Ta.choix[p.classe or ""] or {}).cle end,
-            function(v) local p = NS.fenetre.Profil() or {} local c = Ta.choix[p.classe or ""] or {} c.cle = v Ta.choix[p.classe or ""] = c Ta.MettreEnAvant() end)
-            page.intro = O.Detail(36)
-            -- La liste est a droite, sur la ligne de l'explication.
-            page.intro:SetWidth(O.LARGEUR - 290)
+            end, function()
+                local p, s = Contexte()
+                local m = s and ModeleChoisi(page, s, p.classe)
+                return m and m.cle or ""
+            end, function(v)
+                local p = NS.fenetre.Profil() or {}
+                local c = Ta.choix[p.classe or ""] or {}
+                c.cle = (v ~= "" and v) or nil
+                Ta.choix[p.classe or ""] = c
+                Ta.MettreEnAvant()
+            end)
+            -- Une seule ligne d'explication, sur toute la largeur.
+            page.intro = O.Detail(HAUTEUR_LIGNE)
+            page.intro:SetWordWrap(false)
             page.yAvant = page.y
             -- Simulation seulement : le niveau, puis les points et deux actions.
-            page.rNiveau = O.Rangee(24)
+            page.rNiveau = O.Rangee(HAUTEUR_RANGEE)
             O.Curseur(page.rNiveau, 10, 60, 1, function() return Ta.sim.niveau or 60 end, function(v)
                 Ta.sim.niveau = math.floor(tonumber(v) or 60)
                 if Ta.sim.structure then Ajuster(Ta.sim.structure, Ta.sim.niveau - 9) end
-            end)
-            page.rPoints = O.Rangee(24)
+            end, nil, nil, 5)
+            page.rPoints = O.Rangee(HAUTEUR_RANGEE)
             page.vider = O.Bouton(page.rPoints, 90, function() Ta.sim.rangs = {} Ta.sim.ordre = {} end)
             page.vider:SetPoint("RIGHT", page.rPoints, "RIGHT", -10, 0)
             page.miens = O.Bouton(page.rPoints, 90, function()
@@ -985,18 +1044,18 @@ function Ta.Page()
                 Ta.sim.classe, Ta.sim.ordre = p.classe, {}
                 if Ta.sim.structure then Ajuster(Ta.sim.structure, (Ta.sim.niveau or 60) - 9) end
             end)
-            page.miens:SetPoint("RIGHT", page.vider, "LEFT", -6, 0)
+            page.miens:SetPoint("RIGHT", page.vider, "LEFT", -ECART, 0)
             -- Mes modeles : enregistrer la simulation, l'exporter en code,
             -- importer un code ou un lien de calculateur.
-            page.rMes = O.Rangee(24)
+            page.rMes = O.Rangee(HAUTEUR_RANGEE)
             page.importer = O.Bouton(page.rMes, 90, function() if NS.mesModeles then NS.mesModeles.Importer() end end)
             page.importer:SetPoint("RIGHT", page.rMes, "RIGHT", -10, 0)
             page.exporter = O.Bouton(page.rMes, 90, function() if NS.mesModeles then NS.mesModeles.Exporter() end end)
-            page.exporter:SetPoint("RIGHT", page.importer, "LEFT", -6, 0)
+            page.exporter:SetPoint("RIGHT", page.importer, "LEFT", -ECART, 0)
             page.enregistrer = O.Bouton(page.rMes, 90, function() if NS.mesModeles then NS.mesModeles.Enregistrer() end end)
-            page.enregistrer:SetPoint("RIGHT", page.exporter, "LEFT", -6, 0)
+            page.enregistrer:SetPoint("RIGHT", page.exporter, "LEFT", -ECART, 0)
             -- Le modele choisi, s'il est a moi ou recu : le partager, le garder, le supprimer.
-            page.rChoisi = O.Rangee(24)
+            page.rChoisi = O.Rangee(HAUTEUR_RANGEE)
             page.supprimer = O.Bouton(page.rChoisi, 90, function() if NS.mesModeles and page.modeleChoisi then NS.mesModeles.Supprimer(page.modeleChoisi) end end)
             page.supprimer:SetPoint("RIGHT", page.rChoisi, "RIGHT", -10, 0)
             page.partager = O.Bouton(page.rChoisi, 90, function()
@@ -1004,15 +1063,16 @@ function Ta.Page()
                 if page.modeleChoisi.modele.activite == "recus" then NS.mesModeles.Garder(page.modeleChoisi)
                 else NS.mesModeles.Partager(page.modeleChoisi) end
             end)
-            page.partager:SetPoint("RIGHT", page.supprimer, "LEFT", -6, 0)
-            page.zone = O.Rangee(20)
-            page.yZone = page.y - 20
+            page.partager:SetPoint("RIGHT", page.supprimer, "LEFT", -ECART, 0)
+            page.zone = O.Rangee(HAUTEUR_LIGNE)
+            page.yZone = page.y - HAUTEUR_LIGNE
         end,
         rendre = function(page)
             F = NS.fenetre
             local p = F.Profil() or {}
-            local nom = (F.Cle() or ""):match("^(.-) %- ") or ""
-            page.t1:SetText(string.format(T("Les talents de %s", "%s's talents"), nom))
+            -- Le personnage montre est celui de la barre du haut : son nom
+            -- n'est pas repris dans le titre.
+            page.t1:SetText(T("Talents", "Talents"))
             local groupes = Ta.GroupesDuProfil(p)
             if page.mode == "secondaire" and groupes < 2 then page.mode = "principale" end
             page.mode = page.mode or "principale"
@@ -1075,7 +1135,7 @@ function Ta.Page()
                 end
                 o = {}
                 -- Le talent conseille brille sur l'arbre quand un point attend.
-                local mC = s and ModeleChoisi(page, s, p.classe, rangs)
+                local mC = s and ModeleChoisi(page, s, p.classe)
                 local tC = mC and (s.restants or 0) > 0 and Ta.Prochain(mC, rangs)
                 o.conseille = tC and tC.id or nil
             end
@@ -1085,7 +1145,7 @@ function Ta.Page()
             page.modeleChoisi = choisi
             local avecChoisi = simulation and choisi ~= nil and (choisi.modele.activite == "mes" or choisi.modele.activite == "recus")
             page.rChoisi:SetShown(avecChoisi)
-            local h2 = RendreSous(page, h + 10, bloc and { bloc } or nil)
+            local h2 = RendreSous(page, h + ESPACE_SECTION, bloc and { bloc } or nil)
             local nAct = 0
             do
                 local vus = {}
@@ -1096,19 +1156,20 @@ function Ta.Page()
             page.rActivite:SetShown(bloc ~= nil and nAct > 1)
             page.rSpe:SetShown(bloc ~= nil)
             if bloc then
+                -- Les deux listes sur la ligne du titre « Modele suivi », a droite.
                 page.rActivite:ClearAllPoints()
-                page.rActivite:SetPoint("TOPLEFT", page.zone, "TOPLEFT", 0, -(h + 10 + 30))
+                page.rActivite:SetPoint("TOPLEFT", page.zone, "TOPLEFT", 0, -(h + ESPACE_SECTION))
                 page.rSpe:ClearAllPoints()
-                page.rSpe:SetPoint("TOPLEFT", page.zone, "TOPLEFT", 0, -(h + 10 + 30))
+                page.rSpe:SetPoint("TOPLEFT", page.zone, "TOPLEFT", 0, -(h + ESPACE_SECTION))
             end
-            local total = h + (h2 > 0 and (h2 + 10) or 0)
+            local total = h + (h2 > 0 and (h2 + ESPACE_SECTION) or 0)
             if simulation then
                 page.rNiveau:ClearAllPoints()
-                page.rNiveau:SetPoint("TOPLEFT", page.zone, "TOPLEFT", 0, -(total + 12))
+                page.rNiveau:SetPoint("TOPLEFT", page.zone, "TOPLEFT", 0, -(total + ESPACE_SECTION))
                 page.rPoints:ClearAllPoints()
-                page.rPoints:SetPoint("TOPLEFT", page.rNiveau, "BOTTOMLEFT", 0, -6)
+                page.rPoints:SetPoint("TOPLEFT", page.rNiveau, "BOTTOMLEFT", 0, -ECART_RANGEE)
                 page.rMes:ClearAllPoints()
-                page.rMes:SetPoint("TOPLEFT", page.rPoints, "BOTTOMLEFT", 0, -6)
+                page.rMes:SetPoint("TOPLEFT", page.rPoints, "BOTTOMLEFT", 0, -ECART_RANGEE)
                 page.rMes.nom:SetText(T("La simulation", "The simulation"))
                 page.enregistrer:SetText(T("Enregistrer", "Save"))
                 page.exporter:SetText(T("Exporter", "Export"))
@@ -1116,20 +1177,20 @@ function Ta.Page()
                 page.enregistrer:SetEnabled(s ~= nil)
                 page.exporter:SetEnabled(s ~= nil)
                 page.importer:SetEnabled(s ~= nil)
-                total = total + 12 + 24 + 6 + 24 + 6 + 24
+                total = total + ESPACE_SECTION + 3 * HAUTEUR_RANGEE + 2 * ECART_RANGEE
                 if avecChoisi then
                     page.rChoisi:ClearAllPoints()
-                    page.rChoisi:SetPoint("TOPLEFT", page.rMes, "BOTTOMLEFT", 0, -6)
+                    page.rChoisi:SetPoint("TOPLEFT", page.rMes, "BOTTOMLEFT", 0, -ECART_RANGEE)
                     page.rChoisi.nom:SetText(string.format(T("Le modèle « %s »", "The build « %s »"), choisi.modele.nom or choisi.nom))
                     local recu = choisi.modele.activite == "recus"
                     page.partager:SetText(recu and T("Garder", "Keep") or T("Partager", "Share"))
                     page.supprimer:SetText(T("Supprimer", "Delete"))
                     page.partager:SetEnabled(recu or (NS.mesModeles and NS.mesModeles.CanalDePartage() ~= nil) or false)
-                    total = total + 6 + 24
+                    total = total + ECART_RANGEE + HAUTEUR_RANGEE
                 end
             end
-            page.zone:SetHeight(math.max(total, 20))
-            page.hauteur = yZone + math.max(total, 20)
+            page.zone:SetHeight(math.max(total, HAUTEUR_LIGNE))
+            page.hauteur = yZone + math.max(total, HAUTEUR_LIGNE)
         end }
 end
 
@@ -1196,7 +1257,7 @@ function Ta.MettreEnAvant()
         local s = Ta.Lire and Ta.Lire()
         if not s or (s.restants or 0) <= 0 then return end
         local _, classe = UnitClass("player")
-        local m = ModeleChoisi({}, s, classe, Ta.Rangs(s))
+        local m = ModeleChoisi({}, s, classe)
         local t = m and Ta.Prochain(m, Ta.Rangs(s))
         if not t then return end
         local b = tf:GetTalentButtonByNodeID(t.id)

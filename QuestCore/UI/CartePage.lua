@@ -86,6 +86,12 @@ local function SurLaZone(idCarte, x, y)
     return idCarte, x, y
 end
 page.SurLaZone = SurLaZone
+
+-- Une quete a prendre, montree depuis "Voir sur la carte" : l'icone de la
+-- quete (le point d'exclamation, pas le PNJ), qui pulse doucement. Declaree
+-- avant MontrerEntree, qui l'efface.
+local quetePointee
+
 function page.MontrerEntree(idCarte, x, y, nom)
     idCarte, x, y = SurLaZone(idCarte, x, y)
     modeTrajet = false
@@ -94,10 +100,6 @@ function page.MontrerEntree(idCarte, x, y, nom)
     entree = { carte = idCarte, x = x, y = y, nom = nom }
     carteChoisie = idCarte
 end
-
--- Une quete a prendre, montree depuis "Voir sur la carte" : l'icone de la
--- quete (le point d'exclamation, pas le PNJ), qui pulse doucement.
-local quetePointee
 
 -- Quete seule (longue-vue du suivi) : la carte ne montre que ses reperes,
 -- jusqu'a "Revenir a ma position" ou un autre lieu montre.
@@ -470,10 +472,13 @@ local function Legende(traces)
         local point = string.format("|TInterface\\CharacterFrame\\TempPortraitAlphaMask:7:7:0:0:64:64:0:64:0:64:%d:%d:%d|t",
             math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255))
         l:SetText(point .. " " .. point .. " " .. point .. "   " .. t.nom)
+        l:SetTextColor(1, 1, 1, 1)
         largeur = math.max(largeur, l:GetStringWidth() or 0)
     end
     local aide = Ligne(#traces + 1)
-    aide:SetText("|cffb3b3b3" .. L.MAPPAGE_LEGEND_HELP .. "|r")
+    -- L'aide : le style des explications de la suite (blanc a 50 % sur fond sombre).
+    aide:SetText(L.MAPPAGE_LEGEND_HELP)
+    aide:SetTextColor(1, 1, 1, 0.5)
     largeur = math.max(largeur, aide:GetStringWidth() or 0)
     f.nLignes, f.largeurBase = #traces + 1, largeur
     f:SetSize(largeur + 20, (#traces + 1) * 15 + 14)
@@ -743,7 +748,10 @@ local function Construire(parent, basDroite)
     toile.tuiles, toile.revelees, toile.explorees = {}, {}, {}
     vue.reperes, vue.enService = {}, 0
 
-    vue.vide = bord:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+    -- Carte vide : un texte du corps, en gris (pas une police a part).
+    vue.vide = bord:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    if NS.charte.ClasseCorps then NS.charte.ClasseCorps(vue.vide) end
+    vue.vide:SetTextColor(0.6, 0.6, 0.6)
     vue.vide:SetPoint("CENTER")
     vue.vide:Hide()
 
@@ -950,7 +958,9 @@ local function PoserReperesMapCore(idCarte)
             b:SetScript("OnEnter", function(self)
                 if not self.note or self.note == "" then return end
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                GameTooltip:SetText("MapCore", 1, 0.82, 0)
+                -- Qui donne l'information : MapCore, a sa couleur de famille.
+                local SuiteS = NS.suite or _G.CoreSuite
+                GameTooltip:SetText((SuiteS and SuiteS.Signe) and SuiteS.Signe("MapCore") or "MapCore", 1, 0.82, 0)
                 GameTooltip:AddLine(self.note, 1, 1, 1, true)
                 GameTooltip:Show()
             end)
@@ -1055,29 +1065,22 @@ local function Changement()
     page.Rendre()
 end
 
+-- Les lignes et les titres du menu de la carte : les modeles communs de la
+-- suite (Suite.LigneDeMenu, Suite.TitreDeMenu), les memes que le menu
+-- principal juste au-dessus. Une case a cocher prend la place de l'icone.
 local function LigneMenu(rang)
     menu.lignes = menu.lignes or {}
     local l = menu.lignes[rang]
     if l then return l end
-    l = CreateFrame("Button", nil, menu)
-    l:SetHeight(20)
-    l:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-    l.fond = l:CreateTexture(nil, "BACKGROUND")
-    l.fond:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-    l.fond:SetBlendMode("ADD")
-    l.fond:SetAllPoints()
+    local S = NS.suite or _G.CoreSuite
+    l = S.LigneDeMenu(menu, nil)
     local ok, case = pcall(CreateFrame, "CheckButton", nil, l, "UICheckButtonTemplate")
     if ok and case then
         case:SetSize(20, 20)
-        -- En retrait sous le titre (6), comme le texte des autres lignes :
-        -- rien ne depasse a gauche du titre.
-        case:SetPoint("LEFT", l, "LEFT", 10, 0)
+        case:SetPoint("CENTER", l.icone, "CENTER", 0, 0)
         case:EnableMouse(false)
         l.case = case
     end
-    l.texte = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    l.texte:SetJustifyH("LEFT")
-    l.texte:SetWordWrap(false)
     menu.lignes[rang] = l
     return l
 end
@@ -1087,6 +1090,8 @@ local function TitreMenu(rang)
     local t = menu.titres[rang]
     if not t then
         t = menu:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        local S = NS.suite or _G.CoreSuite
+        if S and S.TitreDeMenu then S.TitreDeMenu(t) end
         t:SetJustifyH("LEFT")
         menu.titres[rang] = t
     end
@@ -1100,11 +1105,14 @@ local function RendreMenu(idCarte)
     for _, a in ipairs(menu.aides or {}) do a:Hide() end
     for _, z in ipairs(menu.survolsTitre or {}) do z:Hide() end
     local y, nLigne, nTitre = 0, 0, 0
+    local S = NS.suite or _G.CoreSuite
+    local HAUTEUR_TITRE = S.HAUTEUR_TITRE_MENU or 24
     local function Titre(texte, aide)
         nTitre = nTitre + 1
         local t = TitreMenu(nTitre)
         t:ClearAllPoints()
-        t:SetPoint("TOPLEFT", menu, "TOPLEFT", 6, -y)
+        -- A la place des titres du menu principal (8 du bord, 4 sous le haut).
+        t:SetPoint("TOPLEFT", menu, "TOPLEFT", 8, -(y + 4))
         -- Le titre tient dans la colonne, sur une ligne : jamais il ne deborde.
         t:SetWidth((menu:GetWidth() or 170) - 10)
         t:SetWordWrap(false)
@@ -1123,7 +1131,7 @@ local function RendreMenu(idCarte)
         zone:ClearAllPoints()
         zone:SetPoint("TOPLEFT", menu, "TOPLEFT", 0, -y)
         zone:SetPoint("RIGHT", menu, "RIGHT", 0, 0)
-        zone:SetHeight(18)
+        zone:SetHeight(HAUTEUR_TITRE)
         zone:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetText(texte, 1, 0.82, 0)
@@ -1131,7 +1139,7 @@ local function RendreMenu(idCarte)
             GameTooltip:Show()
         end)
         zone:Show()
-        y = y + 20
+        y = y + HAUTEUR_TITRE
     end
     -- case : nil (simple choix), true / false (case cochee ou non)
     local function Ligne(texte, case, choisie, auClic, survol, caseClic, couleur)
@@ -1142,27 +1150,25 @@ local function RendreMenu(idCarte)
             l.case:SetScript("OnClick", caseClic)
         end
         l:ClearAllPoints()
-        l:SetPoint("TOPLEFT", menu, "TOPLEFT", 0, -y)
+        -- En retrait sous le titre, comme les lignes du menu principal.
+        l:SetPoint("TOPLEFT", menu, "TOPLEFT", S.RETRAIT_MENU or 12, -y)
         l:SetPoint("RIGHT", menu, "RIGHT", 0, 0)
-        l.texte:ClearAllPoints()
         if l.case and case ~= nil then
             l.case:Show()
             l.case:SetChecked(case)
-            l.texte:SetPoint("LEFT", l, "LEFT", 32, 0)
-        else
-            if l.case then l.case:Hide() end
-            l.texte:SetPoint("LEFT", l, "LEFT", 10, 0)
+        elseif l.case then
+            l.case:Hide()
         end
-        l.texte:SetPoint("RIGHT", l, "RIGHT", -2, 0)
         l.texte:SetText(texte)
+        S.MarquerLigneDeMenu(l, choisie == true)
         if couleur then l.texte:SetTextColor(couleur[1], couleur[2], couleur[3])
-        else l.texte:SetTextColor(choisie and 1 or 0.9, choisie and 0.82 or 0.9, choisie and 0 or 0.9) end
-        l.fond:SetShown(choisie == true)
+        elseif choisie then l.texte:SetTextColor(1, 0.82, 0)
+        else l.texte:SetTextColor(1, 1, 1) end
         l:SetScript("OnClick", auClic)
         l:SetScript("OnEnter", survol)
         l:SetScript("OnLeave", survol and function() GameTooltip:Hide() end or nil)
         l:Show()
-        y = y + 21
+        y = y + (S.PAS_LIGNE_MENU or 26)
     end
 
     -- Carte cloisonnee sur le trajet : la liste de ses etapes, rien d'autre.

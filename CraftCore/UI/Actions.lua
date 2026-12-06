@@ -4,9 +4,9 @@ local _, NS = ...
 -- Ajouter a un projet ou aux fabrications rapides. Un seul code, donc un seul
 -- comportement et une seule correction quand il faut corriger.
 --
--- Rien ici n'utilise de menu deroulant : ouvert par un add-on, il peut
--- amener le jeu a bloquer l'add-on. Le choix se fait par une rangee de
--- boutons du jeu.
+-- Rien ici n'ouvre le menu deroulant du jeu : ouvert par un add-on, il peut
+-- amener le jeu a bloquer l'add-on. Les choix passent par la liste
+-- deroulante dessinee par la suite (Suite.ListeDeroulante).
 
 NS.actions = {}
 local actions = NS.actions
@@ -236,33 +236,6 @@ function actions.AjouterA(choix, idRecette, nomObjet, quantite)
         return true
     end
     return false
-end
-
--- Rangee de boutons de destination, de droite a gauche depuis `ancre`.
--- `pool` garde les boutons d'un rendu a l'autre. `apres` est appele une fois
--- l'ajout fait (pour refermer la rangee et redessiner).
-function actions.RangeeDeDestinations(parent, pool, ancre, idRecette, nomObjet, apres)
-    for _, b in ipairs(pool) do b:Hide() end
-    local choix = actions.Destinations(idRecette)
-    for rang = #choix, 1, -1 do
-        local c = choix[rang]
-        local b = pool[rang]
-        if not b then
-            b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-            b:SetHeight(20)
-            pool[rang] = b
-        end
-        b:SetText(c.libelle)
-        b:SetWidth((b.GetTextWidth and b:GetTextWidth() or 80) + 20)
-        b:ClearAllPoints()
-        b:SetPoint("BOTTOMRIGHT", ancre, "BOTTOMLEFT", -6, 0)
-        b:SetScript("OnClick", function()
-            actions.AjouterA(c, idRecette, nomObjet, 1)
-            if apres then apres() end
-        end)
-        b:Show()
-        ancre = b
-    end
 end
 
 -- ---------------------------------------------------------------------------
@@ -594,81 +567,94 @@ local function Poser(recette, objet)
     end
 end
 
--- La petite fenetre de choix : un bouton par objet, et Annuler. Jouable a la
--- manette (des boutons, dans la fenetre de CraftCore si elle est ouverte).
+-- La petite fenetre de choix, a la charte (fenetre de la suite, titre de
+-- l'add-on) : la question, puis la liste deroulante de la suite avec les
+-- objets possibles (nom a sa couleur de qualite). Rien n'est choisi
+-- d'office ; Enchanter ne s'allume qu'une fois l'objet choisi. A la manette :
+-- le double carre, comme toutes les fenetres de la suite.
 local function Choisir(recette, objets)
     local L = NS.L
-    local parent = UIParent
+    local S = NS.suite or _G.CoreSuite
+    if not (S and S.ListeDeroulante and NS.charte and NS.charte.Fenetre) then enchant.Repli(recette) return end
     local c = enchant.cadre
     if not c then
-        c = CreateFrame("Frame", "CraftCoreChoixEnchant", UIParent, "BackdropTemplate")
-        c:SetFrameStrata("DIALOG")
-        c:SetSize(300, 80)
-        if c.SetBackdrop then
-            c:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
-                edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", tile = true, tileSize = 32, edgeSize = 24,
-                insets = { left = 6, right = 6, top = 6, bottom = 6 } })
+        c = NS.charte.Fenetre("CraftCoreChoixEnchant", 360, 150, { portrait = false, strate = "DIALOG" })
+        if S.Identite then pcall(S.Identite, c, "CraftCore") elseif c.titre then c.titre:SetText("CraftCore") end
+        if type(S.FENETRES_INFOBULLE) == "table" and not S.FENETRES_INFOBULLE.CraftCoreChoixEnchant then
+            S.FENETRES_INFOBULLE.CraftCoreChoixEnchant = "droite"
         end
-        c.titre = c:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        c.titre:SetPoint("TOP", 0, -16)
-        c.boutons = {}
-        c.annuler = CreateFrame("Button", nil, c, "UIPanelButtonTemplate")
-        c.annuler:SetSize(120, 22)
+        c.entete = c:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        c.entete:SetPoint("TOPLEFT", c.zone, "TOPLEFT", 0, 0)
+        c.entete:SetPoint("RIGHT", c.zone, "RIGHT", 0, 0)
+        c.entete:SetJustifyH("LEFT")
+        c.entete:SetWordWrap(false)
+        c.liste = S.ListeDeroulante(c.zone,
+            function()
+                local opts = {}
+                for i, o in ipairs(c.objets or {}) do
+                    opts[#opts + 1] = { i, (o.icone and ("|T" .. o.icone .. ":16|t ") or "") .. (o.couleur and ("|cff" .. o.couleur .. o.nom .. "|r") or o.nom) }
+                end
+                return opts
+            end,
+            function() return c.choix end,
+            function(v) c.choix = v end,
+            function() c.enchanter:SetEnabled(c.choix ~= nil) end)
+        c.liste:ClearAllPoints()
+        c.liste:SetPoint("TOPLEFT", c.zone, "TOPLEFT", 0, -(NS.charte.HAUTEUR_BOUTON + NS.charte.ECART))
+        c.liste:SetPoint("RIGHT", c.zone, "RIGHT", 0, 0)
+        if c.liste.bouton then
+            c.liste.bouton:ClearAllPoints()
+            c.liste.bouton:SetPoint("LEFT", c.liste, "LEFT", 0, 0)
+            c.liste.bouton:SetPoint("RIGHT", c.liste, "RIGHT", 0, 0)
+        end
+        c.enchanter = NS.charte.BoutonDePied(c, _G.ENSCRIBE or _G.OKAY or "OK", 120)
+        c.enchanter:SetScript("OnClick", function()
+            local objet = c.choix and c.objets and c.objets[c.choix]
+            if not objet then return end
+            local r = c.recette
+            c:Hide()
+            Poser(r, objet)
+        end)
+        c.annuler = NS.charte.BoutonDePied(c, _G.CANCEL or "Annuler", 110, c.enchanter)
         c.annuler:SetScript("OnClick", function() c:Hide() end)
         table.insert(_G.UISpecialFrames or {}, "CraftCoreChoixEnchant")
-        -- Manette : croix haut / bas pour choisir, A pour valider, B pour annuler.
-        c.rang = 1
-        local function Eclairer()
-            local liste = {}
-            for _, b in ipairs(c.boutons) do if b:IsShown() then table.insert(liste, b) end end
-            table.insert(liste, c.annuler)
-            c.rang = math.max(1, math.min(#liste, c.rang))
-            for i, b in ipairs(liste) do
-                if i == c.rang then b:LockHighlight() else b:UnlockHighlight() end
+        if S.ToucheDEntree then S.ToucheDEntree(c, "CraftCoreChoixEnchant") end
+        -- La manette revient a la fenetre qu'elle pilotait avant.
+        c:HookScript("OnHide", function(self)
+            local avant = self.piloteAvant
+            self.piloteAvant = nil
+            local Su = NS.suite or _G.CoreSuite
+            if avant and Su and Su.Piloter and _G[avant] and _G[avant]:IsShown() then
+                local apres = _G.C_Timer and _G.C_Timer.After
+                local function Reprendre() pcall(Su.Piloter, true, avant) end
+                if apres then apres(0.3, Reprendre) else Reprendre() end
             end
-            return liste
-        end
-        c.Eclairer = Eclairer
-        if c.EnableGamePadButton then
-            c:EnableGamePadButton(true)
-            c:SetScript("OnGamePadButtonDown", function(self, touche)
-                local liste = Eclairer()
-                if touche == "PADDUP" then self.rang = self.rang - 1 Eclairer()
-                elseif touche == "PADDDOWN" then self.rang = self.rang + 1 Eclairer()
-                elseif touche == "PAD1" then local b = liste[self.rang] if b then b:Click() end
-                elseif touche == "PAD2" then self:Hide() end
-            end)
-        end
+        end)
         enchant.cadre = c
     end
-    c:SetParent(parent)
-    c:SetFrameStrata("DIALOG")
+    -- Le nom de chaque objet a sa couleur de qualite.
+    local qualiteDe = NS.Lecture("C_Item.GetItemQuality")
+    for _, o in ipairs(objets) do
+        local q = qualiteDe and o.lieu and NS.Appeler(qualiteDe, o.lieu)
+        local r, g, b
+        if q and NS.objets and NS.objets.CouleurDeQualite then r, g, b = NS.objets.CouleurDeQualite(q) end
+        o.couleur = r and string.format("%02x%02x%02x", math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5)) or nil
+    end
+    c.recette, c.objets, c.choix = recette, objets, nil
+    c.entete:SetText(string.format(L.ENCHANT_PICK, recette.nom or "?"))
+    if c.liste.bouton and c.liste.bouton.libelle then c.liste.bouton.libelle:SetText("") end
+    if c.liste.Rendre then c.liste.Rendre() end
+    c.enchanter:SetEnabled(false)
+    if NS.charte.Encrer then pcall(NS.charte.Encrer, c, false) end
     c:ClearAllPoints()
     c:SetPoint("CENTER", UIParent, "CENTER", 0, 80)
-    c.titre:SetText(string.format(L.ENCHANT_PICK, recette.nom or "?"))
-    for _, b in ipairs(c.boutons) do b:Hide() end
-    local y = -44
-    for i, objet in ipairs(objets) do
-        local b = c.boutons[i]
-        if not b then
-            b = CreateFrame("Button", nil, c, "UIPanelButtonTemplate")
-            b:SetSize(260, 22)
-            c.boutons[i] = b
-        end
-        b:ClearAllPoints()
-        b:SetPoint("TOP", c, "TOP", 0, y)
-        b:SetText((objet.icone and ("|T" .. objet.icone .. ":16|t ") or "") .. objet.nom)
-        b:SetScript("OnClick", function() c:Hide() Poser(recette, objet) end)
-        b:Show()
-        y = y - 26
-    end
-    c.annuler:ClearAllPoints()
-    c.annuler:SetPoint("TOP", c, "TOP", 0, y - 6)
-    c.annuler:SetText(_G.CANCEL or "Annuler")
-    c:SetHeight(-y + 44)
-    c.rang = 1
+    -- La manette passe a cette fenetre si elle pilotait une fenetre de la suite.
+    local Su = NS.suite or _G.CoreSuite
+    local p = Su and Su.pilote
+    if p and p:IsShown() and p.nom and p.nom ~= "CraftCoreChoixEnchant" then c.piloteAvant = p.nom else c.piloteAvant = nil end
     c:Show()
-    c.Eclairer()
+    c:Raise()
+    if c.piloteAvant and Su.Piloter then pcall(Su.Piloter, true, "CraftCoreChoixEnchant") end
 end
 
 function actions.Enchanter(recette)

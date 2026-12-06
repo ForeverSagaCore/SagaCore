@@ -32,7 +32,10 @@ function NS.Appeler(fn, ...)
 end
 
 function NS.Dire(texte)
-    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cffffd100CalendarCore|r " .. tostring(texte)) end
+    -- Le nom de l'add-on a la couleur de sa famille (Suite.Signe).
+    local S = _G.CoreSuite
+    local signe = (S and S.Signe and S.Signe("CalendarCore")) or "|cff9aa4b3CalendarCore|r"
+    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage(signe .. " " .. tostring(texte)) end
 end
 
 -- "Nom - Royaume", la meme cle que les autres add-ons de la suite.
