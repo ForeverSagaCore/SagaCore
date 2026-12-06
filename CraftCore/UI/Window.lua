@@ -74,7 +74,7 @@ local function MarquerSelection(element, choisi, ancre)
     -- onglets de la suite ; pas de transparence.
     if element.estOnglet then
         element.choisi = choisi and true or false
-        element:SetAlpha(1)
+        element:SetAlpha(choisi and 1 or ((NS.suite or _G.CoreSuite or {}).ALPHA_ONGLET or 0.7))
         if element.Icon then
             local v = choisi and 1 or 0.55
             element.Icon:SetVertexColor(v, v, v)
@@ -207,13 +207,14 @@ local function CreerOngletLateral(fenetreMere, precedent, icone, auClic)
     end)
     onglet:SetScript("OnEnter", function(self)
         self.Icon:SetVertexColor(1, 1, 1)
+        self:SetAlpha(1)
         if not self.tooltipText then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(self.tooltipText)
         GameTooltip:Show()
     end)
     onglet:SetScript("OnLeave", function(self)
-        if not self.choisi then self.Icon:SetVertexColor(0.55, 0.55, 0.55) end
+        if not self.choisi then self.Icon:SetVertexColor(0.55, 0.55, 0.55) self:SetAlpha(((NS.suite or _G.CoreSuite or {}).ALPHA_ONGLET or 0.7)) end
         GameTooltip:Hide()
     end)
     if precedent then

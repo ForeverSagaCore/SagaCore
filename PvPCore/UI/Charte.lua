@@ -86,7 +86,23 @@ function charte.Fenetre(nom, largeur, hauteur, options)
     local portrait = cadre.portrait or (cadre.PortraitContainer and cadre.PortraitContainer.portrait)
     local fond = cadre.Inset
     if avecPortrait then
-        if portrait then portrait:SetTexture(charte.ICONE_PORTRAIT) end
+        -- Le cercle porte toujours l'embleme de Forever SagaCore, dans toutes
+        -- les fenetres : quoi qu'une page y pose ensuite, il revient.
+        if portrait then
+            local S = NS.suite or _G.CoreSuite
+            local embleme = S and S.EMBLEME or charte.ICONE_PORTRAIT
+            portrait:SetTexture(embleme)
+            if not portrait.suiteEmbleme and hooksecurefunc then
+                portrait.suiteEmbleme = true
+                hooksecurefunc(portrait, "SetTexture", function(t, tex)
+                    if tex ~= embleme and not t.suitePose then
+                        t.suitePose = true
+                        t:SetTexture(embleme)
+                        t.suitePose = nil
+                    end
+                end)
+            end
+        end
     else
         if _G.ButtonFrameTemplate_HidePortrait then pcall(_G.ButtonFrameTemplate_HidePortrait, cadre) end
         -- Sans portrait, le fond remonte juste sous la barre de titre.

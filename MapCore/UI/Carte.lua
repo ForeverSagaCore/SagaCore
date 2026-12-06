@@ -2569,12 +2569,13 @@ local function Onglet(f)
     if halo then halo:SetBlendMode("ADD") end
     o:SetScript("OnEnter", function(self)
         self.Icon:SetVertexColor(1, 1, 1)
+        self:SetAlpha(1)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(self.libelle or "")
         GameTooltip:Show()
     end)
     o:SetScript("OnLeave", function(self)
-        if not self.choisi then self.Icon:SetVertexColor(0.55, 0.55, 0.55) end
+        if not self.choisi then self.Icon:SetVertexColor(0.55, 0.55, 0.55) self:SetAlpha(((NS.suite or _G.CoreSuite or {}).ALPHA_ONGLET or 0.7)) end
         GameTooltip:Hide()
     end)
     return o
@@ -2605,6 +2606,7 @@ local function RendreOnglets(idCarte)
         o:SetChecked(o.choisi)
         local v = o.choisi and 1 or 0.55
         o.Icon:SetVertexColor(v, v, v)
+        o:SetAlpha(o.choisi and 1 or ((NS.suite or _G.CoreSuite or {}).ALPHA_ONGLET or 0.7))
         o:SetScript("OnClick", function(self)
             if PlaySound and SOUNDKIT and SOUNDKIT.IG_CHARACTER_INFO_TAB then PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB) end
             self:SetChecked(self.choisi)

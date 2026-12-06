@@ -1,4 +1,4 @@
-local _, NS = ...
+local ADDON_DU_NOYAU, NS = ...
 
 -- Suite Core : CraftCore, QuestCore, MapCore, LegacyCore.
 --
@@ -244,6 +244,14 @@ Suite.version = VERSION
 -- section, corps (lignes, colonnes, noms d'objet ou de personnage, valeurs,
 -- explications et legendes).
 -- ---------------------------------------------------------------------------
+-- Le cercle en haut a gauche de toutes les fenetres de la suite : l'embleme
+-- de Forever SagaCore, toujours le meme, il ne bouge jamais. L'add-on ouvert
+-- se reconnait a son onglet allume et a son titre.
+Suite.EMBLEME = "Interface\\AddOns\\" .. tostring(ADDON_DU_NOYAU) .. "\\Media\\sagacore_embleme"
+-- Un onglet qui n'est pas ouvert : en retrait, un peu plus transparent,
+-- sans etre grise. Il revient a pleine visibilite au survol.
+Suite.ALPHA_ONGLET = 0.7
+
 Suite.CLASSES = {
     corps = { police = "GameFontHighlightSmall", taille = 12 },
     explication = { police = "GameFontDisableSmall", taille = 12, opacite = 0.5 },
@@ -1707,7 +1715,7 @@ function Suite.PrendrePlace(cle, cadre)
 end
 
 -- L'identite d'une fenetre de la suite : le cercle en haut a gauche porte
--- l'illustration de l'add-on, le titre son seul nom. Les onglets disent
+-- l'embleme de la suite, le titre le seul nom de l'add-on. Les onglets disent
 -- ensuite ou l'on est : rien d'autre dans le titre.
 function Suite.IconeAddon(cle)
     for _, info in ipairs(Suite.ORDRE or {}) do if info.cle == cle then return info.icone end end
@@ -1715,9 +1723,8 @@ function Suite.IconeAddon(cle)
 end
 function Suite.Identite(cadre, cle)
     if not cadre then return end
-    local icone = Suite.IconeAddon(cle)
     local portrait = cadre.portrait or (cadre.PortraitContainer and cadre.PortraitContainer.portrait)
-    if portrait and icone then portrait:SetTexture(icone) end
+    if portrait then portrait:SetTexture(Suite.EMBLEME) end
     local nom = Suite.NomAffiche and Suite.NomAffiche(cle) or cle
     if cadre.titre then cadre.titre:SetText(nom) end
     if cadre.TitleText then cadre.TitleText:SetText(nom) end
@@ -1863,6 +1870,7 @@ local function OngletLateral(parent, info, auClic)
     b:HookScript("OnEnter", function(self)
         self.survol = true
         if self.icone then self.icone:SetVertexColor(1, 1, 1) end
+        if Suite.Installe(self.cle) or self.estComplements then self:SetAlpha(1) end
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:SetText(Suite.NomAffiche(self.cle), 1, 0.82, 0)
         if not Suite.Installe(self.cle) then GameTooltip:AddLine(T.absent, 0.6, 0.6, 0.6) end
@@ -1870,7 +1878,10 @@ local function OngletLateral(parent, info, auClic)
     end)
     b:HookScript("OnLeave", function(self)
         self.survol = false
-        if self.icone and self.cle ~= self.courante then self.icone:SetVertexColor(0.55, 0.55, 0.55) end
+        if self.icone and self.cle ~= self.courante then
+            self.icone:SetVertexColor(0.55, 0.55, 0.55)
+            if Suite.Installe(self.cle) or self.estComplements then self:SetAlpha(Suite.ALPHA_ONGLET) end
+        end
         GameTooltip:Hide()
     end)
     return b
@@ -2962,12 +2973,13 @@ function Suite.OngletsComplements(cadre, cleCourante)
             if halo then halo:SetBlendMode("ADD") end
             b:HookScript("OnEnter", function(self)
                 self.icone:SetVertexColor(1, 1, 1)
+                self:SetAlpha(1)
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                 GameTooltip:SetText(Suite.NomAffiche(self.cle), 1, 0.82, 0)
                 GameTooltip:Show()
             end)
             b:HookScript("OnLeave", function(self)
-                if self.cle ~= self.courante then self.icone:SetVertexColor(0.55, 0.55, 0.55) end
+                if self.cle ~= self.courante then self.icone:SetVertexColor(0.55, 0.55, 0.55) self:SetAlpha(Suite.ALPHA_ONGLET) end
                 GameTooltip:Hide()
             end)
             cadre.suiteComplements[rang] = b
@@ -2976,6 +2988,7 @@ function Suite.OngletsComplements(cadre, cleCourante)
         b.icone:SetTexture(c.icone)
         local v = (c.cle == cleCourante) and 1 or 0.55
         b.icone:SetVertexColor(v, v, v)
+        b:SetAlpha((c.cle == cleCourante) and 1 or Suite.ALPHA_ONGLET)
         b:SetChecked(c.cle == cleCourante)
         b:SetScript("OnClick", function(self)
             self:SetChecked(self.cle == self.courante)
@@ -3554,7 +3567,7 @@ function Suite.Actualiser()
             -- passe en retrait, comme les autres.
             local courant = b.cle == rangee.courante and not rangee.sansCourant
             b.icone:SetDesaturated(not installe)
-            b:SetAlpha(installe and 1 or 0.5)
+            b:SetAlpha(installe and ((courant or b.survol) and 1 or Suite.ALPHA_ONGLET) or 0.5)
             if b.SetChecked then b:SetChecked(courant) end
             -- Comme les onglets de metier : celui qui n'est pas ouvert reste
             -- en retrait ; il s'eclaire au survol.
@@ -3582,6 +3595,7 @@ function Suite.Actualiser()
             if bc.SetChecked then bc:SetChecked(courant) end
             local v = (courant or bc.survol) and 1 or 0.55
             bc.icone:SetVertexColor(v, v, v)
+            bc:SetAlpha((courant or bc.survol) and 1 or Suite.ALPHA_ONGLET)
         end
         if rangee.cadre and rangee.cadre.suiteComplements and Suite.EstComplement(rangee.courante) then
             pcall(Suite.OngletsComplements, rangee.cadre, rangee.courante)
@@ -3592,6 +3606,7 @@ function Suite.Actualiser()
             if b.SetChecked then b:SetChecked(courant) end
             local v = (courant or b.survol) and 1 or 0.55
             b.icone:SetVertexColor(v, v, v)
+            b:SetAlpha((courant or b.survol) and 1 or Suite.ALPHA_ONGLET)
         end
     end
 end
@@ -8686,7 +8701,7 @@ function Suite.FenetreAPages(o)
     table.insert(UISpecialFrames, o.nom)
     w.cadre = cadre
     local portrait = cadre.portrait or (cadre.PortraitContainer and cadre.PortraitContainer.portrait)
-    if portrait then portrait:SetTexture(Suite.IconeAddon(o.cle) or o.icone) end
+    if portrait then portrait:SetTexture(Suite.EMBLEME) end
     -- La bande des personnages en haut, la meme dans toutes les fenetres de
     -- la suite (o.sansBande : la fenetre pose la sienne).
     if not o.sansBande then
