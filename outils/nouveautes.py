@@ -135,6 +135,7 @@ TITRES = {
     "4.0.12": "Mes recettes refondue, fenêtres propres dans toute la suite",
     "4.0.13": "Fin des actions interdites en boucle, prix et zones des matières",
     "5.0.0": "CalendarCore, le site et la web app compagnon",
+    "5.0.1": "Connectez votre jeu, une suite harmonisée",
 }
 
 # Versions sans fichier de notes : ce qu'elles ont apporte.

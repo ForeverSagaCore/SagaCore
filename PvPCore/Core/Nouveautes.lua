@@ -2,12 +2,38 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 5000000
+local VERSION = 5000001
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
-    { cle = "s5.0", titre = "5.0 : la suite sort du jeu", periode = "05/12/2026", resume = "CalendarCore rejoint la suite : un agenda en jeu, préparé hors du jeu. Le site Forever SagaCore ouvre, avec Connecter mon jeu et Mes personnages, la web app qui montre vos personnages hors du jeu. L'app iPhone SagaCore Companion arrive bientôt.", versions = {
+    { cle = "s5.0", titre = "5.0 : la suite sort du jeu", periode = "05/12 au 06/12/2026", resume = "CalendarCore rejoint la suite : un agenda en jeu, préparé hors du jeu. Le site Forever SagaCore ouvre, avec Connecter mon jeu et Mes personnages, la web app qui montre vos personnages hors du jeu. L'app iPhone SagaCore Companion arrive bientôt.", versions = {
+        { v = "5.0.1", date = "06/12/2026", titre = "Connectez votre jeu, une suite harmonisée", blocs = {
+            { "h", "Connectez votre jeu au site Forever SagaCore" },
+            { "li", "**Vos personnages, hors du jeu** : sur foreversagacore.pages.dev, la page **Connecter mon jeu** explique tout en une seule fois, sur Mac ou Windows. Ensuite, **Mes personnages** montre votre Hall de la gloire, vos quêtes, vos métiers, vos réputations et votre agenda, pour tous vos personnages, dans votre navigateur." },
+            { "li", "**Préparez vos sessions hors du jeu** : les activités que vous ajoutez sur le site arrivent dans l'agenda du jeu, et ce que vous cochez « Fait » en jeu revient sur le site." },
+            { "li", "**Rien ne quitte votre ordinateur** : aucun compte, aucune donnée stockée sur le site, tout reste chez vous." },
+            { "h", "Toute la suite, harmonisée" },
+            { "li", "**Une charte unique pour les 9 add-ons** : chaque page suit le même modèle (titre, explication, sections, lignes), avec une seule taille de texte dans le corps des pages." },
+            { "li", "**L'agenda en premier** : ouvrir la suite ouvre l'agenda ; le cercle en haut à gauche porte l'emblème Forever SagaCore, le titre le nom de l'add-on, et les onglets inactifs restent discrets." },
+            { "li", "**Taille des fenêtres et taille du texte** : deux nouveaux réglages dans le Réglage de l'interface, de 0,75 à 1,25." },
+            { "li", "**Plus rien n'est choisi à votre place** : aucun rang visé, modèle de talents ou réglage posé d'office." },
+            { "li", "**Vos anciennes données reprises** : les anciens objectifs et projets de progression des premières versions sont convertis et restent supprimables." },
+            { "li", "**Infobulles à une place fixe** dans toutes les fenêtres, et barre d'aide manette de la largeur de chaque fenêtre." },
+            { "h", "Fabrications (CraftCore)" },
+            { "li", "**Mon groupe** : « Ce que je propose » montre vos propres recettes partagées et quand elles sont parties vers votre groupe." },
+            { "li", "**Comparer avec ce que vous portez** : survoler un objet équipable ouvre la comparaison du jeu avec votre équipement." },
+            { "li", "**Le courrier compte** : l'infobulle d'une matière indique ce qui attend dans la boîte aux lettres, et le plan signale les lettres que le jeu ne montre pas encore." },
+            { "li", "**Monter un métier** : une seule légende claire, plus aucune étape tant que rien n'est coché." },
+            { "li", "**Panneaux à côté des marchands, de la banque et du courrier** : ils ne changent plus de taille pendant une action, les lignes faites restent en vert." },
+            { "h", "Et aussi" },
+            { "li", "**QuestCore** : le tri du suivi devient une liste au choix." },
+            { "li", "**ClassCore** : le modèle de talents suivi ne change plus tout seul." },
+            { "li", "**AuraCore** : vos réglages sont gardés à la mise à jour." },
+            { "li", "**PvPCore** : les anciennes macros d'annonce se suppriment." },
+            { "li", "**CalendarCore** : quatre pastilles par jour dans le calendrier." },
+            { "p", "Un bug ? Signalez-le : github.com/ForeverSagaCore/SagaCore/issues" },
+        } },
         { v = "5.0.0", date = "05/12/2026", titre = "CalendarCore, le site et la web app compagnon", blocs = {
             { "p", "La plus grosse mise à jour depuis le début : la suite sort du jeu. Un nouvel add-on, CalendarCore, un site, une web app pour retrouver vos personnages hors du jeu, et bientôt l'app iPhone. Et ce n'est que le début." },
             { "h", "Nouveau : CalendarCore (agenda)" },
