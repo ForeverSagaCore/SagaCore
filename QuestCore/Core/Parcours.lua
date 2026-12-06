@@ -483,9 +483,31 @@ end
 -- Ecartee : le donneur ne la propose pas (on lui a parle), ou c'est une
 -- quete d'un metier que vous ne pouvez pas apprendre. Elle compte comme
 -- faite pour l'itineraire et n'est plus montree.
+-- Derriere moi : pas faite, pas prise, mais la quete vers laquelle elle
+-- mene (sa suite, ou celle qu'elle annonce) est deja prise ou faite. Le jeu
+-- ne la propose plus : elle compte comme reglee, jamais comme a faire.
+local function Depassee(p, id, profondeur)
+    if not p or (profondeur or 0) > 4 then return false end
+    local suites = {}
+    local suivante = tonumber(Lire("QuestDB", id, "nextQuestInChain"))
+    if suivante and suivante > 0 and suivante ~= id then table.insert(suites, suivante) end
+    local annonce = tonumber(Lire("QuestDB", id, "breadcrumbForQuestId"))
+    if annonce and annonce > 0 then table.insert(suites, annonce) end
+    for _, s in ipairs(suites) do
+        if Faite(p, s) or EnCours(p, s) or Depassee(p, s, (profondeur or 0) + 1) then return true end
+    end
+    return false
+end
+function parcours.Depassee(p, id)
+    if Faite(p, id) or EnCours(p, id) then return false end
+    local ok, oui = pcall(Depassee, p, id, 0)
+    return ok and oui or false
+end
+
 function parcours.Ecartee(p, id)
     if p and p.quetes and p.quetes[id] then return false end
     if p and type(p.nonProposees) == "table" and p.nonProposees[id] then return true end
+    if parcours.Depassee(p, id) then return true end
     -- Retiree du jeu : elle ne se fera jamais, elle compte comme reglee.
     if NS.ref and NS.ref.Retiree and NS.ref.Retiree(id) then return true end
     local CMq = NS.classeMetiers

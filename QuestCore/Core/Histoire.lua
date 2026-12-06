@@ -16,10 +16,37 @@ local RACES_CAMP = { Alliance = 1 + 4 + 8 + 64, Horde = 2 + 16 + 32 + 128 }
 local REPETABLE = 1
 
 local cache = {}
+local DonneeParMonCamp
 
 local function Bit(masque, rang)
     if not bit or not bit.band then return true end
     return bit.band(masque, 2 ^ (rang - 1)) ~= 0
+end
+
+-- Un PNJ de mon camp (ou un objet du monde, neutre) donne-t-il cette quete ?
+local campDonneur = {}
+local LETTRE_CAMP = { Alliance = "A", Horde = "H" }
+DonneeParMonCamp = function(faction, id)
+    local lettre = LETTRE_CAMP[faction]
+    if not lettre then return true end
+    local cle = lettre .. id
+    if campDonneur[cle] ~= nil then return campDonneur[cle] end
+    local debut = Lire("QuestDB", id, "startedBy")
+    local oui = true
+    if type(debut) == "table" then
+        local pnjs = type(debut[1]) == "table" and debut[1] or {}
+        local autres = (type(debut[2]) == "table" and #debut[2] > 0) or (type(debut[3]) == "table" and #debut[3] > 0)
+        if #pnjs > 0 and not autres then
+            oui = false
+            for _, pnj in ipairs(pnjs) do
+                local amical = Lire("NpcDB", pnj, "friendlyToFaction")
+                -- Sans camp connu : on ne juge pas.
+                if type(amical) ~= "string" or amical == "" or string.find(amical, lettre, 1, true) then oui = true break end
+            end
+        end
+    end
+    campDonneur[cle] = oui
+    return oui
 end
 
 -- Quete permise a ce personnage : sa race (ou son camp) et sa classe.
@@ -35,12 +62,20 @@ local function PourCePerso(p, id)
     local classes = tonumber(Lire("QuestDB", id, "requiredClasses")) or 0
     local classe = CLASSES[p.classe or ""]
     if classes ~= 0 and classe and not Bit(classes, classe) then return false end
+    -- Sans race imposee : le camp de ceux qui la donnent. Une quete que seuls
+    -- des PNJ de l'autre camp donnent n'est pas pour moi (un donjon de la
+    -- Horde pour un personnage de l'Alliance, et inversement).
+    if races == 0 and p.faction and not DonneeParMonCamp(p.faction, id) then return false end
     return true
 end
 histoire.PourCePerso = PourCePerso
 
 local function Admise(p, id)
     if not PourCePerso(p, id) then return false end
+    -- Absente de WoW Forever (liste noire de Questie : quetes de la Saison de
+    -- la decouverte, evenements passes, doublons) : jamais proposee, jamais
+    -- comptee, sauf si le personnage l'a deja rendue.
+    if NS.ref and NS.ref.Retiree and NS.ref.Retiree(id) and not (p.faites and p.faites[id]) then return false end
     local special = tonumber(Lire("QuestDB", id, "specialFlags")) or 0
     if special ~= 0 and bit and bit.band(special, REPETABLE) ~= 0 then return false end
     return true

@@ -226,7 +226,7 @@ if not _G.SagaCoreUnifieur then
     end)
 end
 
-local VERSION = 173
+local VERSION = 175
 
 local Suite = _G.CoreSuite
 if Suite and (Suite.version or 0) >= VERSION then
@@ -9404,8 +9404,13 @@ function Suite.FenetreAPages(o)
         end
         if not pad then barre:Hide() lisere:Hide() Suite.ZoneExclusive(o.cle, cadre, nil, false) return end
         local esp = "      "
+        -- Une page a onglets (dans le parchemin) : LT / RT les changent
+        -- quand on controle le centre, sans aller les chercher a la croix.
+        local pageO = PageCourante()
+        local avecOnglets = pageO and pageO.changerOnglet ~= nil
         if enZone then
-            barre.texte:SetText(Glyphe("PADDUP") .. " " .. Glyphe("PADDDOWN") .. " " .. Glyphe("PADDLEFT") .. " " .. Glyphe("PADDRIGHT") .. "  " .. TR("Choisir", "Choose") .. esp
+            barre.texte:SetText((avecOnglets and (Glyphe("PADLTRIGGER") .. " " .. Glyphe("PADRTRIGGER") .. "  " .. TR("Onglets", "Tabs") .. esp) or "")
+                .. Glyphe("PADDUP") .. " " .. Glyphe("PADDDOWN") .. " " .. Glyphe("PADDLEFT") .. " " .. Glyphe("PADDRIGHT") .. "  " .. TR("Choisir", "Choose") .. esp
                 .. Glyphe("PAD1") .. "  " .. TR("Valider", "Select") .. esp
                 .. Glyphe("PADBACK") .. "  " .. TR("Sortir de la page", "Leave the page") .. esp
                 .. Glyphe("PAD2") .. "  " .. TR("Retour", "Back"))
@@ -9418,7 +9423,7 @@ function Suite.FenetreAPages(o)
         end
         barre:Show()
         lisere:SetShown(enZone)
-        Suite.ZoneExclusive(o.cle, cadre, defilement, enZone, { actif = function() return enZone end })
+        Suite.ZoneExclusive(o.cle, cadre, defilement, enZone, { actif = function() return enZone end, onglets = avecOnglets })
         if enZone and focus and focus:IsVisible() and focus.LockHighlight then focus:LockHighlight() end
     end
 
@@ -9442,6 +9447,18 @@ function Suite.FenetreAPages(o)
             end
             if enZone then
                 if bouton == "PAD2" then Entrer(false) return end
+                -- LT / RT : l'onglet precedent / suivant de la page.
+                if bouton == "PADLTRIGGER" or bouton == "PADRTRIGGER" then
+                    local page = PageCourante()
+                    if page and page.changerOnglet then
+                        pcall(page.changerOnglet, bouton == "PADRTRIGGER" and 1 or -1)
+                        Relacher()
+                        defilement:SetVerticalScroll(0)
+                        w.Rendre()
+                        Deplacer(0, 1)
+                    end
+                    return
+                end
                 if bouton == "PADDUP" then Deplacer(0, -1) return end
                 if bouton == "PADDDOWN" then Deplacer(0, 1) return end
                 if bouton == "PADDLEFT" then Deplacer(-1, 0) return end
@@ -9478,7 +9495,12 @@ function Suite.FenetreAPages(o)
     end
 
     cadre:SetScript("OnShow", function() w.Rendre() end)
-    cadre:HookScript("OnHide", function() Entrer(false) end)
+    -- Fermee pour de bon seulement (une fenetre du jeu peut la cacher un
+    -- instant) : sinon le controle de la page continue.
+    cadre:HookScript("OnHide", function()
+        local function Fermee() if not cadre:IsShown() then Entrer(false) end end
+        if C_Timer and C_Timer.After then C_Timer.After(0.5, Fermee) else Fermee() end
+    end)
     pcall(Suite.Entete, cadre, o.cle)
     -- L'aide de la suite commence par la page ouverte.
     cadre.suitePage = function()

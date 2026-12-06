@@ -751,3 +751,8 @@ L.TRACK_ROUTE_DUNGEON = "Подземелья"
 L.TRACK_ROUTE_MISC = "Маршруты"
 L.GUIDE_WHAT_LEVEL = "Ведёт кратчайшим маршрутом для повышения уровня."
 L.AVAIL_CHAIN = "Цепочка из %d заданий :"
+
+-- Donjons : quetes plus disponibles, partage.
+L.DUNGEON_GONE = "Больше недоступно"
+L.DUNGEON_GONE_LIST = "Больше недоступны (%d)"
+L.DUNGEON_SHARE = "Поделиться"

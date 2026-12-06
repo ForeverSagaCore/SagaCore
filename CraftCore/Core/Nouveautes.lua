@@ -2,12 +2,30 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 5000003
+local VERSION = 5000004
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
     { cle = "s5.0", titre = "5.0 : la suite sort du jeu", periode = "05/12 au 06/12/2026", resume = "CalendarCore rejoint la suite : un agenda en jeu, préparé hors du jeu. Le site Forever SagaCore ouvre, avec Connecter mon jeu et Mes personnages, la web app qui montre vos personnages hors du jeu. L'app iPhone SagaCore Companion arrive bientôt.", versions = {
+        { v = "5.0.4", date = "06/12/2026", titre = "Simulation de talents, donjons et Hall de la gloire plus clairs", blocs = {
+            { "h", "Talents (ClassCore)" },
+            { "li", "**Deux onglets** : « Mes talents » pour votre personnage en vrai, « Simulation » pour un arbre d'essai à part ; à la manette, LT et RT changent d'onglet." },
+            { "li", "**Simulation** : un arbre vide, un modèle qui se place tout seul, puis Effacer, Enregistrer, Exporter ou Importer." },
+            { "li", "**Tous les modèles** : un modèle par spécialisation pour la montée de niveau, les raids et donjons au niveau 60 et le JcJ, tirés des guides publiés pour WoW Forever." },
+            { "h", "Donjons (QuestCore)" },
+            { "li", "**Ce qui est fait est vert** : une quête faite, toute sa ligne, et un donjon fini, toute sa ligne." },
+            { "li", "**Plus disponibles** : une quête dont la suite est déjà faite, ou absente de WoW Forever, n'est plus comptée ni proposée." },
+            { "li", "**Partager** une quête de votre journal avec votre groupe, d'un clic." },
+            { "li", "**Votre camp seulement** : les quêtes de l'autre camp ne comptent plus." },
+            { "h", "Hall de la gloire (GloryCore)" },
+            { "li", "**Ce qui manque en premier**, avec où prendre la quête et « Me guider » d'un clic." },
+            { "li", "**Retour** remonte d'un niveau (élément, catégorie), à la manette aussi." },
+            { "li", "**Les pourcentages** s'écrivent à côté du titre, plus dans le rond." },
+            { "h", "Et aussi" },
+            { "li", "**CraftCore** : la ligne « Où » de la récolte ne coupe plus de zone, toutes les zones au survol ; le contrôle à la manette tient pendant la fabrication." },
+            { "p", "Un bug ? Signalez-le : github.com/ForeverSagaCore/SagaCore/issues" },
+        } },
         { v = "5.0.3", date = "06/12/2026", titre = "Une page Talents refaite, la nourriture comptée", blocs = {
             { "h", "Talents (ClassCore), une page refaite" },
             { "li", "**Où j'en suis** : votre niveau, vos points placés et ceux à placer, en une ligne." },

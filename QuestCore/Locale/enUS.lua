@@ -769,3 +769,8 @@ L.PAGES_HELP_AVAIL_SHORT = "Quests to pick up now : your zone, then by continent
 L.PAGES_HELP_STORY_SHORT = "Within reach and already done : your zone, then by continent, nearest first."
 L.PAGES_HELP_COUNT_SHORT = "Per zone : quests to pick up, estimated travel, bar of quests turned in."
 L.PAGES_HELP_CLICK_SHORT = "Click a quest : see it on the map, be guided, or route its whole chain."
+
+-- Donjons : quetes plus disponibles, partage.
+L.DUNGEON_GONE = "No longer available"
+L.DUNGEON_GONE_LIST = "No longer available (%d)"
+L.DUNGEON_SHARE = "Share"

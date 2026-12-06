@@ -296,7 +296,11 @@ local function Poser(contenu, index, y, options)
     if aDroite then
         for rang = #defs, 1, -1 do
             local b = l.boutons[rang]
-            if suivant then b:SetPoint("RIGHT", suivant, "LEFT", -6, 0) else b:SetPoint("RIGHT", l, "RIGHT", -4, 2) end
+            if suivant then b:SetPoint("RIGHT", suivant, "LEFT", -6, 0)
+            elseif options.droite and options.droite ~= "" then
+                -- Avec un etat a droite : les boutons juste avant lui.
+                b:SetPoint("RIGHT", l.droite, "RIGHT", -((l.droite:GetStringWidth() or 0) + 12), 0)
+            else b:SetPoint("RIGHT", l, "RIGHT", -4, 2) end
             suivant = b
         end
         l.gauche:SetPoint("RIGHT", suivant or l.droite, "LEFT", -12, 0)
@@ -1908,10 +1912,29 @@ RendreDonjonOuvert = function(contenu, p, d, index, y)
         local cleOuverte = "dq" .. id
         local ouverte = etat.ouvertes[cleOuverte] == true
         local rr, gg, bb = NS.ref.CouleurDeNiveau(niveau, p.niveau)
-        if q.etat == "faite" then rr, gg, bb = 0.6, 0.6, 0.6 end
+        -- Faite : toute la ligne en vert, avec le point d'interrogation vert,
+        -- comme dans le suivi. Plus disponible : en gris.
+        if q.etat == "faite" then rr, gg, bb = 0.31, 0.82, 0.41 end
+        if q.etat == "plusDispo" then
+            rr, gg, bb = 0.6, 0.6, 0.6
+            droite, couleurDroite = L.DUNGEON_GONE, { 0.6, 0.6, 0.6 }
+        end
+        -- Dans mon journal et en groupe : la partager, comme DungeonJournal.
+        local boutons
+        local enGroupe = NS.Appeler(NS.Lecture("IsInGroup"))
+        if (q.etat == "cours" or q.etat == "rendre") and enGroupe and p.connecte then
+            boutons = { { L.DUNGEON_SHARE, function()
+                local indexDe = NS.Lecture("GetQuestLogIndexByID")
+                local i = indexDe and NS.Appeler(indexDe, id)
+                if i and i > 0 then
+                    NS.Appeler(NS.Lecture("SelectQuestLogEntry"), i)
+                    NS.Appeler(NS.Lecture("QuestLogPushQuest"))
+                end
+            end } }
+        end
         index = index + 1
-        y = Poser(contenu, index, y, { retrait = retrait,
-            etatQuete = (q.etat == "rendre" or q.etat == "faite") and true or ((q.etat == "cours") and false or nil),
+        y = Poser(contenu, index, y, { retrait = retrait, boutons = boutons, boutonsADroite = boutons ~= nil,
+            etatQuete = (q.etat == "faite") and "fait" or ((q.etat == "rendre") and true or ((q.etat == "cours") and false or nil)),
             icone = (q.etat == "prendre" and not q.dedans) and "Interface\\GossipFrame\\AvailableQuestIcon" or nil,
             texte = string.format("[%d] %s", niveau, NS.ref.NomDeQuete(id, p)),
             couleur = { rr, gg, bb },
@@ -1981,8 +2004,12 @@ RendreDonjonOuvert = function(contenu, p, d, index, y)
         for _, q in ipairs(suites) do Quete(q, RETRAIT * 2) end
     end
     -- 2. Les quetes du donjon a prendre avant d'y aller.
-    Rubrique(#avant > 0 and string.format(L.DUNGEON_KIT, enPoche, #avant) or L.DUNGEON_KIT_TITLE)
-    if #avant == 0 then
+    -- Rien a prendre du tout (tout est fait) : pas de rubrique vide.
+    local toutFait = #(d.restantes or {}) == 0
+    if #avant > 0 or not toutFait then
+        Rubrique(#avant > 0 and string.format(L.DUNGEON_KIT, enPoche, #avant) or L.DUNGEON_KIT_TITLE)
+    end
+    if #avant == 0 and not toutFait then
         index = index + 1
         y = Poser(contenu, index, y, { retrait = RETRAIT * 2, texte = L.DUNGEON_KIT_EMPTY,
             couleur = { 0.6, 0.6, 0.6 } })
@@ -2004,6 +2031,12 @@ RendreDonjonOuvert = function(contenu, p, d, index, y)
     if #(d.faitesIds or {}) > 0 then
         Rubrique(string.format(L.DUNGEON_DONE_LIST, #d.faitesIds))
         for _, id in ipairs(d.faitesIds) do Quete({ id = id, etat = "faite" }, RETRAIT * 2) end
+    end
+    -- Plus disponibles : la quete vers laquelle elles menent est deja faite
+    -- (le jeu ne les propose plus) ; ni a faire, ni comptees.
+    if #(d.plusDispoIds or {}) > 0 then
+        Rubrique(string.format(L.DUNGEON_GONE_LIST, #d.plusDispoIds))
+        for _, id in ipairs(d.plusDispoIds) do Quete({ id = id, etat = "plusDispo" }, RETRAIT * 2) end
     end
     return index, y + 6
 end
@@ -2033,16 +2066,20 @@ local function RendreDonjons(contenu, p, index, y)
         local ouverte = etat.ouvertes[cleOuverte] == true
         local ici = zoneIci and d.nom == zoneIci
         local niveaux = ""
+        -- Tout fini : toute la ligne en vert (le fait passe avant la couleur
+        -- de niveau).
+        local fini = d.total > 0 and d.faites >= d.total
         if d.mini then
             local milieu = math.floor((d.mini + (d.maxi or d.mini)) / 2)
             local r, g, b = NS.ref.CouleurDeNiveau(milieu, p.niveau)
+            if fini then r, g, b = 0.31, 0.82, 0.41 end
             niveaux = string.format("|cff%02x%02x%02x[%s]|r ", math.floor(r * 255), math.floor(g * 255),
                 math.floor(b * 255), (d.maxi and d.maxi ~= d.mini) and (d.mini .. "-" .. d.maxi) or tostring(d.mini))
         end
         index = index + 1
         y = Poser(contenu, index, y, { retrait = 0, depliable = true, deplie = ouverte,
             texte = niveaux .. d.nom .. (ici and ("   |cff4fd16a" .. L.STORY_HERE .. "|r") or ""),
-            police = "GameFontHighlightSmall", surligne = ici, couleur = { 1, 1, 1 },
+            police = "GameFontHighlightSmall", surligne = ici, couleur = fini and { 0.31, 0.82, 0.41 } or { 1, 1, 1 },
             barre = d.total > 0 and (d.faites / d.total) or 0,
             texteBarre = string.format(L.DUNGEON_BAR, d.faites, d.total),
             auClic = function()

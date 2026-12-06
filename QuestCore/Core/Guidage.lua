@@ -2230,6 +2230,11 @@ _G.QuestCoreAPI = _G.QuestCoreAPI or {}
 local api = _G.QuestCoreAPI
 api.GuiderRendus = function() return guidage.Lancer("rendus", {}) end
 api.GuiderQuetes = function(ids) return guidage.Lancer("quetes", { ids = Copie(ids) }) end
+-- Ou prendre une quete : « Donneur (Zone) », ou nil (pour les autres add-ons).
+api.OuPrendre = function(id)
+    local donneurs = NS.ref.Donneurs and NS.ref.Donneurs(tonumber(id))
+    return type(donneurs) == "table" and donneurs[1] or nil
+end
 -- Pour le releve de l'hotel des ventes (CraftCore) : les objets que les quetes
 -- en cours demandent et qu'aucun monstre ne donne. { objet, nom, manque }.
 api.ObjetsAObtenir = function()

@@ -751,3 +751,8 @@ L.TRACK_ROUTE_DUNGEON = "Dungeons"
 L.TRACK_ROUTE_MISC = "Laufzettel"
 L.GUIDE_WHAT_LEVEL = "Führt die kürzeste Route zum Stufenaufstieg."
 L.AVAIL_CHAIN = "Reihe aus %d Quests :"
+
+-- Donjons : quetes plus disponibles, partage.
+L.DUNGEON_GONE = "Nicht mehr verfügbar"
+L.DUNGEON_GONE_LIST = "Nicht mehr verfügbar (%d)"
+L.DUNGEON_SHARE = "Teilen"

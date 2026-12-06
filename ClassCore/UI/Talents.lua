@@ -1076,13 +1076,41 @@ function Ta.Page()
             Ta.pageActive = page
             page.t1 = O.Section()
             -- Une seule explication sous le titre : ou j'en suis.
+            page.yIntro = page.y
             page.intro = O.Detail(HAUTEUR_LIGNE)
             page.intro:SetWordWrap(false)
             page.yAvant = page.y
             local function Contexte()
                 local p = NS.fenetre.Profil() or {}
-                local s = page.mode == "simulation" and Ta.sim.structure or Ta.Structure(p, page.mode == "secondaire" and 2 or 1) or Ta.sim.structure
+                local s = page.onglet == "simulation" and Ta.sim.structure or Ta.Structure(p, page.mode == "secondaire" and 2 or 1) or Ta.sim.structure
                 return p, s
+            end
+            -- Deux onglets dans le parchemin : mes talents (le vrai), et la
+            -- simulation (un arbre a part, pour essayer et preparer des modeles).
+            page.ongletsZone = CreateFrame("Frame", nil, page.cadre)
+            page.ongletsZone:SetSize(O.LARGEUR - 10, 30)
+            page.onglets = {}
+            for i, def in ipairs({ { "talents", T("Mes talents", "My talents") }, { "simulation", T("Simulation", "Simulation") } }) do
+                local ok, o = pcall(CreateFrame, "Button", nil, page.ongletsZone, "PanelTopTabButtonTemplate")
+                if not ok or not o then ok, o = pcall(CreateFrame, "Button", nil, page.ongletsZone, "PanelTabButtonTemplate") end
+                if not ok or not o then o = CreateFrame("Button", nil, page.ongletsZone, "UIPanelButtonTemplate") end
+                o:SetHeight(28)
+                o.cle, o.libelle = def[1], def[2]
+                o:SetScript("OnClick", function(self)
+                    page.onglet = self.cle
+                    if self.cle == "simulation" and not Ta.sim.niveau then Ta.sim.niveau = 60 end
+                    if NS.fenetre.w then NS.fenetre.w.Rendre() end
+                end)
+                -- A la manette, LT / RT changent d'onglet : la croix ne s'y arrete pas.
+                o.horsNavigation = true
+                page.onglets[i] = o
+            end
+            page.changerOnglet = function(sens)
+                local liste = { "talents", "simulation" }
+                local rang = (page.onglet == "simulation") and 2 or 1
+                rang = math.max(1, math.min(#liste, rang + sens))
+                page.onglet = liste[rang]
+                if page.onglet == "simulation" and not Ta.sim.niveau then Ta.sim.niveau = 60 end
             end
             -- La specialisation montree (seulement avec la double specialisation).
             page.rSpec = O.Rangee(HAUTEUR_RANGEE)
@@ -1107,8 +1135,9 @@ function Ta.Page()
                 local p, s = Contexte()
                 local c = Ta.choix[p.classe or ""] or {}
                 c.activite = (v ~= "" and v) or nil
-                -- Le modele vise le reste s'il est dans la nouvelle activite.
-                if c.activite and c.cle then
+                -- Le modele vise le reste s'il est dans la nouvelle activite
+                -- (en simulation, le modele suivi en vrai ne bouge pas).
+                if c.activite and c.cle and page.onglet ~= "simulation" then
                     local garde = false
                     for _, m in ipairs(s and ModelesDispo(page, s, p.classe) or {}) do
                         if m.cle == c.cle and m.modele.activite == c.activite then garde = true end
@@ -1136,10 +1165,20 @@ function Ta.Page()
                 return l
             end, function()
                 local p, s = Contexte()
+                if page.onglet == "simulation" then return Ta.sim.modele or "" end
                 local m = s and ModeleChoisi(page, s, p.classe)
                 return m and m.cle or ""
             end, function(v)
-                local p = NS.fenetre.Profil() or {}
+                local p, s = Contexte()
+                if page.onglet == "simulation" then
+                    -- En simulation : le modele se charge sur l'arbre d'essai.
+                    Ta.sim.modele = (v ~= "" and v) or nil
+                    for _, m in ipairs(s and ModelesDispo(page, s, p.classe) or {}) do
+                        if m.cle == v then ChargerModele(m, p.classe) Ta.sim.modele = v end
+                    end
+                    if v == "" then Ta.sim.rangs, Ta.sim.ordre = {}, {} end
+                    return
+                end
                 local c = Ta.choix[p.classe or ""] or {}
                 c.cle = (v ~= "" and v) or nil
                 Ta.choix[p.classe or ""] = c
@@ -1151,29 +1190,17 @@ function Ta.Page()
                 Ta.sim.niveau = math.floor(tonumber(v) or 60)
                 if Ta.sim.structure then Ajuster(Ta.sim.structure, Ta.sim.niveau - 9) end
             end, nil, nil, 5)
+            -- L'essai : trois actions sur une rangee, importer sur une autre.
             page.rPoints = O.Rangee(HAUTEUR_RANGEE)
-            page.vider = O.Bouton(page.rPoints, 90, function() Ta.sim.rangs = {} Ta.sim.ordre = {} end)
-            page.vider:SetPoint("RIGHT", page.rPoints, "RIGHT", -10, 0)
-            page.miens = O.Bouton(page.rPoints, 90, function()
-                local p = NS.fenetre.Profil() or {}
-                Ta.sim.rangs = Ta.Rangs(Ta.Structure(p, page.groupeEssai or 1))
-                Ta.sim.classe, Ta.sim.ordre = p.classe, {}
-                if Ta.sim.structure then Ajuster(Ta.sim.structure, (Ta.sim.niveau or 60) - 9) end
-            end)
-            page.miens:SetPoint("RIGHT", page.vider, "LEFT", -ECART, 0)
-            page.leModele = O.Bouton(page.rPoints, 90, function()
-                local p, s = Contexte()
-                local m = s and ModeleChoisi(page, s, p.classe)
-                if m then ChargerModele(m, p.classe) end
-            end)
-            page.leModele:SetPoint("RIGHT", page.miens, "LEFT", -ECART, 0)
+            page.exporter = O.Bouton(page.rPoints, 90, function() if NS.mesModeles then NS.mesModeles.Exporter() end end)
+            page.exporter:SetPoint("RIGHT", page.rPoints, "RIGHT", -10, 0)
+            page.enregistrer = O.Bouton(page.rPoints, 90, function() if NS.mesModeles then NS.mesModeles.Enregistrer() end end)
+            page.enregistrer:SetPoint("RIGHT", page.exporter, "LEFT", -ECART, 0)
+            page.vider = O.Bouton(page.rPoints, 90, function() Ta.sim.rangs = {} Ta.sim.ordre = {} Ta.sim.modele = nil end)
+            page.vider:SetPoint("RIGHT", page.enregistrer, "LEFT", -ECART, 0)
             page.rMes = O.Rangee(HAUTEUR_RANGEE)
             page.importer = O.Bouton(page.rMes, 90, function() if NS.mesModeles then NS.mesModeles.Importer() end end)
             page.importer:SetPoint("RIGHT", page.rMes, "RIGHT", -10, 0)
-            page.exporter = O.Bouton(page.rMes, 90, function() if NS.mesModeles then NS.mesModeles.Exporter() end end)
-            page.exporter:SetPoint("RIGHT", page.importer, "LEFT", -ECART, 0)
-            page.enregistrer = O.Bouton(page.rMes, 90, function() if NS.mesModeles then NS.mesModeles.Enregistrer() end end)
-            page.enregistrer:SetPoint("RIGHT", page.exporter, "LEFT", -ECART, 0)
             page.rChoisi = O.Rangee(HAUTEUR_RANGEE)
             page.supprimer = O.Bouton(page.rChoisi, 90, function() if NS.mesModeles and page.modeleChoisi then NS.mesModeles.Supprimer(page.modeleChoisi) end end)
             page.supprimer:SetPoint("RIGHT", page.rChoisi, "RIGHT", -10, 0)
@@ -1196,12 +1223,57 @@ function Ta.Page()
             local groupes = Ta.GroupesDuProfil(p)
             if page.mode == "secondaire" and groupes < 2 then page.mode = "principale" end
             page.mode = page.mode or "principale"
-            local simulation = page.mode == "simulation"
+            if page.mode == "simulation" then page.mode, page.onglet = "principale", "simulation" end
+            page.onglet = page.onglet or "talents"
+            local simulation = page.onglet == "simulation"
             local niveau = NiveauDuProfil(p)
 
             -- Haut de page : l'explication, puis la specialisation (double
             -- specialisation seulement), puis la zone des arbres.
-            local y = page.yAvant + 4
+            -- Comme les onglets de CraftCore : le titre, son explication, puis
+            -- les onglets ; le contenu de l'onglet commence dessous.
+            page.intro:ClearAllPoints()
+            page.intro:SetPoint("TOPLEFT", page.cadre, "TOPLEFT", 16, -(page.yIntro or page.yAvant))
+            local yO = (page.yIntro or page.yAvant) + HAUTEUR_LIGNE + 6
+            page.ongletsZone:ClearAllPoints()
+            page.ongletsZone:SetPoint("TOPLEFT", page.cadre, "TOPLEFT", 0, -yO)
+            page.ongletsZone:SetHeight(28)
+            -- Onglets tous de la meme largeur, celle du libelle le plus long :
+            -- jamais coupes.
+            local mesure = page.mesureOnglet or page.ongletsZone:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+            page.mesureOnglet = mesure
+            mesure:Hide()
+            local largeurO = 0
+            for _, o in ipairs(page.onglets) do
+                mesure:SetText(o.libelle)
+                largeurO = math.max(largeurO, mesure:GetStringWidth() or 80)
+            end
+            largeurO = math.floor(largeurO + 44)
+            local precedent
+            for _, o in ipairs(page.onglets) do
+                o:SetText(o.libelle)
+                o:ClearAllPoints()
+                if precedent then o:SetPoint("LEFT", precedent, "RIGHT", 2, 0) else o:SetPoint("TOPLEFT", page.ongletsZone, "TOPLEFT", 4, 0) end
+                precedent = o
+                local actif = o.cle == page.onglet
+                if actif then
+                    if _G.PanelTemplates_SelectTab then pcall(_G.PanelTemplates_SelectTab, o) end
+                    o:SetAlpha(1)
+                else
+                    if _G.PanelTemplates_DeselectTab then pcall(_G.PanelTemplates_DeselectTab, o) end
+                    o:SetAlpha(0.75)
+                end
+                -- Apres le jeu (qui retaille ses onglets au plus juste) : notre
+                -- largeur, et le libelle en entier.
+                o:SetWidth(largeurO)
+                local fs = o.GetFontString and o:GetFontString()
+                if fs then
+                    fs:SetWidth(largeurO - 16) fs:SetWordWrap(false)
+                    fs:ClearAllPoints()
+                    fs:SetPoint("CENTER", o, "BOTTOM", 0, actif and 15 or 11)
+                end
+            end
+            local y = yO + 36
             local avecSpec = groupes > 1 and not simulation
             page.rSpec:SetShown(avecSpec)
             if avecSpec then
@@ -1239,6 +1311,12 @@ function Ta.Page()
                 o = {}
             end
             local m = s and ModeleChoisi(page, s, p.classe)
+            -- En simulation, le modele est celui qu'on essaie (charge depuis
+            -- la liste), pas celui que je suis en vrai.
+            if simulation then
+                m = nil
+                for _, x in ipairs(s and ModelesDispo(page, s, p.classe) or {}) do if x.cle == Ta.sim.modele then m = x end end
+            end
             local cible = Cible(m)
             o.cible = cible
             local prochains = (s and m) and Ta.Prochains(m, s, rangs, 5) or {}
@@ -1314,39 +1392,33 @@ function Ta.Page()
             elseif simulation then
                 local budget = math.max(0, (Ta.sim.niveau or 60) - 9)
                 local depenses = s and Ta.Depenses(s, rangs) or 0
-                table.insert(blocs1, { titre = T("Essai", "Trial"), lignes = { {
-                    texte = string.format(T("%d points placés sur %d : niveau %d requis", "%d points placed of %d : level %d needed"),
-                        depenses, budget, depenses > 0 and depenses + 9 or 10),
-                    bouton = { texte = T("Revenir à mes talents", "Back to my talents"), action = function() page.mode = page.groupeEssai == 2 and "secondaire" or "principale" end } } } })
+                table.insert(blocs1, { titre = T("Simulation", "Simulation"), droite = string.format(T("%d points placés sur %d : niveau %d requis", "%d points placed of %d : level %d needed"),
+                        depenses, budget, depenses > 0 and depenses + 9 or 10) })
             end
             y = y + ESPACE_SECTION
             local hB = Blocs(page, 1, y, blocs1)
             y = y + hB
 
-            -- Essai : niveau, repartir de, mes modeles.
+            -- Simulation : le niveau, les trois actions, importer.
             page.rNiveau:SetShown(simulation)
             page.rPoints:SetShown(simulation)
             page.rMes:SetShown(simulation)
             if simulation then
-                y = y + ECART_RANGEE
                 Poser(page, page.rNiveau, y)
                 page.rNiveau.nom:SetText(T("Niveau du personnage", "Character level"))
                 y = y + HAUTEUR_RANGEE + ECART_RANGEE
                 Poser(page, page.rPoints, y)
-                page.rPoints.nom:SetText(T("Repartir de", "Start from"))
-                page.vider:SetText(T("Vide", "Empty"))
-                page.miens:SetText(T("Mes talents", "My talents"))
-                page.miens:SetEnabled(Ta.Structure(p, 1) ~= nil)
-                page.leModele:SetText(T("Le modèle", "The build"))
-                page.leModele:SetEnabled(m ~= nil)
-                y = y + HAUTEUR_RANGEE + ECART_RANGEE
-                Poser(page, page.rMes, y)
-                page.rMes.nom:SetText(T("L'essai", "The trial"))
+                page.rPoints.nom:SetText(T("Cet essai", "This trial"))
+                page.vider:SetText(T("Effacer", "Clear"))
                 page.enregistrer:SetText(T("Enregistrer", "Save"))
                 page.exporter:SetText(T("Exporter", "Export"))
-                page.importer:SetText(T("Importer", "Import"))
+                page.vider:SetEnabled(s ~= nil)
                 page.enregistrer:SetEnabled(s ~= nil)
                 page.exporter:SetEnabled(s ~= nil)
+                y = y + HAUTEUR_RANGEE + ECART_RANGEE
+                Poser(page, page.rMes, y)
+                page.rMes.nom:SetText(T("Un modèle partagé (code ou lien)", "A shared build (code or link)"))
+                page.importer:SetText(T("Importer", "Import"))
                 page.importer:SetEnabled(s ~= nil)
                 y = y + HAUTEUR_RANGEE
             end
@@ -1354,7 +1426,7 @@ function Ta.Page()
             -- 2. Mon modele : le titre, puis l'activite et le modele.
             local liste = s and ModelesDispo(page, s, p.classe) or {}
             local avecModeles = #liste > 0
-            local hT = Blocs(page, 2, y + ESPACE_SECTION, avecModeles and { { titre = T("Mon modèle", "My build") } } or nil)
+            local hT = Blocs(page, 2, y + ESPACE_SECTION, avecModeles and { { titre = simulation and T("Partir d'un modèle", "Start from a build") or T("Mon modèle", "My build") } } or nil)
             y = y + (avecModeles and (ESPACE_SECTION + hT) or 0)
             page.rActivite:SetShown(avecModeles)
             page.rSpe:SetShown(avecModeles)
@@ -1401,18 +1473,6 @@ function Ta.Page()
                 if #b.lignes == 0 then b.vide = T("Plus rien à placer pour ce modèle.", "Nothing left to place for this build.") end
                 b.droite = string.format(T("Modèle complet au niveau %d", "Build complete at level %d"), math.min(60, total + 9))
                 table.insert(blocs3, b)
-            end
-            if s and not simulation then
-                table.insert(blocs3, { titre = T("Essai", "Trial"), lignes = { {
-                    texte = T("Essayez une idée sur l'arbre, sans rien apprendre.", "Try an idea on the tree, nothing is learned."),
-                    bouton = { texte = T("Essayer", "Try"), action = function()
-                        page.groupeEssai = page.mode == "secondaire" and 2 or 1
-                        Ta.sim.classe = p.classe
-                        Ta.sim.rangs = Ta.Rangs(Ta.Structure(p, page.groupeEssai)) or {}
-                        Ta.sim.ordre = {}
-                        Ta.sim.niveau = niveau
-                        page.mode = "simulation"
-                    end } } } })
             end
             if #blocs3 > 0 then y = y + ESPACE_SECTION end
             local h3 = Blocs(page, 3, y, blocs3)

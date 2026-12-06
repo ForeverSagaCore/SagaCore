@@ -363,7 +363,7 @@ function M.Importer()
                 return false
             end
             ta.ChargerModele({ suite = suite }, classe)
-            if ta.pageActive then ta.pageActive.mode = "simulation" end
+            if ta.pageActive then ta.pageActive.onglet = "simulation" end
             Rafraichir()
             -- Puis l'enregistrer, nom et activite deja remplis s'ils sont connus.
             M.Enregistrer(e.nom or T("Modèle importé", "Imported build"), e.activite)

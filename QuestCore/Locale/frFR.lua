@@ -770,3 +770,8 @@ L.PAGES_HELP_AVAIL_SHORT = "Les quêtes à prendre maintenant : votre zone, puis
 L.PAGES_HELP_STORY_SHORT = "Votre portée et vos quêtes faites : votre zone, puis par continent, au plus près."
 L.PAGES_HELP_COUNT_SHORT = "Par zone : quêtes à prendre, trajet estimé, barre des quêtes rendues."
 L.PAGES_HELP_CLICK_SHORT = "Clic sur une quête : la voir sur la carte, la guider, ou l'itinéraire de sa suite."
+
+-- Donjons : quetes plus disponibles, partage.
+L.DUNGEON_GONE = "Plus disponible"
+L.DUNGEON_GONE_LIST = "Plus disponibles (%d)"
+L.DUNGEON_SHARE = "Partager"

@@ -4648,6 +4648,25 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
                     if ls then
                         if parchemin then ls.nom:SetTextColor(0.28, 0.22, 0.15) else ls.nom:SetTextColor(0.8, 0.8, 0.8) end
                         ls.nom.couleurPropre = true
+                        -- Jamais une zone coupee : moins de zones plutot qu'un
+                        -- nom tronque (les plus accessibles restent).
+                        local nZ = 3
+                        while nZ > 1 and ls.nom.IsTruncated and ls.nom:IsTruncated() do
+                            nZ = nZ - 1
+                            ls.nom:SetText(string.format(L.GATHER_WHERE, N.TexteZones(e.objet, nZ, nil, parchemin)))
+                        end
+                        -- Toutes les zones et leurs niveaux au survol.
+                        local objetZ = e.objet
+                        ls:EnableMouse(true)
+                        ls:SetScript("OnEnter", function(self)
+                            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                            GameTooltip:SetText(L.GATHER_WHERE_TITLE or "", 1, 0.82, 0)
+                            for _, z in ipairs(N.ZonesOu and N.ZonesOu(objetZ) or {}) do
+                                GameTooltip:AddDoubleLine(z.nom, z.min .. "-" .. z.max, 1, 1, 1, 1, 1, 1)
+                            end
+                            GameTooltip:Show()
+                        end)
+                        ls:SetScript("OnLeave", function() GameTooltip:Hide() end)
                     end
                 end
             end

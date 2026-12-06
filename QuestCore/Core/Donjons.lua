@@ -290,7 +290,7 @@ end
 -- classe, faction), celles qui restent (par niveau) et le compte des faites.
 -- nil s'il n'a aucune quete pour lui.
 local function PourLePerso(p, d, avecRetirees)
-    local restantes, faites, total, faitesIds = {}, 0, 0, {}
+    local restantes, faites, total, faitesIds, plusDispoIds = {}, 0, 0, {}, {}
     local toutes = {}
     for _, id in ipairs(d.ids) do table.insert(toutes, id) end
     for _, id in ipairs(d.objectifs or {}) do table.insert(toutes, id) end
@@ -299,11 +299,17 @@ local function PourLePerso(p, d, avecRetirees)
         local faite = p.faites and p.faites[id]
         local retiree = NS.histoire and NS.histoire.Retiree and NS.histoire.Retiree(id)
         if admise and (faite or avecRetirees or not retiree) then
-            total = total + 1
-            if faite then faites = faites + 1 table.insert(faitesIds, id) else table.insert(restantes, id) end
+            -- Depassee (sa suite est deja prise ou faite) : plus disponible,
+            -- ni a faire ni comptee.
+            if not faite and NS.parcours and NS.parcours.Depassee and NS.parcours.Depassee(p, id) then
+                table.insert(plusDispoIds, id)
+            else
+                total = total + 1
+                if faite then faites = faites + 1 table.insert(faitesIds, id) else table.insert(restantes, id) end
+            end
         end
     end
-    if total == 0 then return nil end
+    if total == 0 and #plusDispoIds == 0 then return nil end
     table.sort(restantes, function(a, b)
         local na = tonumber(Lire("QuestDB", a, "questLevel")) or 0
         local nb = tonumber(Lire("QuestDB", b, "questLevel")) or 0
@@ -311,7 +317,8 @@ local function PourLePerso(p, d, avecRetirees)
         return a < b
     end)
     return { zone = d.zone, nom = d.nom, nomBase = d.nomBase, ids = d.ids, raid = d.raid, mini = d.mini, maxi = d.maxi,
-        entrees = d.entrees, restantes = restantes, faites = faites, faitesIds = faitesIds, total = total }
+        entrees = d.entrees, restantes = restantes, faites = faites, faitesIds = faitesIds, total = total,
+        plusDispoIds = plusDispoIds }
 end
 
 local function AvecRetirees() return NS.histoire and NS.histoire.AvecRetirees and NS.histoire.AvecRetirees() end

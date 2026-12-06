@@ -751,3 +751,8 @@ L.TRACK_ROUTE_DUNGEON = "Mazmorras"
 L.TRACK_ROUTE_MISC = "Hojas de ruta"
 L.GUIDE_WHAT_LEVEL = "Guía la ruta más corta para subir de nivel."
 L.AVAIL_CHAIN = "Cadena de %d misiones :"
+
+-- Donjons : quetes plus disponibles, partage.
+L.DUNGEON_GONE = "Ya no disponible"
+L.DUNGEON_GONE_LIST = "Ya no disponibles (%d)"
+L.DUNGEON_SHARE = "Compartir"

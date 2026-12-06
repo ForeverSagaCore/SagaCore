@@ -303,6 +303,7 @@ local function Rendre(f)
     if f and avantFantome[f] then
         pcall(f.SetAlpha, f, avantFantome[f].alpha or 1)
         if avantFantome[f].souris ~= nil then pcall(f.EnableMouse, f, avantFantome[f].souris) end
+        if avantFantome[f].pad ~= nil and f.EnableGamePadButton then pcall(f.EnableGamePadButton, f, avantFantome[f].pad) end
         avantFantome[f] = nil
     end
 end
@@ -316,7 +317,12 @@ local function Cacher()
     for _, f in ipairs(Fenetres()) do
         if f and f.IsShown and f:IsShown() and not avantFantome[f] then
             local okM, souris = pcall(f.IsMouseEnabled, f)
-            avantFantome[f] = { alpha = f:GetAlpha(), souris = okM and souris or nil }
+            local okP, pad = false, nil
+            if f.IsGamePadButtonEnabled then okP, pad = pcall(f.IsGamePadButtonEnabled, f) end
+            avantFantome[f] = { alpha = f:GetAlpha(), souris = okM and souris or nil, pad = okP and pad or nil }
+            -- Invisible, elle ne prend pas non plus la manette : le controle
+            -- de la fenetre CraftCore continue.
+            if f.EnableGamePadButton then pcall(f.EnableGamePadButton, f, false) end
             -- Transparente, sans toucher a sa taille : la reduire faisait
             -- recalculer au jeu la barre de ses boutons, qui restait ensuite
             -- etiree sur tout l'ecran (boutons Creer tronques).

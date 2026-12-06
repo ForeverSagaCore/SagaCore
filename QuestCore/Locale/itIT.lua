@@ -751,3 +751,8 @@ L.TRACK_ROUTE_DUNGEON = "Spedizioni"
 L.TRACK_ROUTE_MISC = "Percorsi"
 L.GUIDE_WHAT_LEVEL = "Guida il percorso più breve per salire di livello."
 L.AVAIL_CHAIN = "Catena di %d missioni :"
+
+-- Donjons : quetes plus disponibles, partage.
+L.DUNGEON_GONE = "Non più disponibile"
+L.DUNGEON_GONE_LIST = "Non più disponibili (%d)"
+L.DUNGEON_SHARE = "Condividi"

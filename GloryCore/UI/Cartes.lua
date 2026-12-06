@@ -186,9 +186,11 @@ function C.PoserAnneau(a, v, couleur, texte)
     a.piste:SetVertexColor(0.24, 0.18, 0.10, 1)
     a.trou:SetVertexColor(0.07, 0.05, 0.03, 1)
     a.plein:SetVertexColor(c[1], c[2], c[3], 1)
-    -- Fini : la coche du jeu (100 % ne tiendrait pas dans le trou).
+    -- Le pourcentage ne va plus dans le rond (il debordait) : il s'ecrit a
+    -- cote du titre de la carte. Dans le rond : la coche du jeu une fois
+    -- fini, ou un texte court donne par la page (un niveau...).
     if not texte and v >= 0.995 then texte = "|TInterface\\RaidFrame\\ReadyCheck-Ready:14|t" end
-    a.texte:SetText(texte or (math.floor(v * 100) .. "%"))
+    a.texte:SetText(texte or "")
     local arc = false
     if a.cd and v > 0.005 and v < 0.995 then
         pcall(a.cd.SetSwipeColor, a.cd, c[1], c[2], c[3], 1)

@@ -751,3 +751,8 @@ L.TRACK_ROUTE_DUNGEON = "地下城"
 L.TRACK_ROUTE_MISC = "路线单"
 L.GUIDE_WHAT_LEVEL = "指引最短的升级路线。"
 L.AVAIL_CHAIN = "%d 个任务的任务链 :"
+
+-- Donjons : quetes plus disponibles, partage.
+L.DUNGEON_GONE = "已不可接"
+L.DUNGEON_GONE_LIST = "已不可接 (%d)"
+L.DUNGEON_SHARE = "共享"

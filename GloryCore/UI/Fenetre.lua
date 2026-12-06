@@ -387,7 +387,12 @@ local function Carte(page, x, y, l, o, h)
         end
         f.rond:Show()
     end
-    f.nom:SetText(o.nom or "")
+    -- Un rond a pourcentage : le pourcentage a cote du titre.
+    local nom = o.nom or ""
+    if o.anneau and o.anneau.texte == nil and o.anneau.v then
+        nom = nom .. " - " .. math.floor(math.max(0, math.min(1, tonumber(o.anneau.v) or 0)) * 100) .. " %"
+    end
+    f.nom:SetText(nom)
     C.Couleurer(f.nom, o.couleurNom or (o.desature and C.VIDE) or C.BLANC)
     f.nom.nomDePerso = o.perso and true or nil
     f.sous:SetText(o.sous or "")
@@ -1007,7 +1012,18 @@ local function RendreCategorie(page, cat)
     page.bGuider:ClearAllPoints()
     if page.bSuivre:IsShown() then page.bGuider:SetPoint("RIGHT", page.bSuivre, "LEFT", -8, 0)
     else page.bGuider:SetPoint("TOPRIGHT", page.cadre, "TOPRIGHT", -10, 0) end
-    local gauche = (page.bGuider:IsShown() and page.bGuider) or (page.bSuivre:IsShown() and page.bSuivre) or nil
+    -- Le niveau du dessus, s'il y en a un : « Retour », a gauche des actions.
+    page.nomParent = (element and sous and sous.nom) or (sous and cat.nom()) or nil
+    F.parents = F.parents or {}
+    F.parents[page.cle or ""] = page.nomParent
+    page.bRetour:SetShown(page.nomParent ~= nil)
+    page.bRetour:SetText(T("Retour", "Back"))
+    page.bRetour:SetWidth((page.bRetour:GetTextWidth() or 50) + 24)
+    page.bRetour:ClearAllPoints()
+    local apres = (page.bGuider:IsShown() and page.bGuider) or (page.bSuivre:IsShown() and page.bSuivre) or nil
+    if apres then page.bRetour:SetPoint("RIGHT", apres, "LEFT", -8, 0)
+    else page.bRetour:SetPoint("TOPRIGHT", page.cadre, "TOPRIGHT", -10, 0) end
+    local gauche = (page.bRetour:IsShown() and page.bRetour) or (page.bGuider:IsShown() and page.bGuider) or (page.bSuivre:IsShown() and page.bSuivre) or nil
     page.t1:ClearAllPoints()
     page.t1:SetPoint("TOPLEFT", page.cadre, "TOPLEFT", 0, 0)
     if gauche then page.t1:SetPoint("RIGHT", gauche, "LEFT", -12, 0) else page.t1:SetPoint("RIGHT", page.cadre, "RIGHT", -10, 0) end
@@ -1112,6 +1128,20 @@ local function RendreCategorie(page, cat)
             if nav.filtre == "tout" or (nav.filtre == "fait" and f) or (nav.filtre == "reste" and not f) then table.insert(brut, e) end
         end
     end
+    -- Ce qui manque d'abord : on le voit sans descendre, le fait vient apres.
+    do
+        local rang = {}
+        for k, it in ipairs(brut) do rang[it] = k end
+        local function Fait(it)
+            if element then return CritereFait(it, portee) end
+            return it.fait >= it.total
+        end
+        table.sort(brut, function(a, b)
+            local fa, fb = Fait(a), Fait(b)
+            if fa ~= fb then return not fa end
+            return rang[a] < rang[b]
+        end)
+    end
     Controles(page)
     y = PoserRangee(page, page.rFiltre, y, T("Afficher", "Show"))
     page.nbPages = math.max(1, math.ceil(#brut / PAR_PAGE))
@@ -1127,8 +1157,25 @@ local function RendreCategorie(page, cat)
             local f = CritereFait(it, portee)
             local icone = it.icone
             if it.objet then icone = NS.IconeDObjet(it.objet) end
-            table.insert(liste, { icone = icone or cat.icone, portrait = it.portrait, desature = not f, nom = it.nom, sous = DetailCritere(it, portee),
-                droite = (portee == "deux") and DroiteDeCritere(it, portee) or (f and COCHE or ""), survol = Infobulle(it) })
+            local o = { icone = icone or cat.icone, portrait = it.portrait, desature = not f, nom = it.nom, sous = DetailCritere(it, portee),
+                droite = (portee == "deux") and DroiteDeCritere(it, portee) or (f and COCHE or ""), survol = Infobulle(it) }
+            -- Une quete qui manque : ou la prendre, et un clic pour y etre
+            -- guide par QuestCore (personnage connecte seulement).
+            local api = _G.QuestCoreAPI
+            if it.quete and not f and api then
+                local ou = api.OuPrendre and api.OuPrendre(it.quete)
+                if ou then o.sous = string.format(T("À prendre : %s", "Pick up : %s"), ou) end
+                if portee == "perso:" .. tostring(NS.ClePersonnage()) and api.GuiderQuetes then
+                    o.droite = "|cffffd100" .. T("Me guider", "Guide me") .. "|r"
+                    local id = it.quete
+                    o.auClic = function()
+                        if not pcall(api.GuiderQuetes, { id }) then
+                            NS.Dire(T("QuestCore n'a pas pu lancer le guidage.", "QuestCore could not start the guidance."))
+                        end
+                    end
+                end
+            end
+            table.insert(liste, o)
         else
             local cle = it.cle
             local vE = it.total > 0 and it.fait / it.total or 0
@@ -1161,6 +1208,17 @@ local function PageCategorie(cat)
                 end
             end)
             page.bGuider:SetHeight(18)
+            -- Remonter d'un niveau (element, puis sous-categorie, puis la
+            -- categorie) : toujours au meme endroit, a gauche des actions.
+            page.bRetour = O.Bouton(page.cadre, 90, function() F.Remonter() end)
+            page.bRetour:SetHeight(18)
+            page.bRetour:HookScript("OnEnter", function(self)
+                if not (GameTooltip and page.nomParent) then return end
+                GameTooltip:SetOwner(self, "ANCHOR_TOP")
+                GameTooltip:SetText(string.format(T("Revenir à : %s", "Back to : %s"), page.nomParent), 1, 0.82, 0)
+                GameTooltip:Show()
+            end)
+            page.bRetour:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
             page.intro = O.Detail(18)
             page.intro:SetWordWrap(false)
             page.zone = CreateFrame("Frame", nil, page.cadre)
@@ -1192,6 +1250,17 @@ function F.NommerEntree(texte)
     if x then x.nom = texte end
 end
 
+-- Remonte d'un niveau dans la page ouverte ; vrai si c'etait possible.
+function F.Remonter()
+    local nav = F.w and etat.nav[F.w.page]
+    if not (nav and (nav.element or nav.sous)) then return false end
+    if nav.element then nav.element = nil else nav.sous = nil end
+    nav.page = 1
+    if F.Defiler then F.Defiler() end
+    F.w.Rendre()
+    return true
+end
+
 local function Rejouer(x)
     histo.rejeu = true
     if x.portee then etat.portee = x.portee end
@@ -1213,7 +1282,10 @@ F.historique = {
         while #histo.pile > 30 do table.remove(histo.pile, 1) end
         histo.rang = #histo.pile
     end,
+    -- Reculer remonte d'abord d'un niveau dans la categorie (element, puis
+    -- sous-categorie) ; ensuite seulement, la page vue avant.
     Reculer = function()
+        if F.Remonter() then return end
         if histo.rang <= 1 then return end
         histo.rang = histo.rang - 1
         Rejouer(histo.pile[histo.rang])
@@ -1223,9 +1295,13 @@ F.historique = {
         histo.rang = histo.rang + 1
         Rejouer(histo.pile[histo.rang])
     end,
-    PeutReculer = function() return histo.rang > 1 end,
+    PeutReculer = function()
+        local nav = F.w and etat.nav[F.w.page]
+        return (nav and (nav.element or nav.sous) and true) or histo.rang > 1
+    end,
     PeutAvancer = function() return histo.rang < #histo.pile end,
     Libelle = function(sens)
+        if sens < 0 and F.w and F.parents and F.parents[F.w.page] then return F.parents[F.w.page] end
         local x = histo.pile[histo.rang + (sens < 0 and -1 or 1)]
         if not x then return nil end
         if x.nom then return x.nom end

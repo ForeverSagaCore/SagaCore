@@ -138,6 +138,7 @@ TITRES = {
     "5.0.1": "Connectez votre jeu, une suite harmonisée",
     "5.0.2": "Toutes les langues, les cartes à la manette",
     "5.0.3": "Une page Talents refaite, la nourriture comptée",
+    "5.0.4": "Simulation de talents, donjons et Hall de la gloire plus clairs",
 }
 
 # Versions sans fichier de notes : ce qu'elles ont apporte.

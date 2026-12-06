@@ -694,6 +694,12 @@ function manette.Brancher(win)
             if not okT then NS.base.NoterIncident("manette", souci) end
         end
     end)
-    win:HookScript("OnHide", function() Repartir() MontrerZone(win) end)
+    -- Fermee pour de bon seulement : une fenetre du jeu qui s'ouvre (le
+    -- metier, au clic sur Creer) peut la cacher un instant ; si elle revient
+    -- aussitot, le controle de la page continue la ou il en etait.
+    win:HookScript("OnHide", function()
+        local function Fermee() if not win:IsShown() then Repartir() MontrerZone(win) end end
+        if _G.C_Timer and _G.C_Timer.After then _G.C_Timer.After(0.5, Fermee) else Fermee() end
+    end)
     win:HookScript("OnHide", function() ArreterRepetition() end)
 end
