@@ -28,9 +28,13 @@ local HAUTEUR_RANGEE = 24                    -- une rangee de reglage (O.Rangee)
 local ECART_RANGEE = 6                       -- entre deux rangees (O.Rangee)
 local HAUTEUR_CONTROLE = CH.HAUTEUR_BOUTON or 22
 local LARGEUR_LISTE = 200                    -- une liste deroulante de la suite
+-- Une liste sur une ligne de titre : centree sur le titre, elle finit au-dessus
+-- de son filet (la liste fait 26 de haut, le filet est 22 sous le titre).
+local HAUSSE_TITRE = 5
 local JAUNE = { 1, 0.82, 0 }
 local VERT = { 0.12, 1, 0.12 }
 local GRIS = { 0.5, 0.5, 0.5 }
+local BLANC = { 1, 1, 1 }
 
 local function Pc(f, ...)
     if type(f) ~= "function" then return nil end
@@ -356,7 +360,7 @@ function Ta.Decoder(s, code)
         for _, t in ipairs(a.talents) do parCase[a.rangArbre .. ":" .. t.rangee .. ":" .. t.colonne] = t end
     end
     -- Les points du code, dans l'ordre.
-    local arbre, liste = 1, {}
+    local arbre, liste, ignores = 1, {}, 0
     for c in code:gmatch(".") do
         local k = ({ A = 1, B = 2, C = 3 })[c]
         if k then arbre = k
@@ -365,8 +369,9 @@ function Ta.Decoder(s, code)
             if not i then return nil, "caractere " .. c end
             local case = arbre .. ":" .. (math.floor(i / 4) + 1) .. ":" .. (i % 4 + 1)
             local t = parCase[case]
-            if not t then return nil, "point " .. (#liste + 1) .. " case vide " .. case end
-            table.insert(liste, t)
+            -- Une case que l'arbre de Forever n'a plus : ce point est ignore,
+            -- le reste du modele est garde (modele adapte).
+            if t then table.insert(liste, t) else ignores = ignores + 1 end
         end
     end
     -- L'ordre conseille, rendu possible : un point qui ne peut pas encore se
@@ -385,12 +390,10 @@ function Ta.Decoder(s, code)
             end
         end
     end
-    if #suite < #liste then
-        for i, t in ipairs(liste) do
-            if not place[i] then return nil, "bloque " .. tostring(t.nom) .. " " .. t.arbre .. ":" .. t.rangee .. ":" .. t.colonne end
-        end
-    end
-    return suite, rangs
+    -- Les points qui ne peuvent jamais se placer sont ignores eux aussi.
+    ignores = ignores + (#liste - #suite)
+    if #suite == 0 then return nil, "aucun point" end
+    return suite, rangs, ignores
 end
 
 -- Rangs finaux (un chiffre par talent, rangee puis colonne, arbres separes
@@ -400,18 +403,20 @@ function Ta.DecoderRangs(s, code)
     if not (s and type(code) == "string") then return nil end
     local morceaux = {}
     for m in (code .. "-"):gmatch("([^-]*)-") do table.insert(morceaux, m) end
-    local voulu, total = {}, {}
+    local voulu, total, ignores = {}, {}, 0
     for k, chiffres in ipairs(morceaux) do
         local a = s.arbres[k]
         if chiffres ~= "" and not a then return nil, "arbre " .. k end
         total[k] = 0
         if a then
-            if #chiffres > #a.talents then return nil, "arbre " .. k .. " : " .. #chiffres .. " talents pour " .. #a.talents end
             for i = 1, #chiffres do
                 local r = tonumber(chiffres:sub(i, i)) or 0
                 local t = a.talents[i]
-                if r > (t.max or 1) then return nil, "rang " .. r .. " > " .. tostring(t.max) .. " " .. tostring(t.nom) end
-                if r > 0 then voulu[t.id] = r total[k] = total[k] + r end
+                -- Talent absent ou rang trop haut dans l'arbre de Forever :
+                -- le surplus est ignore (modele adapte).
+                if not t then ignores = ignores + r r = 0
+                elseif r > (t.max or 1) then ignores = ignores + r - (t.max or 1) r = t.max or 1 end
+                if t and r > 0 then voulu[t.id] = r total[k] = total[k] + r end
             end
         end
     end
@@ -434,9 +439,10 @@ function Ta.DecoderRangs(s, code)
             end
             if pose then break end
         end
-        if not pose then return nil, "ordre impossible" end
+        if not pose then ignores = ignores + reste break end
     end
-    return suite, rangs
+    if #suite == 0 then return nil, "aucun point" end
+    return suite, rangs, ignores
 end
 
 local ACTIVITES = {
@@ -514,8 +520,8 @@ function Ta.Modeles(classe, s)
     for _, e in ipairs(NS.mesModeles and NS.mesModeles.Liste(classe) or {}) do table.insert(sources, e) end
     for _, src in ipairs(sources) do
         local m = src.m
-        local suite, rangs
-        if m.code then suite, rangs = Ta.Decoder(s, m.code) else suite, rangs = Ta.DecoderRangs(s, m.rangs) end
+        local suite, rangs, ignores
+        if m.code then suite, rangs, ignores = Ta.Decoder(s, m.code) else suite, rangs, ignores = Ta.DecoderRangs(s, m.rangs) end
         if not suite and src.cle:sub(1, 4) == "std|" then table.insert(diag, tostring(m.code or m.rangs):sub(1, 14) .. " : " .. tostring(rangs)) end
         if suite then
             local _, parArbre = Ta.Depenses(s, rangs)
@@ -529,7 +535,8 @@ function Ta.Modeles(classe, s)
             if m.variante == "saignement" then nom = nom .. " " .. T("(saignements)", "(bleeds)") end
             if m.jusqua then nom = nom .. " " .. string.format(T("(jusqu'au niveau %d)", "(up to level %d)"), m.jusqua) end
             if m.auteur and m.activite == "recus" then nom = nom .. " " .. string.format(T("(de %s)", "(from %s)"), m.auteur) end
-            table.insert(liste, { nom = nom, icone = a.icone, suite = suite, rangs = rangs, arbre = principal,
+            if type(ignores) == "number" and ignores > 0 then nom = nom .. " " .. T("(adapté)", "(adapted)") end
+            table.insert(liste, { nom = nom, icone = a.icone, suite = suite, rangs = rangs, arbre = principal, ignores = ignores,
                 repartition = table.concat(rep, "/"), modele = m, cle = src.cle, index = src.index })
         end
     end
@@ -614,7 +621,7 @@ local function BoutonTalent(g, i)
     b:SetHighlightTexture(b.survol)
     b.chiffre = b:CreateFontString(nil, "OVERLAY")
     Police(b.chiffre, "SystemFont16_Shadow_ThickOutline", "NumberFontNormal")
-    b.chiffre:SetPoint("BOTTOM", b, "BOTTOM", 11, 4)
+    b.chiffre:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 2, 3)
     b:SetScript("OnEnter", function(self)
         if not GameTooltip then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -622,6 +629,11 @@ local function BoutonTalent(g, i)
         if self.t and self.t.sort and GameTooltip.SetSpellByID then ok = pcall(GameTooltip.SetSpellByID, GameTooltip, self.t.sort) end
         if not ok or GameTooltip:NumLines() == 0 then GameTooltip:AddLine(self.t and self.t.nom or "") end
         GameTooltip:AddLine(string.format(T("Rang %d sur %d", "Rank %d of %d"), self.rang or 0, self.t and self.t.max or 1), 1, 1, 1)
+        if self.vise and self.vise > 0 then
+            GameTooltip:AddLine(string.format(T("Votre modèle vise le rang %d.", "Your build aims for rank %d."), self.vise), 1, 0.82, 0)
+        elseif self.vise and (self.rang or 0) > 0 then
+            GameTooltip:AddLine(T("Hors de votre modèle.", "Off your build."), 1, 0.5, 0.25)
+        end
         if self.aide then GameTooltip:AddLine(self.aide, 0.6, 0.6, 0.6) end
         if self.conseille then GameTooltip:AddLine(Signe() .. " : " .. T("le prochain point conseillé par votre modèle", "the next point suggested by your build"), 1, 1, 1, true) end
         GameTooltip:Show()
@@ -723,12 +735,34 @@ local function Dessiner(page, s, rangs, o)
             local etat = (r >= (ta.max or 1)) and "max" or (Ta.Ouvert(s, rangs, ta) and "ouvert" or "ferme")
             b.etat = etat
             Habiller(b, etat)
+            -- Un seul code partout : le rang sur le maximum, dore au maximum,
+            -- vert quand un point peut s'ajouter, blanc sinon ; rien sur un
+            -- talent verrouille sans point. Jamais de transparence.
+            b:SetAlpha(1)
             if etat == "ferme" and r == 0 then b.chiffre:SetText("")
             else
-                b.chiffre:SetText(tostring(r))
-                local c = etat == "max" and JAUNE or (etat == "ouvert" and VERT or GRIS)
+                b.chiffre:SetText(r .. "/" .. (ta.max or 1))
+                local c = etat == "max" and JAUNE or (etat == "ouvert" and VERT or BLANC)
                 b.chiffre:SetTextColor(c[1], c[2], c[3])
             end
+            -- Le modele vise : une pastille du jeu au coin, verte quand il
+            -- veut encore des points ici, rouge pour des points hors modele.
+            local vise = o.cible and (o.cible[ta.id] or 0) or nil
+            if not b.pastille then
+                b.pastille = b:CreateTexture(nil, "OVERLAY", nil, 7)
+                b.pastille:SetSize(14, 14)
+                b.pastille:SetPoint("CENTER", b, "TOPLEFT", 4, -4)
+            end
+            if vise and vise > r then
+                b.pastille:SetTexture("Interface\\COMMON\\Indicator-Green")
+                b.pastille:Show()
+            elseif vise and r > vise then
+                b.pastille:SetTexture("Interface\\COMMON\\Indicator-Red")
+                b.pastille:Show()
+            else
+                b.pastille:Hide()
+            end
+            b.vise = vise
             -- Le talent conseille : le halo dore du jeu.
             if not b.halo then
                 b.halo = b:CreateTexture(nil, "OVERLAY", nil, 6)
@@ -738,7 +772,17 @@ local function Dessiner(page, s, rangs, o)
                 b.halo:SetBlendMode("ADD")
                 b.halo:SetVertexColor(1, 0.82, 0)
             end
-            b.halo:SetShown(o.conseille ~= nil and o.conseille == ta.id)
+            -- Le halo pulse, comme dans la fenetre de talents du jeu.
+            if not b.pulse and b.halo.CreateAnimationGroup then
+                local ag = b.halo:CreateAnimationGroup()
+                ag:SetLooping("BOUNCE")
+                local a = ag:CreateAnimation("Alpha")
+                a:SetFromAlpha(1) a:SetToAlpha(0.35) a:SetDuration(0.8)
+                b.pulse = ag
+            end
+            local conseille = o.conseille ~= nil and o.conseille == ta.id
+            b.halo:SetShown(conseille)
+            if b.pulse then if conseille then b.pulse:Play() else b.pulse:Stop() end end
             b.conseille = o.conseille ~= nil and o.conseille == ta.id
             b:Show()
             parId[ta.id] = b
@@ -942,6 +986,88 @@ local function Ajuster(s, budget)
     end
 end
 
+-- Les prochains points d'un modele a partir de rangs donnes : n au plus,
+-- chacun ouvert a son tour (palier et prerequis respectes, sinon la liste
+-- s'arrete). { { t, rang, niveau } }, le niveau ou ce point se gagne.
+function Ta.Prochains(modele, s, rangs, n, niveauPerso)
+    local copie = {}
+    for k, v in pairs(rangs or {}) do copie[k] = v end
+    local depenses = Ta.Depenses(s, copie)
+    local parId = {}
+    for _, a in ipairs(s.arbres) do for _, t in ipairs(a.talents) do parId[t.id] = t end end
+    local vus, liste = {}, {}
+    for _, t in ipairs(modele.suite) do
+        vus[t.id] = (vus[t.id] or 0) + 1
+        if vus[t.id] > (copie[t.id] or 0) then
+            local vrai = parId[t.id] or t
+            if not Ta.Ouvert(s, copie, vrai) then break end
+            copie[t.id] = (copie[t.id] or 0) + 1
+            depenses = depenses + 1
+            -- Le point numero N se gagne au niveau N + 9 ; deja gagne s'il
+            -- en reste a placer.
+            table.insert(liste, { t = vrai, rang = copie[t.id], niveau = math.max(depenses + 9, 10) })
+            if #liste >= (n or 5) then break end
+        end
+    end
+    return liste
+end
+
+local function NiveauDuProfil(p)
+    if p.connecte and UnitLevel then
+        local ok, n = pcall(UnitLevel, "player")
+        if ok and type(n) == "number" and n > 0 then return n end
+    end
+    return tonumber(p.niveau) or 60
+end
+
+-- Le modele vise sous forme de rangs (l'arbre complet a atteindre).
+local function Cible(m)
+    if not m then return nil end
+    local c = {}
+    for _, t in ipairs(m.suite or {}) do c[t.id] = (c[t.id] or 0) + 1 end
+    return c
+end
+
+-- Mes points hors du modele : ceux au-dela de ce qu'il veut.
+local function HorsModele(s, rangs, cible)
+    local n = 0
+    for _, a in ipairs(s.arbres) do
+        for _, t in ipairs(a.talents) do
+            n = n + math.max(0, (rangs[t.id] or 0) - (cible[t.id] or 0))
+        end
+    end
+    return n
+end
+
+local function Sous2(page, k)
+    page.sousZones = page.sousZones or {}
+    local z = page.sousZones[k]
+    if not z then
+        z = { zone = CreateFrame("Frame", nil, page.cadre) }
+        page.sousZones[k] = z
+    end
+    return z
+end
+
+-- Rend des blocs de lignes a y (dans la zone de la page) ; leur hauteur.
+local function Blocs(page, k, y, blocs)
+    local sous = Sous2(page, k)
+    sous.zone:ClearAllPoints()
+    sous.zone:SetPoint("TOPLEFT", page.zone, "TOPLEFT", 0, -y)
+    sous.zone:SetWidth(page.zone:GetWidth() or 780)
+    sous.zone:SetHeight(1)
+    local F = NS.fenetre
+    local h = (F and F.RendreBlocs and blocs and #blocs > 0) and F.RendreBlocs(sous, blocs) or 0
+    if not blocs or #blocs == 0 then F.RendreBlocs(sous, {}) end
+    sous.zone:SetHeight(math.max(h, 1))
+    return h
+end
+
+local function Poser(page, objet, y)
+    objet:ClearAllPoints()
+    objet:SetPoint("TOPLEFT", page.zone, "TOPLEFT", 0, -y)
+end
+
 function Ta.Page()
     local F = NS.fenetre
     return { cle = "talents", icone = "Interface\\Icons\\INV_Misc_Book_07",
@@ -949,30 +1075,23 @@ function Ta.Page()
         construire = function(page, O)
             Ta.pageActive = page
             page.t1 = O.Section()
-            -- La liste sur la ligne du titre, calee a droite (comme les
-            -- boutons de titre des autres pages).
-            local r = CreateFrame("Frame", nil, page.cadre)
-            r:SetSize(O.LARGEUR - 10, HAUTEUR_CONTROLE)
-            r:SetPoint("TOPLEFT", page.cadre, "TOPLEFT", 0, 0)
-            page.choix = O.Segments(r, function()
-                local p = NS.fenetre.Profil() or {}
-                local l = { { "principale", T("Principale", "Primary") } }
-                if Ta.GroupesDuProfil(p) > 1 then table.insert(l, { "secondaire", T("Secondaire", "Secondary") }) end
-                table.insert(l, { "simulation", T("Simulation", "Simulation") })
-                return l
-            end, function() return page.mode or "principale" end, function(v) page.mode = v end)
-            -- Les deux listes des modeles (placees au rendu, sur la ligne de
-            -- titre de la rubrique).
-            page.rActivite = CreateFrame("Frame", nil, page.cadre)
-            page.rActivite:SetSize(O.LARGEUR - 10 - LARGEUR_LISTE - ECART, HAUTEUR_CONTROLE)
-            page.rSpe = CreateFrame("Frame", nil, page.cadre)
-            page.rSpe:SetSize(O.LARGEUR - 10, HAUTEUR_CONTROLE)
+            -- Une seule explication sous le titre : ou j'en suis.
+            page.intro = O.Detail(HAUTEUR_LIGNE)
+            page.intro:SetWordWrap(false)
+            page.yAvant = page.y
             local function Contexte()
                 local p = NS.fenetre.Profil() or {}
                 local s = page.mode == "simulation" and Ta.sim.structure or Ta.Structure(p, page.mode == "secondaire" and 2 or 1) or Ta.sim.structure
                 return p, s
             end
-            -- Le filtre d'activite : « Toutes les activites » au depart.
+            -- La specialisation montree (seulement avec la double specialisation).
+            page.rSpec = O.Rangee(HAUTEUR_RANGEE)
+            page.choix = O.Segments(page.rSpec, function()
+                return { { "principale", T("Principale", "Primary") }, { "secondaire", T("Secondaire", "Secondary") } }
+            end, function() return page.mode == "secondaire" and "secondaire" or "principale" end,
+            function(v) page.mode = v end)
+            -- Le modele vise : l'activite, puis le modele, chacun sur sa rangee.
+            page.rActivite = O.Rangee(HAUTEUR_RANGEE)
             page.choixActivite = O.Segments(page.rActivite, function()
                 local p, s = Contexte()
                 local l, vus = { { "", T("Toutes les activités", "All activities") } }, {}
@@ -988,7 +1107,7 @@ function Ta.Page()
                 local p, s = Contexte()
                 local c = Ta.choix[p.classe or ""] or {}
                 c.activite = (v ~= "" and v) or nil
-                -- Le modele suivi reste suivi s'il est dans la nouvelle activite.
+                -- Le modele vise le reste s'il est dans la nouvelle activite.
                 if c.activite and c.cle then
                     local garde = false
                     for _, m in ipairs(s and ModelesDispo(page, s, p.classe) or {}) do
@@ -999,7 +1118,7 @@ function Ta.Page()
                 Ta.choix[p.classe or ""] = c
                 Ta.MettreEnAvant()
             end)
-            -- Le modele suivi : « Aucun modele » tant que le joueur n'en choisit pas.
+            page.rSpe = O.Rangee(HAUTEUR_RANGEE)
             page.choixSpe = O.Segments(page.rSpe, function()
                 local p, s = Contexte()
                 local liste = s and ModelesDispo(page, s, p.classe) or {}
@@ -1007,10 +1126,11 @@ function Ta.Page()
                 local l = { { "", T("Aucun modèle", "No build") } }
                 for _, m in ipairs(liste) do
                     if filtre == nil then
+                        -- Toutes les activites : l'activite dit lequel est lequel.
                         local a = ACTIVITES[m.modele.activite]
-                        table.insert(l, { m.cle, a and (m.nom .. ", " .. a()) or m.nom })
+                        table.insert(l, { m.cle, m.nom .. "  " .. m.repartition .. (a and ("  |cff999999" .. a() .. "|r") or "") })
                     elseif m.modele.activite == filtre then
-                        table.insert(l, { m.cle, m.nom })
+                        table.insert(l, { m.cle, m.nom .. "  " .. m.repartition })
                     end
                 end
                 return l
@@ -1025,11 +1145,7 @@ function Ta.Page()
                 Ta.choix[p.classe or ""] = c
                 Ta.MettreEnAvant()
             end)
-            -- Une seule ligne d'explication, sur toute la largeur.
-            page.intro = O.Detail(HAUTEUR_LIGNE)
-            page.intro:SetWordWrap(false)
-            page.yAvant = page.y
-            -- Simulation seulement : le niveau, puis les points et deux actions.
+            -- Essai seulement : le niveau, repartir de, mes modeles.
             page.rNiveau = O.Rangee(HAUTEUR_RANGEE)
             O.Curseur(page.rNiveau, 10, 60, 1, function() return Ta.sim.niveau or 60 end, function(v)
                 Ta.sim.niveau = math.floor(tonumber(v) or 60)
@@ -1040,13 +1156,17 @@ function Ta.Page()
             page.vider:SetPoint("RIGHT", page.rPoints, "RIGHT", -10, 0)
             page.miens = O.Bouton(page.rPoints, 90, function()
                 local p = NS.fenetre.Profil() or {}
-                Ta.sim.rangs = Ta.Rangs(Ta.Structure(p, 1))
+                Ta.sim.rangs = Ta.Rangs(Ta.Structure(p, page.groupeEssai or 1))
                 Ta.sim.classe, Ta.sim.ordre = p.classe, {}
                 if Ta.sim.structure then Ajuster(Ta.sim.structure, (Ta.sim.niveau or 60) - 9) end
             end)
             page.miens:SetPoint("RIGHT", page.vider, "LEFT", -ECART, 0)
-            -- Mes modeles : enregistrer la simulation, l'exporter en code,
-            -- importer un code ou un lien de calculateur.
+            page.leModele = O.Bouton(page.rPoints, 90, function()
+                local p, s = Contexte()
+                local m = s and ModeleChoisi(page, s, p.classe)
+                if m then ChargerModele(m, p.classe) end
+            end)
+            page.leModele:SetPoint("RIGHT", page.miens, "LEFT", -ECART, 0)
             page.rMes = O.Rangee(HAUTEUR_RANGEE)
             page.importer = O.Bouton(page.rMes, 90, function() if NS.mesModeles then NS.mesModeles.Importer() end end)
             page.importer:SetPoint("RIGHT", page.rMes, "RIGHT", -10, 0)
@@ -1054,7 +1174,6 @@ function Ta.Page()
             page.exporter:SetPoint("RIGHT", page.importer, "LEFT", -ECART, 0)
             page.enregistrer = O.Bouton(page.rMes, 90, function() if NS.mesModeles then NS.mesModeles.Enregistrer() end end)
             page.enregistrer:SetPoint("RIGHT", page.exporter, "LEFT", -ECART, 0)
-            -- Le modele choisi, s'il est a moi ou recu : le partager, le garder, le supprimer.
             page.rChoisi = O.Rangee(HAUTEUR_RANGEE)
             page.supprimer = O.Bouton(page.rChoisi, 90, function() if NS.mesModeles and page.modeleChoisi then NS.mesModeles.Supprimer(page.modeleChoisi) end end)
             page.supprimer:SetPoint("RIGHT", page.rChoisi, "RIGHT", -10, 0)
@@ -1065,27 +1184,37 @@ function Ta.Page()
             end)
             page.partager:SetPoint("RIGHT", page.supprimer, "LEFT", -ECART, 0)
             page.zone = O.Rangee(HAUTEUR_LIGNE)
-            page.yZone = page.y - HAUTEUR_LIGNE
+            -- La legende, sous les arbres.
+            page.legende = page.cadre:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            page.legende:SetJustifyH("LEFT")
+            page.legende:SetWordWrap(false)
         end,
         rendre = function(page)
             F = NS.fenetre
             local p = F.Profil() or {}
-            -- Le personnage montre est celui de la barre du haut : son nom
-            -- n'est pas repris dans le titre.
             page.t1:SetText(T("Talents", "Talents"))
             local groupes = Ta.GroupesDuProfil(p)
             if page.mode == "secondaire" and groupes < 2 then page.mode = "principale" end
             page.mode = page.mode or "principale"
             local simulation = page.mode == "simulation"
-            page.rNiveau:SetShown(simulation)
-            page.rPoints:SetShown(simulation)
-            page.rMes:SetShown(simulation)
-            -- Les arbres et les modeles restent a la meme place dans tous les
-            -- modes ; les reglages de la simulation viennent dessous.
-            local yZone = page.yAvant + 6
-            page.zone:ClearAllPoints()
-            page.zone:SetPoint("TOPLEFT", page.cadre, "TOPLEFT", 0, -yZone)
+            local niveau = NiveauDuProfil(p)
 
+            -- Haut de page : l'explication, puis la specialisation (double
+            -- specialisation seulement), puis la zone des arbres.
+            local y = page.yAvant + 4
+            local avecSpec = groupes > 1 and not simulation
+            page.rSpec:SetShown(avecSpec)
+            if avecSpec then
+                page.rSpec:ClearAllPoints()
+                page.rSpec:SetPoint("TOPLEFT", page.cadre, "TOPLEFT", 0, -y)
+                page.rSpec.nom:SetText(T("Spécialisation montrée", "Specialisation shown"))
+                y = y + HAUTEUR_RANGEE + ECART_RANGEE
+            end
+            page.zone:ClearAllPoints()
+            page.zone:SetPoint("TOPLEFT", page.cadre, "TOPLEFT", 0, -y)
+            local yZone = y
+
+            -- Les arbres : les miens, ou ceux de l'essai.
             local s, rangs, o
             if simulation then
                 local classe = p.classe
@@ -1094,16 +1223,6 @@ function Ta.Page()
                 Ta.sim.structure = s
                 rangs = Ta.sim.rangs
                 local budget = math.max(0, (Ta.sim.niveau or 60) - 9)
-                local depenses = s and Ta.Depenses(s, rangs) or 0
-                page.rNiveau.nom:SetText(T("Niveau du personnage", "Character level"))
-                page.rPoints.nom:SetText(string.format(T("%d points placés sur %d, niveau %d requis", "%d points placed of %d, level %d needed"),
-                    depenses, budget, depenses > 0 and depenses + 9 or 10))
-                page.vider:SetText(T("Tout effacer", "Clear all"))
-                page.miens:SetText(T("Mes talents", "My talents"))
-                page.miens:SetEnabled(Ta.Structure(p, 1) ~= nil)
-                page.intro:SetText(s and T("Un essai, sans rien apprendre : clic pour placer un point, clic droit pour le retirer.",
-                    "A trial, nothing is learned : click to place a point, right-click to remove it.")
-                    or T("Connecte une fois un personnage de cette classe pour relever son arbre.", "Log in a character of this class once to read its tree."))
                 o = { aide = T("Clic : un point. Clic droit : le retirer.", "Click : one point. Right-click : remove it."),
                     auClic = function(t, droit)
                         if not s then return end
@@ -1117,80 +1236,189 @@ function Ta.Page()
             else
                 s = Ta.Structure(p, page.mode == "secondaire" and 2 or 1)
                 rangs = Ta.Rangs(s)
-                if s then
-                    local _, parArbre = Ta.Depenses(s, rangs)
-                    local spe, maxi = nil, -1
-                    for k, a in ipairs(s.arbres) do if (parArbre[k] or 0) > maxi then spe, maxi = a.nom, parArbre[k] or 0 end end
-                    local rep = {}
-                    for k = 1, #s.arbres do table.insert(rep, tostring(parArbre[k] or 0)) end
-                    local texte = maxi > 0 and string.format(T("Spécialisation : %s (%s).", "Specialisation : %s (%s)."), spe, table.concat(rep, " / "))
-                        or T("Aucun point placé.", "No point placed.")
-                    if s.restants and s.restants > 0 then
-                        texte = texte .. " " .. string.format(s.restants > 1 and T("%d points à placer.", "%d points to place.") or T("%d point à placer.", "%d point to place."), s.restants)
-                    end
-                    page.intro:SetText(texte .. " " .. T("Le survol d'un talent le décrit.", "Hover a talent to read it."))
-                else
-                    page.intro:SetText(p.connecte and T("Le jeu ne donne pas encore les talents de ce personnage.", "The game does not give this character's talents yet.")
-                        or T("Connecte ce personnage une fois pour relever ses talents.", "Log in this character once to read its talents."))
-                end
                 o = {}
-                -- Le talent conseille brille sur l'arbre quand un point attend.
-                local mC = s and ModeleChoisi(page, s, p.classe)
-                local tC = mC and (s.restants or 0) > 0 and Ta.Prochain(mC, rangs)
-                o.conseille = tC and tC.id or nil
             end
-            local h = Dessiner(page, s, rangs, o)
-            local bloc, choisi
-            if s then bloc, choisi = BlocModele(page, s, p.classe, rangs, simulation) end
-            page.modeleChoisi = choisi
-            local avecChoisi = simulation and choisi ~= nil and (choisi.modele.activite == "mes" or choisi.modele.activite == "recus")
-            page.rChoisi:SetShown(avecChoisi)
-            local h2 = RendreSous(page, h + ESPACE_SECTION, bloc and { bloc } or nil)
-            local nAct = 0
-            do
-                local vus = {}
-                for _, m in ipairs(s and ModelesDispo(page, s, p.classe) or {}) do
-                    if not vus[m.modele.activite] then vus[m.modele.activite] = true nAct = nAct + 1 end
-                end
-            end
-            page.rActivite:SetShown(bloc ~= nil and nAct > 1)
-            page.rSpe:SetShown(bloc ~= nil)
-            if bloc then
-                -- Les deux listes sur la ligne du titre « Modele suivi », a droite.
-                page.rActivite:ClearAllPoints()
-                page.rActivite:SetPoint("TOPLEFT", page.zone, "TOPLEFT", 0, -(h + ESPACE_SECTION))
-                page.rSpe:ClearAllPoints()
-                page.rSpe:SetPoint("TOPLEFT", page.zone, "TOPLEFT", 0, -(h + ESPACE_SECTION))
-            end
-            local total = h + (h2 > 0 and (h2 + ESPACE_SECTION) or 0)
+            local m = s and ModeleChoisi(page, s, p.classe)
+            local cible = Cible(m)
+            o.cible = cible
+            local prochains = (s and m) and Ta.Prochains(m, s, rangs, 5) or {}
+            local restants = (not simulation and s and s.restants) or 0
+            -- Le halo : le prochain point du modele, quand un point attend.
+            if not simulation and restants > 0 and prochains[1] then o.conseille = prochains[1].t.id end
+
+            -- L'explication sous le titre : ou j'en suis.
             if simulation then
-                page.rNiveau:ClearAllPoints()
-                page.rNiveau:SetPoint("TOPLEFT", page.zone, "TOPLEFT", 0, -(total + ESPACE_SECTION))
-                page.rPoints:ClearAllPoints()
-                page.rPoints:SetPoint("TOPLEFT", page.rNiveau, "BOTTOMLEFT", 0, -ECART_RANGEE)
-                page.rMes:ClearAllPoints()
-                page.rMes:SetPoint("TOPLEFT", page.rPoints, "BOTTOMLEFT", 0, -ECART_RANGEE)
-                page.rMes.nom:SetText(T("La simulation", "The simulation"))
+                page.intro:SetText(s and T("Un essai, rien n'est appris. Clic : un point. Clic droit : le retirer.",
+                    "A trial, nothing is learned. Click : one point. Right-click : remove it.")
+                    or T("Connectez une fois un personnage de cette classe pour relever son arbre.", "Log in a character of this class once to read its tree."))
+            elseif s then
+                local places = Ta.Depenses(s, rangs)
+                if restants > 0 then
+                    page.intro:SetText(string.format(restants > 1 and T("Niveau %d : %d points placés, %d à placer.", "Level %d : %d points placed, %d to place.")
+                        or T("Niveau %d : %d points placés, %d à placer.", "Level %d : %d points placed, %d to place."), niveau, places, restants))
+                else
+                    page.intro:SetText(string.format(T("Niveau %d : %d points placés.", "Level %d : %d points placed."), niveau, places))
+                end
+            else
+                page.intro:SetText(p.connecte and T("Le jeu ne donne pas encore les talents de ce personnage.", "The game does not give this character's talents yet.")
+                    or T("Connectez ce personnage une fois pour relever ses talents.", "Log in this character once to read its talents."))
+            end
+
+            local h = Dessiner(page, s, rangs, o)
+            y = h
+            -- La legende, une ligne, mots colores comme ce qu'ils decrivent.
+            if s then
+                local function Pastille(nom) return "|TInterface\\COMMON\\Indicator-" .. nom .. ":12:12|t" end
+                page.legende:SetText("|cff20ff20" .. T("Vert", "Green") .. "|r " .. T("possible maintenant", "possible now")
+                    .. "   |cffffd100" .. T("Doré", "Gold") .. "|r " .. T("au maximum", "maxed")
+                    .. "   " .. T("Gris : verrouillé", "Grey : locked")
+                    .. (cible and ("   " .. Pastille("Green") .. " " .. T("voulu par le modèle", "wanted by the build")
+                        .. "   " .. Pastille("Red") .. " " .. T("hors du modèle", "off the build")) or ""))
+                page.legende:ClearAllPoints()
+                page.legende:SetPoint("TOPLEFT", page.zone, "TOPLEFT", 0, -y)
+                page.legende:Show()
+                y = y + HAUTEUR_LIGNE
+            else
+                page.legende:Hide()
+            end
+
+            -- 1. Maintenant (mes talents) ou l'essai (simulation).
+            local blocs1 = {}
+            if s and not simulation then
+                local b = { titre = T("À faire maintenant", "To do now"), lignes = {} }
+                if restants > 0 and m then
+                    for k = 1, math.min(restants, #prochains) do
+                        local e = prochains[k]
+                        local arbre = s.arbres[e.t.arbre or 0] or {}
+                        table.insert(b.lignes, { icone = e.t.icone,
+                            texte = string.format(T("%s, rang %d sur %d", "%s, rank %d of %d"), e.t.nom or "", e.rang, e.t.max or 1),
+                            couleur = VERT, droite = arbre.nom,
+                            infobulle = function(tt)
+                                tt:AddLine(e.t.nom or "")
+                                tt:AddLine(T("Le point conseillé par votre modèle. Il brille aussi dans la fenêtre de talents du jeu.",
+                                    "The point suggested by your build. It also glows in the game's talent window."), 1, 1, 1, true)
+                            end })
+                    end
+                    if #b.lignes == 0 then b.vide = T("Le modèle ne peut pas continuer : vos talents s'en écartent trop.", "The build cannot go on : your talents differ too much.") end
+                elseif restants > 0 then
+                    b.vide = string.format(restants > 1 and T("%d points à placer : choisissez un modèle plus bas.", "%d points to place : pick a build below.")
+                        or T("%d point à placer : choisissez un modèle plus bas.", "%d point to place : pick a build below."), restants)
+                elseif m and prochains[1] then
+                    b.vide = string.format(T("Prochain point au niveau %d : %s.", "Next point at level %d : %s."), math.max(niveau + 1, prochains[1].niveau), prochains[1].t.nom or "")
+                elseif m then
+                    b.vide = T("Vos talents ont atteint ce modèle.", "Your talents have reached this build.")
+                else
+                    b.vide = T("Tous vos points sont placés.", "All your points are placed.")
+                end
+                table.insert(blocs1, b)
+            elseif simulation then
+                local budget = math.max(0, (Ta.sim.niveau or 60) - 9)
+                local depenses = s and Ta.Depenses(s, rangs) or 0
+                table.insert(blocs1, { titre = T("Essai", "Trial"), lignes = { {
+                    texte = string.format(T("%d points placés sur %d : niveau %d requis", "%d points placed of %d : level %d needed"),
+                        depenses, budget, depenses > 0 and depenses + 9 or 10),
+                    bouton = { texte = T("Revenir à mes talents", "Back to my talents"), action = function() page.mode = page.groupeEssai == 2 and "secondaire" or "principale" end } } } })
+            end
+            y = y + ESPACE_SECTION
+            local hB = Blocs(page, 1, y, blocs1)
+            y = y + hB
+
+            -- Essai : niveau, repartir de, mes modeles.
+            page.rNiveau:SetShown(simulation)
+            page.rPoints:SetShown(simulation)
+            page.rMes:SetShown(simulation)
+            if simulation then
+                y = y + ECART_RANGEE
+                Poser(page, page.rNiveau, y)
+                page.rNiveau.nom:SetText(T("Niveau du personnage", "Character level"))
+                y = y + HAUTEUR_RANGEE + ECART_RANGEE
+                Poser(page, page.rPoints, y)
+                page.rPoints.nom:SetText(T("Repartir de", "Start from"))
+                page.vider:SetText(T("Vide", "Empty"))
+                page.miens:SetText(T("Mes talents", "My talents"))
+                page.miens:SetEnabled(Ta.Structure(p, 1) ~= nil)
+                page.leModele:SetText(T("Le modèle", "The build"))
+                page.leModele:SetEnabled(m ~= nil)
+                y = y + HAUTEUR_RANGEE + ECART_RANGEE
+                Poser(page, page.rMes, y)
+                page.rMes.nom:SetText(T("L'essai", "The trial"))
                 page.enregistrer:SetText(T("Enregistrer", "Save"))
                 page.exporter:SetText(T("Exporter", "Export"))
                 page.importer:SetText(T("Importer", "Import"))
                 page.enregistrer:SetEnabled(s ~= nil)
                 page.exporter:SetEnabled(s ~= nil)
                 page.importer:SetEnabled(s ~= nil)
-                total = total + ESPACE_SECTION + 3 * HAUTEUR_RANGEE + 2 * ECART_RANGEE
-                if avecChoisi then
-                    page.rChoisi:ClearAllPoints()
-                    page.rChoisi:SetPoint("TOPLEFT", page.rMes, "BOTTOMLEFT", 0, -ECART_RANGEE)
-                    page.rChoisi.nom:SetText(string.format(T("Le modèle « %s »", "The build « %s »"), choisi.modele.nom or choisi.nom))
-                    local recu = choisi.modele.activite == "recus"
-                    page.partager:SetText(recu and T("Garder", "Keep") or T("Partager", "Share"))
-                    page.supprimer:SetText(T("Supprimer", "Delete"))
-                    page.partager:SetEnabled(recu or (NS.mesModeles and NS.mesModeles.CanalDePartage() ~= nil) or false)
-                    total = total + ECART_RANGEE + HAUTEUR_RANGEE
-                end
+                y = y + HAUTEUR_RANGEE
             end
-            page.zone:SetHeight(math.max(total, HAUTEUR_LIGNE))
-            page.hauteur = yZone + math.max(total, HAUTEUR_LIGNE)
+
+            -- 2. Mon modele : le titre, puis l'activite et le modele.
+            local liste = s and ModelesDispo(page, s, p.classe) or {}
+            local avecModeles = #liste > 0
+            local hT = Blocs(page, 2, y + ESPACE_SECTION, avecModeles and { { titre = T("Mon modèle", "My build") } } or nil)
+            y = y + (avecModeles and (ESPACE_SECTION + hT) or 0)
+            page.rActivite:SetShown(avecModeles)
+            page.rSpe:SetShown(avecModeles)
+            if avecModeles then
+                Poser(page, page.rActivite, y)
+                page.rActivite.nom:SetText(T("Activité", "Activity"))
+                y = y + HAUTEUR_RANGEE + ECART_RANGEE
+                Poser(page, page.rSpe, y)
+                page.rSpe.nom:SetText(T("Modèle à atteindre", "Build to reach"))
+                y = y + HAUTEUR_RANGEE
+            end
+            page.modeleChoisi = m
+            local avecChoisi = m ~= nil and (m.modele.activite == "mes" or m.modele.activite == "recus")
+            page.rChoisi:SetShown(avecChoisi)
+            if avecChoisi then
+                y = y + ECART_RANGEE
+                Poser(page, page.rChoisi, y)
+                page.rChoisi.nom:SetText(string.format(T("Le modèle « %s »", "The build « %s »"), m.modele.nom or m.nom))
+                local recu = m.modele.activite == "recus"
+                page.partager:SetText(recu and T("Garder", "Keep") or T("Partager", "Share"))
+                page.supprimer:SetText(T("Supprimer", "Delete"))
+                page.partager:SetEnabled(recu or (NS.mesModeles and NS.mesModeles.CanalDePartage() ~= nil) or false)
+                y = y + HAUTEUR_RANGEE
+            end
+
+            -- 3. L'ecart, les prochains points, et l'essai.
+            local blocs3 = {}
+            if s and m then
+                local hors = HorsModele(s, rangs, cible)
+                local etat = { lignes = { hors > 0
+                    and { texte = string.format(hors > 1 and T("%d de vos points ne sont pas dans ce modèle.", "%d of your points are not in this build.")
+                        or T("%d de vos points n'est pas dans ce modèle.", "%d of your points is not in this build."), hors), couleur = { 1, 0.5, 0.25 } }
+                    or { texte = T("Vos talents suivent ce modèle.", "Your talents follow this build."), couleur = VERT } } }
+                table.insert(blocs3, etat)
+                local b = { titre = T("Prochains points", "Next points"), lignes = {} }
+                for _, e in ipairs(prochains) do
+                    local maintenant = not simulation and e.niveau <= niveau
+                    table.insert(b.lignes, { icone = e.t.icone,
+                        texte = string.format(T("%s, rang %d sur %d", "%s, rank %d of %d"), e.t.nom or "", e.rang, e.t.max or 1),
+                        droite = maintenant and T("Maintenant", "Now") or string.format(T("Niveau %d", "Level %d"), e.niveau),
+                        couleurDroite = maintenant and VERT or nil })
+                end
+                local total = #(m.suite or {})
+                if #b.lignes == 0 then b.vide = T("Plus rien à placer pour ce modèle.", "Nothing left to place for this build.") end
+                b.droite = string.format(T("Modèle complet au niveau %d", "Build complete at level %d"), math.min(60, total + 9))
+                table.insert(blocs3, b)
+            end
+            if s and not simulation then
+                table.insert(blocs3, { titre = T("Essai", "Trial"), lignes = { {
+                    texte = T("Essayez une idée sur l'arbre, sans rien apprendre.", "Try an idea on the tree, nothing is learned."),
+                    bouton = { texte = T("Essayer", "Try"), action = function()
+                        page.groupeEssai = page.mode == "secondaire" and 2 or 1
+                        Ta.sim.classe = p.classe
+                        Ta.sim.rangs = Ta.Rangs(Ta.Structure(p, page.groupeEssai)) or {}
+                        Ta.sim.ordre = {}
+                        Ta.sim.niveau = niveau
+                        page.mode = "simulation"
+                    end } } } })
+            end
+            if #blocs3 > 0 then y = y + ESPACE_SECTION end
+            local h3 = Blocs(page, 3, y, blocs3)
+            y = y + h3
+            page.zone:SetHeight(math.max(y, HAUTEUR_LIGNE))
+            page.hauteur = yZone + math.max(y, HAUTEUR_LIGNE)
         end }
 end
 

@@ -2,12 +2,26 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 5000002
+local VERSION = 5000003
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
     { cle = "s5.0", titre = "5.0 : la suite sort du jeu", periode = "05/12 au 06/12/2026", resume = "CalendarCore rejoint la suite : un agenda en jeu, préparé hors du jeu. Le site Forever SagaCore ouvre, avec Connecter mon jeu et Mes personnages, la web app qui montre vos personnages hors du jeu. L'app iPhone SagaCore Companion arrive bientôt.", versions = {
+        { v = "5.0.3", date = "06/12/2026", titre = "Une page Talents refaite, la nourriture comptée", blocs = {
+            { "h", "Talents (ClassCore), une page refaite" },
+            { "li", "**Où j'en suis** : votre niveau, vos points placés et ceux à placer, en une ligne." },
+            { "li", "**Des arbres lisibles** : chaque talent montre votre rang sur le maximum ; vert, il est possible maintenant ; doré, il est au maximum ; gris, il est verrouillé. Plus aucun talent transparent, une légende sous les arbres." },
+            { "li", "**Le modèle visé sur l'arbre** : une pastille verte là où il veut encore des points, rouge sur vos points hors modèle, et un halo qui pulse sur le prochain point conseillé." },
+            { "li", "**À faire maintenant et prochains points** : où placer vos points tout de suite, puis les cinq suivants avec leur niveau." },
+            { "li", "**Tous les modèles visibles** : un modèle qui ne colle plus exactement à l'arbre de WoW Forever est adapté, plus caché." },
+            { "li", "**Essai** : tester une idée sur l'arbre, à partir de vos talents, de zéro ou du modèle, sans rien apprendre." },
+            { "h", "Et aussi" },
+            { "li", "**AuraCore** : le nombre de nourritures dans vos sacs s'affiche enfin, toutes sortes confondues." },
+            { "li", "**Listes de choix** : le menu reste dans la fenêtre et chaque choix se lit en entier." },
+            { "li", "**MapCore** : la distance au personnage se calcule de nouveau sur la carte." },
+            { "p", "Un bug ? Signalez-le : github.com/ForeverSagaCore/SagaCore/issues" },
+        } },
         { v = "5.0.2", date = "06/12/2026", titre = "Toutes les langues, les cartes à la manette", blocs = {
             { "h", "Toute la suite dans votre langue" },
             { "li", "**Les 7 langues complètes** : allemand, espagnol, italien, russe et chinois ont maintenant tous les textes de tous les add-ons, réglages et messages compris. Près de 1 800 textes ont été ajoutés ou corrigés." },

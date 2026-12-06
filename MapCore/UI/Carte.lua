@@ -2065,7 +2065,8 @@ function page.Destinations(idCarte)
     end
     -- Distance au personnage, s'il est sur cette carte (ou son continent).
     local carteJ = CarteDuPerso()
-    local jx, jy = carteJ and PositionJoueur(carteJ)
+    local jx, jy
+    if carteJ then jx, jy = PositionJoueur(carteJ) end
     local wx, wy, wc
     if jx then wx, wy, wc = Yards(carteJ, jx, jy) end
     for _, dst in ipairs(liste) do
@@ -2507,7 +2508,8 @@ local function RendreMenu(idCarte)
     local proches = page.ServicesVisibles(idCarte or 0)
     if #proches > 0 then
         local carteJ = CarteDuPerso()
-        local jx, jy = carteJ and PositionJoueur(carteJ)
+        local jx, jy
+    if carteJ then jx, jy = PositionJoueur(carteJ) end
         local wx, wy, wc
         if jx then wx, wy, wc = Yards(carteJ, jx, jy) end
         for _, dst in ipairs(proches) do

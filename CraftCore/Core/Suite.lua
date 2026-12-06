@@ -226,7 +226,7 @@ if not _G.SagaCoreUnifieur then
     end)
 end
 
-local VERSION = 172
+local VERSION = 173
 
 local Suite = _G.CoreSuite
 if Suite and (Suite.version or 0) >= VERSION then
@@ -8651,9 +8651,29 @@ function Suite.ListeDeroulante(parent, options, lire, poser, apres, focus)
             if focus and not it.dansFocus then it.dansFocus = true focus(it) end
         end
         for i = #opts + 1, #l.items do l.items[i]:Hide() end
-        l:SetSize(d:GetWidth(), #opts * 22 + 12)
+        -- Assez large pour que chaque choix se lise en entier (jamais coupe),
+        -- jamais plus etroite que la liste.
+        local large = d:GetWidth() or 200
+        for i = 1, #opts do
+            local w = l.items[i] and l.items[i].texte and l.items[i].texte:GetStringWidth()
+            if w and w + 40 > large then large = math.min(w + 40, 520) end
+        end
+        local haut = #opts * 22 + 12
+        l:SetSize(large, haut)
         l:ClearAllPoints()
-        l:SetPoint("TOPLEFT", d, "BOTTOMLEFT", 0, -2)
+        -- Le menu reste dans la fenetre : vers le bas s'il y tient, sinon
+        -- vers le haut ; cale a droite de la liste quand il est plus large.
+        local fen = d
+        while fen:GetParent() and fen:GetParent() ~= UIParent do fen = fen:GetParent() end
+        local bas = (fen.GetBottom and fen:GetBottom()) or 0
+        local ech = (d:GetEffectiveScale() or 1) / ((fen.GetEffectiveScale and fen:GetEffectiveScale()) or 1)
+        local dBas = (d:GetBottom() or 0) * ech
+        local vers = (dBas - (haut + 2) * ech < bas) and "haut" or "bas"
+        if vers == "bas" then
+            l:SetPoint("TOPRIGHT", d, "BOTTOMRIGHT", 0, -2)
+        else
+            l:SetPoint("BOTTOMRIGHT", d, "TOPRIGHT", 0, 2)
+        end
         l:Show()
         -- La croix part de l'option en place.
         local rangActuel = 1

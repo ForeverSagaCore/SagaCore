@@ -159,7 +159,8 @@ local function ElementsDeLaPage(win)
             for _, e in ipairs(liste) do
                 local x, y = e:GetCenter()
                 for _, c in ipairs(cadres) do
-                    local l, b, w, h = c and c:IsVisible() and c:GetRect()
+                    local l, b, w, h
+                    if c and c:IsVisible() then l, b, w, h = c:GetRect() end
                     if l and x and x >= l and x <= l + w and y >= b and y <= b + h then
                         table.insert(gardes, e) break
                     end

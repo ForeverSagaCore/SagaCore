@@ -175,19 +175,87 @@ do
         if _G.C_Timer and _G.C_Timer.After then _G.C_Timer.After(1, Faire) else Faire() end
     end)
 end
--- La nourriture des sacs : tout objet qui se mange (son effet est le sort
--- « Nourriture » du jeu, dans sa langue). Rend l'objet le plus nombreux et
--- le total.
+-- Ce qui se mange. Trois preuves, la premiere qui repond suffit :
+--   1. l'effet de l'objet est un des sorts « Nourriture » du jeu (par son
+--      numero, ou par son nom dans la langue du jeu) ;
+--   2. sa description dit qu'on reste assis pendant qu'on mange (dans les
+--      sept langues du jeu) ;
+--   3. sa categorie est Nourriture et boissons, sans etre une boisson.
+-- Rien ne depend du nom d'un plat : tous les plats sont reconnus.
+local SORTS_NOURRITURE = { 433, 434, 435, 1127, 1129, 1131, 2639, 5004, 5005, 5006, 5007, 6410, 7737,
+    10256, 10257, 18229, 18230, 18231, 18232, 18233, 18234, 22731, 24005, 24707, 24800, 25660, 25695,
+    25700, 26260, 29073 }
+local MOTS_MANGER = { "while eating", "pendant que vous mangez", "während des essens", "mientras comes",
+    "mentre mangi", "во время еды", "进食" }
+local MOTS_BOIRE = { "while drinking", "pendant que vous buvez", "während des trinkens", "mientras bebes",
+    "mentre bevi", "во время питья", "喝水", "饮用" }
+local estNourriture = {}
+local nomsNourriture
+local bulle
+local function NomsNourriture()
+    if nomsNourriture then return nomsNourriture end
+    nomsNourriture = {}
+    for _, id in ipairs(SORTS_NOURRITURE) do
+        local n = D.Nom(id)
+        if n then nomsNourriture[n] = true end
+    end
+    return nomsNourriture
+end
+local function Contient(texte, mots)
+    texte = string.lower(texte or "")
+    for _, m in ipairs(mots) do if texte:find(m, 1, true) then return true end end
+    return false
+end
+-- Vrai, faux, ou nil quand le jeu n'a pas encore les donnees de l'objet.
+function D.EstNourriture(id)
+    if estNourriture[id] ~= nil then return estNourriture[id] end
+    local sortDe = (_G.C_Item and _G.C_Item.GetItemSpell) or _G.GetItemSpell
+    local okS, nomSort, idSort = false, nil, nil
+    if sortDe then okS, nomSort, idSort = pcall(sortDe, id) end
+    if okS and (idSort or nomSort) then
+        for _, s in ipairs(SORTS_NOURRITURE) do if s == idSort then estNourriture[id] = true return true end end
+        if nomSort and NomsNourriture()[nomSort] then estNourriture[id] = true return true end
+    end
+    -- La description de l'objet, lue dans une infobulle cachee.
+    if not bulle then
+        bulle = CreateFrame("GameTooltip", "AuraCoreBulleNourriture", nil, "GameTooltipTemplate")
+    end
+    local lu, mange, boit = false, false, false
+    local okB = pcall(function()
+        bulle:SetOwner(_G.WorldFrame, "ANCHOR_NONE")
+        bulle:ClearLines()
+        bulle:SetItemByID(id)
+        for i = 2, bulle:NumLines() do
+            local l = _G["AuraCoreBulleNourritureTextLeft" .. i]
+            local t = l and l:GetText()
+            if t then
+                lu = true
+                if Contient(t, MOTS_MANGER) then mange = true end
+                if Contient(t, MOTS_BOIRE) then boit = true end
+            end
+        end
+        bulle:Hide()
+    end)
+    if okB and mange then estNourriture[id] = true return true end
+    local instant = (_G.C_Item and _G.C_Item.GetItemInfoInstant) or _G.GetItemInfoInstant
+    if instant then
+        local okT, _, _, _, _, _, classe, sousClasse = pcall(instant, id)
+        if okT and classe == 0 and sousClasse == 5 and not boit then estNourriture[id] = true return true end
+    end
+    -- Pas encore lu : on redemandera au prochain releve des sacs.
+    if not lu then return nil end
+    estNourriture[id] = false
+    return false
+end
+
+-- La nourriture des sacs : l'objet le plus nombreux et le total de tout ce
+-- qui se mange, toutes cases et toutes sortes confondues.
 function D.NourritureDesSacs()
     local C = _G.C_Container
     local nbCases = (C and C.GetContainerNumSlots) or _G.GetContainerNumSlots
     local idDe = (C and C.GetContainerItemID) or _G.GetContainerItemID
-    local sortDe = (_G.C_Item and _G.C_Item.GetItemSpell) or _G.GetItemSpell
     local compteDe = (_G.C_Item and _G.C_Item.GetItemCount) or _G.GetItemCount
-    local manger = D.Nom(433)
-    local boire = D.Nom(430)
-    local instant = (_G.C_Item and _G.C_Item.GetItemInfoInstant) or _G.GetItemInfoInstant
-    if not (nbCases and idDe and sortDe and compteDe and manger) then return nil end
+    if not (nbCases and idDe and compteDe) then return nil end
     local vus, meilleur, nMeilleur, total = {}, nil, 0, 0
     for sac = 0, 4 do
         local okN, n = pcall(nbCases, sac)
@@ -195,17 +263,7 @@ function D.NourritureDesSacs()
             local okI, id = pcall(idDe, sac, case)
             if okI and id and not vus[id] then
                 vus[id] = true
-                local okS, effet = pcall(sortDe, id)
-                -- Ce qui se mange : l'effet « Nourriture » du jeu, ou tout
-                -- objet de la categorie Nourriture et boissons du jeu (les plats
-                -- qui nourrissent et donnent un bonus ont souvent un autre
-                -- effet) ; pas les boissons seules.
-                local mange = okS and effet == manger
-                if not mange and instant then
-                    local okT, _, _, _, _, _, classe, sousClasse = pcall(instant, id)
-                    mange = okT and classe == 0 and sousClasse == 5 and not (okS and boire and effet == boire)
-                end
-                if mange then
+                if D.EstNourriture(id) then
                     local okC, c = pcall(compteDe, id)
                     c = okC and tonumber(c) or 0
                     total = total + c

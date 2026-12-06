@@ -226,7 +226,7 @@ if not _G.SagaCoreUnifieur then
     end)
 end
 
-local VERSION = 172
+local VERSION = 173
 
 local Suite = _G.CoreSuite
 if Suite and (Suite.version or 0) >= VERSION then
@@ -3244,11 +3244,12 @@ end
 -- en ressort. Rien d'autre ne fait quitter le centre par surprise.
 -- ---------------------------------------------------------------------------
 Suite.zoneCentre = nil
-local function Voile(fenetre)
-    local v = fenetre.suiteVoile
-    if v then return v end
-    v = {}
-    for i = 1, 4 do
+-- Les panneaux du voile, crees a la demande (un centre en plusieurs parties
+-- en demande plus de quatre).
+local function Voile(fenetre, n)
+    local v = fenetre.suiteVoile or {}
+    fenetre.suiteVoile = v
+    for i = #v + 1, n or 4 do
         local f = CreateFrame("Frame", nil, fenetre)
         f:EnableMouse(false)
         local t = f:CreateTexture(nil, "OVERLAY")
@@ -3257,12 +3258,12 @@ local function Voile(fenetre)
         f:Hide()
         v[i] = f
     end
-    fenetre.suiteVoile = v
     return v
 end
 -- cle : l'add-on ; fenetre : sa fenetre ; zone : le cadre du centre ;
 -- oui : on entre (vrai) ou on sort (faux). Options : onglets = vrai quand
--- LT / RT servent au centre (les onglets d'origine de Mon equipement).
+-- LT / RT servent au centre (les onglets d'origine de Mon equipement) ;
+-- aussi = autres cadres qui font partie du centre (le menu d'une carte).
 function Suite.ZoneExclusive(cle, fenetre, zone, oui, options)
     if not fenetre then return end
     local v = Voile(fenetre)
@@ -3275,28 +3276,68 @@ function Suite.ZoneExclusive(cle, fenetre, zone, oui, options)
     Suite.zoneCentre = { cle = cle, fenetre = fenetre, zone = zone, onglets = options and options.onglets,
         actif = options and options.actif }
     local fl, fb, fw, fh = fenetre:GetRect()
-    local zl, zb, zw, zh = zone:GetRect()
-    if not (fl and zl) then return end
-    local k = (zone:GetEffectiveScale() or 1) / (fenetre:GetEffectiveScale() or 1)
-    zl, zb, zw, zh = zl * k, zb * k, zw * k, zh * k
+    if not fl then return end
+    -- Le centre : la zone, plus les parties qui vont avec (options.aussi, par
+    -- exemple le menu d'une carte), toutes en lumiere ; le reste sous le voile.
+    local clairs = {}
     local m = 8
-    local gauche = math.max(0, zl - m - fl)
-    local droite = math.max(0, (fl + fw) - (zl + zw + m))
-    local haut = math.max(0, (fb + fh) - (zb + zh + m))
-    local bas = math.max(0, zb - m - fb)
-    local niveau = math.min(9000, (fenetre:GetFrameLevel() or 1) + 300)
-    local function Poser(f, x, y, w, h)
-        f:ClearAllPoints()
-        f:SetPoint("BOTTOMLEFT", fenetre, "BOTTOMLEFT", x, y)
-        f:SetSize(math.max(0.1, w), math.max(0.1, h))
-        f:SetFrameStrata(fenetre:GetFrameStrata() or "MEDIUM")
-        f:SetFrameLevel(niveau)
-        f:SetShown(w > 0.5 and h > 0.5)
+    local function Ajouter(c)
+        if not (c and c.IsShown and c:IsShown()) then return end
+        local l, b, w, h = c:GetRect()
+        if not l then return end
+        local k = (c:GetEffectiveScale() or 1) / (fenetre:GetEffectiveScale() or 1)
+        l, b, w, h = l * k - fl, b * k - fb, w * k, h * k
+        table.insert(clairs, { math.max(0, l - m), math.max(0, b - m), math.min(fw, l + w + m), math.min(fh, b + h + m) })
     end
-    Poser(v[1], 0, fh - haut, fw, haut)                       -- au-dessus
-    Poser(v[2], 0, 0, fw, bas)                                -- en dessous
-    Poser(v[3], 0, bas, gauche, fh - haut - bas)              -- a gauche
-    Poser(v[4], fw - droite, bas, droite, fh - haut - bas)    -- a droite
+    Ajouter(zone)
+    for _, c in ipairs(options and options.aussi or {}) do Ajouter(c) end
+    -- Grille des bords : chaque case hors des parties claires est voilee, les
+    -- cases voisines d'une meme rangee forment un seul panneau.
+    local xs, ys = { 0, fw }, { 0, fh }
+    for _, c in ipairs(clairs) do
+        table.insert(xs, c[1]) table.insert(xs, c[3])
+        table.insert(ys, c[2]) table.insert(ys, c[4])
+    end
+    table.sort(xs) table.sort(ys)
+    local function Clair(x, y)
+        for _, c in ipairs(clairs) do
+            if x > c[1] and x < c[3] and y > c[2] and y < c[4] then return true end
+        end
+        return false
+    end
+    local panneaux = {}
+    for iy = 1, #ys - 1 do
+        local y0, y1 = ys[iy], ys[iy + 1]
+        if y1 - y0 > 0.5 then
+            local debut
+            for ix = 1, #xs - 1 do
+                local x0, x1 = xs[ix], xs[ix + 1]
+                if x1 - x0 > 0.5 then
+                    local sombre = not Clair((x0 + x1) / 2, (y0 + y1) / 2)
+                    if sombre and not debut then debut = x0 end
+                    if not sombre and debut then
+                        table.insert(panneaux, { debut, y0, x0 - debut, y1 - y0 }) debut = nil
+                    end
+                end
+            end
+            if debut then table.insert(panneaux, { debut, y0, fw - debut, y1 - y0 }) end
+        end
+    end
+    v = Voile(fenetre, #panneaux)
+    local niveau = math.min(9000, (fenetre:GetFrameLevel() or 1) + 300)
+    for i, f in ipairs(v) do
+        local p = panneaux[i]
+        if p then
+            f:ClearAllPoints()
+            f:SetPoint("BOTTOMLEFT", fenetre, "BOTTOMLEFT", p[1], p[2])
+            f:SetSize(math.max(0.1, p[3]), math.max(0.1, p[4]))
+            f:SetFrameStrata(fenetre:GetFrameStrata() or "MEDIUM")
+            f:SetFrameLevel(niveau)
+            f:Show()
+        else
+            f:Hide()
+        end
+    end
 end
 -- Les boutons qui servent au centre ; tous les autres sont sans effet tant
 -- qu'on le controle.
@@ -8610,9 +8651,29 @@ function Suite.ListeDeroulante(parent, options, lire, poser, apres, focus)
             if focus and not it.dansFocus then it.dansFocus = true focus(it) end
         end
         for i = #opts + 1, #l.items do l.items[i]:Hide() end
-        l:SetSize(d:GetWidth(), #opts * 22 + 12)
+        -- Assez large pour que chaque choix se lise en entier (jamais coupe),
+        -- jamais plus etroite que la liste.
+        local large = d:GetWidth() or 200
+        for i = 1, #opts do
+            local w = l.items[i] and l.items[i].texte and l.items[i].texte:GetStringWidth()
+            if w and w + 40 > large then large = math.min(w + 40, 520) end
+        end
+        local haut = #opts * 22 + 12
+        l:SetSize(large, haut)
         l:ClearAllPoints()
-        l:SetPoint("TOPLEFT", d, "BOTTOMLEFT", 0, -2)
+        -- Le menu reste dans la fenetre : vers le bas s'il y tient, sinon
+        -- vers le haut ; cale a droite de la liste quand il est plus large.
+        local fen = d
+        while fen:GetParent() and fen:GetParent() ~= UIParent do fen = fen:GetParent() end
+        local bas = (fen.GetBottom and fen:GetBottom()) or 0
+        local ech = (d:GetEffectiveScale() or 1) / ((fen.GetEffectiveScale and fen:GetEffectiveScale()) or 1)
+        local dBas = (d:GetBottom() or 0) * ech
+        local vers = (dBas - (haut + 2) * ech < bas) and "haut" or "bas"
+        if vers == "bas" then
+            l:SetPoint("TOPRIGHT", d, "BOTTOMRIGHT", 0, -2)
+        else
+            l:SetPoint("BOTTOMRIGHT", d, "TOPRIGHT", 0, 2)
+        end
         l:Show()
         -- La croix part de l'option en place.
         local rangActuel = 1

@@ -670,7 +670,10 @@ local function Relever()
     -- (l'assiette), pas l'image d'un plat : on la reconnait d'un coup d'oeil.
     local eN = { icone = "Interface\\Icons\\Spell_Misc_Food", actif = nom ~= nil,
         titre = T("Nourriture", "Food"), nom = nom, index = nom and indexDes[nom], conso = true }
-    local objetN, nN = D.NourritureDesSacs and D.NourritureDesSacs()
+    -- (Pas « a and f() » : en Lua, cela ne garde que la premiere valeur, et
+    -- le total etait perdu.)
+    local objetN, nN
+    if D.NourritureDesSacs then objetN, nN = D.NourritureDesSacs() end
     if objetN then
         eN.objet, eN.compte = objetN, nN
         if not eN.actif then
