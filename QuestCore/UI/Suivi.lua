@@ -1543,7 +1543,14 @@ local function RendreVueSaga(moi, index, y)
             droite = droite, couleurDroite = cd,
             iconeRonde = ICONE[e.genre == "jalon" and e.jalon.genre or "decouverte"],
             iconeGrise = not (e.fait or e.faisable or actuelle),
-            auClic = function()
+            auClic = function(_, bouton)
+                -- Clic droit sur un outil a acheter : « je l'ai deja » (achete
+                -- ailleurs, recu en quete...), l'etape passe.
+                if bouton == "RightButton" and e.genre == "jalon" and e.jalon.genre == "outil" and not e.fait then
+                    SG.Visite(cle, e.jalon.cle)
+                    suivi.Rendre()
+                    return
+                end
                 if e.genre == "decouverte" and e.faisable and not e.fait then
                     SG.Decouvrir(cle, e.decouverte.cle)
                     suivi.Rendre()

@@ -343,6 +343,7 @@ local OUTILS_EQUIVALENTS = {
     [2901] = { 756, 778, 1819, 1959, 9465, 20723 },   -- pioche de mineur
     [7005] = { 12709, 19901 },                          -- couteau a depecer
 }
+local OUTILS_VRAIS = { [2901] = true, [7005] = true, [5956] = true, [6217] = true, [6219] = true }
 local function UnExemplaire(id)
     local compter = NS.Lecture("GetItemCount")
     local ok, n = pcall(compter or function() return 0 end, id)
@@ -441,7 +442,10 @@ function saga.Jalons(p, s)
                 table.insert(liste, { cle = cleJ, genre = "outil", niveau = niveau, lieu = o, prix = o.prix, ligne = ligne,
                     rangLigne = rangLigne, sous = k,
                     texte = string.format(LL.SAGA_J_BUY, NomDeLObjet(o)),
-                    fait = Possede(o.objet) or visites[cleJ] == true })
+                    fait = Possede(o.objet) or visites[cleJ] == true
+                        -- Un vrai outil (pioche, couteau, marteau, baguette) :
+                        -- le metier qui a deja monte prouve qu'on l'a.
+                        or (OUTILS_VRAIS[o.objet] and (rang or 0) >= 2) or false })
             end
         end
     end
