@@ -858,6 +858,7 @@ L.SAGA_REMIND_MINING = "È da un po' che non estrai minerali.\n\nAttiva il rilev
 L.SAGA_REMIND_HERBS = "È da un po' che non raccogli erbe.\n\nAttiva il rilevamento : apri il libro degli incantesimi, scheda Generale, e clicca su « Rileva erbe ». Le piante appaiono allora sulla minimappa."
 L.SAGA_REMIND_SKINNING = "È da un po' che la tua scuoiatura non sale.\n\nDopo aver ucciso una bestia e averla saccheggiata, clic destro sul corpo per scuoiarla, con il coltello da scuoiatura nelle borse."
 L.SAGA_REMIND_BAGS = "Le tue borse sono piene : il prossimo bottino andrà perso.\n\nVendi gli oggetti grigi a un mercante (clic destro sull'oggetto con la finestra del mercante aperta)."
+L.SAGA_REMIND_BAGS_ALMOST = "Le tue borse sono quasi piene : solo %d spazio/i libero/i.\n\nVendi gli oggetti grigi a un mercante prima che il prossimo bottino vada perso."
 L.SAGA_REMIND_TALENT = "Hai un punto talento da assegnare.\n\nApri i talenti (tasto N) e clicca su un talento per prenderlo."
 L.SAGA_REMIND_REPAIR = "Il tuo equipaggiamento è quasi rotto.\n\nFallo riparare da un fabbro o da un mercante di armi e armature : pulsante Ripara nella sua finestra."
 L.SAGA_CHRONO = "Crono : %s"

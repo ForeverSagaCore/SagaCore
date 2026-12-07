@@ -858,6 +858,7 @@ L.SAGA_REMIND_MINING = "Ihr habt schon eine Weile kein Erz abgebaut.\n\nAktivier
 L.SAGA_REMIND_HERBS = "Ihr habt schon eine Weile keine Kräuter gesammelt.\n\nAktiviert die Suche : öffnet euer Zauberbuch, Reiter Allgemein, und klickt auf « Kräutersuche ». Die Pflanzen erscheinen dann auf der Minikarte."
 L.SAGA_REMIND_SKINNING = "Eure Kürschnerei ist schon eine Weile nicht gestiegen.\n\nNachdem ihr ein Tier getötet und geplündert habt, klickt mit rechts auf den Körper, um es zu häuten, mit dem Kürschnermesser in den Taschen."
 L.SAGA_REMIND_BAGS = "Eure Taschen sind voll : die nächste Beute geht verloren.\n\nVerkauft graue Gegenstände bei einem Händler (Rechtsklick auf den Gegenstand bei offenem Händlerfenster)."
+L.SAGA_REMIND_BAGS_ALMOST = "Eure Taschen sind fast voll : nur noch %d Platz/Plätze frei.\n\nVerkauft graue Gegenstände bei einem Händler, bevor die nächste Beute verloren geht."
 L.SAGA_REMIND_TALENT = "Ihr habt einen Talentpunkt zu verteilen.\n\nÖffnet die Talente (Taste N) und klickt auf ein Talent, um es zu nehmen."
 L.SAGA_REMIND_REPAIR = "Eure Ausrüstung ist fast kaputt.\n\nLasst sie bei einem Schmied oder Waffen- und Rüstungshändler reparieren : Knopf Reparieren in seinem Fenster."
 L.SAGA_CHRONO = "Zeit : %s"

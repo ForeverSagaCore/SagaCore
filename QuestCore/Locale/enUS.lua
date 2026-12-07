@@ -876,6 +876,7 @@ L.SAGA_REMIND_MINING = "You have not mined any ore for a while.\n\nTurn on track
 L.SAGA_REMIND_HERBS = "You have not gathered any herbs for a while.\n\nTurn on tracking : open your spellbook, General tab, and click « Find Herbs ». Plants then show on the minimap."
 L.SAGA_REMIND_SKINNING = "Your skinning has not gone up for a while.\n\nAfter killing a beast and looting it, right-click its body to skin it, with your skinning knife in your bags."
 L.SAGA_REMIND_BAGS = "Your bags are full : the next loot will be lost.\n\nSell your grey items to a vendor (right-click the item with the vendor window open)."
+L.SAGA_REMIND_BAGS_ALMOST = "Your bags are almost full : only %d slot(s) left.\n\nSell your grey items to a vendor before the next loot is lost."
 L.SAGA_REMIND_TALENT = "You have a talent point to spend.\n\nOpen the talents (N key) and click a talent to take it."
 L.SAGA_REMIND_REPAIR = "Your gear is almost broken.\n\nHave it repaired by a blacksmith or a weapon and armor vendor : Repair button in their window."
 L.SAGA_CHRONO = "Timer : %s"

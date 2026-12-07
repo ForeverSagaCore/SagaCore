@@ -858,6 +858,7 @@ L.SAGA_REMIND_MINING = "Hace un rato que no extraes mineral.\n\nActiva el rastre
 L.SAGA_REMIND_HERBS = "Hace un rato que no recoges hierbas.\n\nActiva el rastreo : abre tu libro de hechizos, pestaña General, y haz clic en « Encontrar hierbas ». Las plantas aparecen entonces en el minimapa."
 L.SAGA_REMIND_SKINNING = "Hace un rato que tu desuello no sube.\n\nTras matar una bestia y despojarla, haz clic derecho en su cuerpo para desollarla, con tu cuchillo de desollar en las bolsas."
 L.SAGA_REMIND_BAGS = "Tus bolsas están llenas : el próximo botín se perderá.\n\nVende los objetos grises a un vendedor (clic derecho en el objeto con la ventana del vendedor abierta)."
+L.SAGA_REMIND_BAGS_ALMOST = "Tus bolsas están casi llenas : solo quedan %d hueco(s).\n\nVende los objetos grises a un vendedor antes de que se pierda el próximo botín."
 L.SAGA_REMIND_TALENT = "Tienes un punto de talento por asignar.\n\nAbre los talentos (tecla N) y haz clic en un talento para tomarlo."
 L.SAGA_REMIND_REPAIR = "Tu equipo está casi roto.\n\nRepáralo con un herrero o un vendedor de armas y armaduras : botón Reparar en su ventana."
 L.SAGA_CHRONO = "Crono : %s"

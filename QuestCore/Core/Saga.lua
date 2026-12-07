@@ -1461,11 +1461,7 @@ for _, r in ipairs(RECOLTES) do
         return true
     end })
 end
--- Sacs pleins : vendre le gris chez un marchand.
-table.insert(RAPPELS, { cle = "sacs_pleins", texte = "SAGA_REMIND_BAGS", test = function()
-    local n = CasesLibres()
-    return n ~= nil and n == 0
-end })
+-- (Les sacs pleins valent pour tous les personnages : RappelSacs, plus bas.)
 -- Un point de talent qui attend.
 table.insert(RAPPELS, { cle = "talent", texte = "SAGA_REMIND_TALENT", test = function(_, s, suivi)
     local n = tonumber(Appel("UnitCharacterPoints", "player")) or 0
@@ -1516,6 +1512,26 @@ local function Rappeler()
     end
 end
 saga.Rappeler = Rappeler
+
+-- Pour tous les personnages, initiation ou non : les sacs presque pleins
+-- (deux places ou moins), pour vendre avant que le prochain butin soit
+-- perdu. Au plus toutes les dix minutes de jeu, jamais en combat, avec la
+-- meme case « Ne plus afficher ce message ».
+local SACS_PRESQUE = 2
+local dernierSacs
+local function RappelSacs()
+    if RappelsCoupes().sacs_pleins then return end
+    local inCombat = NS.Lecture("InCombatLockdown")
+    if inCombat and inCombat() then return end
+    local n = CasesLibres()
+    if n == nil or n > SACS_PRESQUE then return end
+    local maintenant = (GetTime and GetTime()) or 0
+    if dernierSacs and maintenant - dernierSacs < RAPPEL_ENCORE then return end
+    dernierSacs = maintenant
+    local texte = n == 0 and L().SAGA_REMIND_BAGS or string.format(L().SAGA_REMIND_BAGS_ALMOST, n)
+    MontrerRappel({ cle = "sacs_pleins", texte = texte })
+end
+saga.RappelSacs = RappelSacs
 
 saga.ConseilDuMoment = function(p, s)
     local e = saga.Courante(p, s)
@@ -1576,6 +1592,7 @@ do
                 if ticker then
                     ticker(30, function() pcall(Conseiller) end)
                     ticker(20, function() pcall(Rappeler) end)
+                    ticker(15, function() pcall(RappelSacs) end)
                     ticker(5, function() pcall(CompterChrono) end)
                 end
             end
