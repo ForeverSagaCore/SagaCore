@@ -1654,11 +1654,6 @@ local function RendreVueSaga(moi, index, y)
         y = y + 4
     end
 
-    -- Arreter le tutoriel (avec l'avertissement du jeu).
-    y = y + 6
-    index = index + 1
-    y = Poser(index, y, L.SAGA_STOP, { uneLigne = true, couleur = { 1, 0.4, 0.3 }, police = "GameFontNormalSmall",
-        auClic = function() SG.DemanderArret(cle) end })
     return index, y
 end
 
@@ -3141,6 +3136,8 @@ function suivi.Rendre()
             table.insert(boutons, { L.SAGA_OPEN, function()
                 if NS.fenetre and NS.fenetre.OuvrirPage then NS.fenetre.OuvrirPage("initiation") end
             end })
+            -- Arreter le tutoriel : un vrai bouton, avec sa confirmation.
+            table.insert(boutons, { L.SAGA_STOP, function() NS.saga.DemanderArret() end })
         elseif s.vue ~= "parcours" then
             -- Le bouton de l'onglet guide un objectif precis : A rendre, toutes
             -- les quetes terminees ; Quetes et Favoris, exactement les quetes
