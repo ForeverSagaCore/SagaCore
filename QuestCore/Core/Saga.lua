@@ -328,10 +328,31 @@ local function RangDeMetier(ligne)
 end
 saga.RangDeMetier = RangDeMetier
 
-local function Possede(objet)
+-- Les outils qui font le meme travail (une autre pioche, un autre couteau
+-- a depecer, un autre marteau) : achetes ailleurs, gagnes en quete, ils
+-- comptent comme l'outil prevu.
+local OUTILS_EQUIVALENTS = {
+    [2901] = { 756, 778, 1819, 1959, 9465, 20723 },   -- pioche de mineur
+    [7005] = { 12709, 19901 },                          -- couteau a depecer
+}
+local function UnExemplaire(id)
     local compter = NS.Lecture("GetItemCount")
-    local ok, n = pcall(compter or function() return 0 end, objet)
-    return ok and (tonumber(n) or 0) > 0
+    local ok, n = pcall(compter or function() return 0 end, id)
+    if ok and (tonumber(n) or 0) > 0 then return true end
+    local porte = NS.Lecture("IsEquippedItem")
+    local okE, oui = pcall(porte or function() return false end, id)
+    return okE and oui == true
+end
+local function Possede(objet)
+    if UnExemplaire(objet) then return true end
+    for _, autre in ipairs(OUTILS_EQUIVALENTS[objet] or {}) do
+        if UnExemplaire(autre) then return true end
+    end
+    -- Un objet du meme nom (une version propre au serveur, par exemple).
+    local info = NS.Lecture("GetItemInfo")
+    local okN, nom = pcall(info or function() end, objet)
+    if okN and type(nom) == "string" and nom ~= "" and UnExemplaire(nom) then return true end
+    return false
 end
 
 local function NomDeLObjet(o)

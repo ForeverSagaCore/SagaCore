@@ -2,12 +2,24 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 5005003
+local VERSION = 5005004
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
     { cle = "s5.5", titre = "5.5 : l'initiation pas à pas", periode = "07/12 au 07/12/2026", resume = "Un nouveau personnage monte du niveau 1 au niveau 13 guidé étape par étape dans toute sa zone de départ, métiers compris, avec un chrono face au temps estimé. La suite s'ouvre au fil du jeu, quand elle sert.", versions = {
+        { v = "5.5.4", date = "07/12/2026", titre = "Un suivi d'initiation plus clair, les quêtes de classe, les sacs presque pleins", blocs = {
+            { "h", "Initiation pas à pas (QuestCore, bêta)" },
+            { "li", "**Arrêter le tutoriel** est un vrai bouton en bas du suivi." },
+            { "li", "**Un suivi plus clair** : l'étape du moment et les niveaux ; les nouveautés s'annoncent à l'écran et se découvrent dans la page Initiation, avec une phrase qui explique leur rôle. Les icônes sont dans le rond du jeu." },
+            { "li", "**Un outil déjà en main compte** : une pioche, un couteau à dépecer achetés ailleurs ou portés ne sont plus demandés." },
+            { "h", "Quêtes (QuestCore)" },
+            { "li", "**Quêtes de classe** : en prenant une quête de classe, QuestCore propose de suivre toute la suite (Suites de quêtes, Quêtes de classe), pour ne rien manquer et ne pas revenir plus tard en zone de bas niveau. Le suivi reste sur l'onglet choisi." },
+            { "li", "**Sacs presque pleins** : pour tous les personnages, un rappel quand il reste deux places ou moins, avec sa case « Ne plus afficher ce message »." },
+            { "h", "Et aussi" },
+            { "li", "**AuraCore** : les sorts raciaux (Forme de pierre, Ombrefuite, Volonté des Réprouvés...) avec leur recharge, et la barre visible hors combat le temps d'une recharge." },
+            { "p", "Un bug ? Signalez-le : github.com/ForeverSagaCore/SagaCore/issues" },
+        } },
         { v = "5.5.3", date = "07/12/2026", titre = "L'initiation dans toutes les langues, plus de blocage de l'interface", blocs = {
             { "h", "Initiation pas à pas (QuestCore, bêta)" },
             { "li", "**Plus de blocage de l'interface** : les rappels et la confirmation d'arrêt s'affichent dans la fenêtre de QuestCore, plus dans celle du jeu, qui pouvait faire accuser QuestCore à tort." },

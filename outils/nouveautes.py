@@ -73,6 +73,7 @@ SERIES = [
 
 # Le titre de chaque version : ce qu'elle a apporte, en quelques mots.
 TITRES = {
+    "5.5.4": "Un suivi d'initiation plus clair, les quêtes de classe, les sacs presque pleins",
     "5.5.3": "L'initiation dans toutes les langues, plus de blocage de l'interface",
     "5.5.2": "Arrêter le tutoriel en clair, MacroCore au fil de l'initiation",
     "5.5.1": "Des rappels pendant l'initiation, le double clic dans les suivis",
