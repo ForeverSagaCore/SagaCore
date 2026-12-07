@@ -198,10 +198,18 @@ local function AvecCamping(ids, d, lignes)
     return ids
 end
 
+-- Les metiers de l'initiation : les deux choisis, les secondaires choisis,
+-- et toujours la cuisine et le secourisme (tout le monde peut les apprendre).
 function saga.LignesChoisies(s)
-    local t = {}
-    for _, l in ipairs(s and s.metiers or {}) do table.insert(t, l) end
-    for _, l in ipairs(s and s.secondaires or {}) do table.insert(t, l) end
+    local t, vus = {}, {}
+    local function Ajouter(l)
+        l = tonumber(l)
+        if l and not vus[l] then vus[l] = true table.insert(t, l) end
+    end
+    for _, l in ipairs(s and s.metiers or {}) do Ajouter(l) end
+    for _, l in ipairs(s and s.secondaires or {}) do Ajouter(l) end
+    Ajouter(185)
+    Ajouter(129)
     return t
 end
 
@@ -883,6 +891,14 @@ Calculer = function(p, s)
     for _, ch in ipairs(d.chapitres) do
         for _, code in ipairs(ch.etapes) do connues[tonumber(code:sub(2))] = true end
     end
+    -- Les quetes Camping 101 de chaque metier de l'initiation : rangees
+    -- juste apres « Apprendre ce metier » (pas parmi les quetes de la zone).
+    local campings = {}
+    for _, ligne in ipairs(saga.LignesChoisies(s)) do
+        local mt = d.metiers and d.metiers[ligne]
+        local c = mt and tonumber(mt.camping)
+        if c and not connues[c] then campings[ligne] = c connues[c] = true end
+    end
     local pc = saga.Parcours(NS.ClePersonnage())
     local ajouts = {}
     for _, id in ipairs(pc and pc.etapes or {}) do
@@ -939,10 +955,32 @@ Calculer = function(p, s)
         for _, x in ipairs(c.extras) do
             local place = #c.etapes + 1
             for k, e in ipairs(c.etapes) do
-                if e.genre == "quete" and (e.estime or e.niveau) >= x.niveau then place = k break end
+                if e.genre == "quete" and not e.camping and (e.estime or e.niveau) >= x.niveau then place = k break end
             end
             x.estime = x.niveau
             table.insert(c.etapes, place, x)
+        end
+        -- Chaque metier appris ici : sa quete Camping 101 suit aussitot son
+        -- dernier jalon (apprendre, puis l'outil a acheter).
+        for ligne, cq in pairs(campings) do
+            local apres
+            for k, e in ipairs(c.etapes) do
+                if e.genre == "jalon" and e.jalon.ligne == ligne then apres = k end
+            end
+            if apres then
+                local niveauJ = c.etapes[apres].niveau
+                for _, action in ipairs({ "P", "F", "R" }) do
+                    local fait, faisable = EtatAction(p, action, cq)
+                    if fait ~= nil then
+                        apres = apres + 1
+                        table.insert(c.etapes, apres, { cle = action .. cq, genre = "quete", action = action, id = cq,
+                            camping = ligne, niveau = tonumber(Lire("QuestDB", cq, "questLevel")) or niveauJ, estime = niveauJ,
+                            texte = string.format(LL[TEXTE_ACTION[action]], NS.ref.NomDeQuete(cq, p) or ("#" .. cq)),
+                            fait = fait, faisable = faisable })
+                    end
+                end
+                campings[ligne] = nil
+            end
         end
         c.extras = nil
         -- Sous le titre : ce que contient le chapitre (quetes et niveaux).

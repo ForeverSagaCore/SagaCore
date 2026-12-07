@@ -2,12 +2,18 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 5005004
+local VERSION = 5005005
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
     { cle = "s5.5", titre = "5.5 : l'initiation pas à pas", periode = "07/12 au 07/12/2026", resume = "Un nouveau personnage monte du niveau 1 au niveau 13 guidé étape par étape dans toute sa zone de départ, métiers compris, avec un chrono face au temps estimé. La suite s'ouvre au fil du jeu, quand elle sert.", versions = {
+        { v = "5.5.5", date = "07/12/2026", titre = "Cuisine et secourisme pour tous, Camping 101 avec chaque métier", blocs = {
+            { "h", "Initiation pas à pas (QuestCore, bêta)" },
+            { "li", "**Cuisine et secourisme pour tous** : toujours au programme, en plus des métiers choisis." },
+            { "li", "**Les quêtes Camping 101 à leur place** : chaque quête suit son métier (apprendre chez le maître, acheter l'outil, puis la quête Camping 101), au lieu d'être mêlée aux quêtes de la zone." },
+            { "p", "Un bug ? Signalez-le : github.com/ForeverSagaCore/SagaCore/issues" },
+        } },
         { v = "5.5.4", date = "07/12/2026", titre = "Un suivi d'initiation plus clair, les quêtes de classe, les sacs presque pleins", blocs = {
             { "h", "Initiation pas à pas (QuestCore, bêta)" },
             { "li", "**Arrêter le tutoriel** est un vrai bouton en bas du suivi." },
