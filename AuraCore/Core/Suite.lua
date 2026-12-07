@@ -226,7 +226,7 @@ if not _G.SagaCoreUnifieur then
     end)
 end
 
-local VERSION = 178
+local VERSION = 179
 
 local Suite = _G.CoreSuite
 if Suite and (Suite.version or 0) >= VERSION then
@@ -7524,10 +7524,16 @@ end
 
 local function Entrees()
     local liste = {}
+    -- Initiation : le panneau suit la realite, sans reglage a faire. Chaque
+    -- add-on ouvert a son bouton (il apparait des qu'il se debloque), ceux
+    -- qui ne le sont pas encore n'y sont pas ; apres l'initiation, les choix
+    -- du joueur reprennent.
+    local initiation = Suite.InitiationActive and Suite.InitiationActive()
     for _, r in ipairs(Suite.RACCOURCIS) do
-        -- Initiation : un add-on pas encore debloque n'est pas dans le panneau.
         local cache = r.addon and Suite.Verrou and Suite.Verrou(r.addon)
-        if Dispo(r) and not cache and r.cle ~= "raccourcis" and Suite.RaccourciActif("r:" .. r.cle) then
+        local actif = Suite.RaccourciActif("r:" .. r.cle)
+        if initiation and r.addon and r.cle == string.lower(r.addon) then actif = true end
+        if Dispo(r) and not cache and r.cle ~= "raccourcis" and actif then
             table.insert(liste, { nom = Suite.NomRaccourci(r), icone = "Interface\\Icons\\" .. r.icone, texte = "/sagacore " .. r.cle, famille = Suite.FamilleDe(r), genre = Suite.GenreDe(r), cle = r.cle,
                 desc = r.desc and TR(r.desc, r.descEn or r.desc) or nil })
         end

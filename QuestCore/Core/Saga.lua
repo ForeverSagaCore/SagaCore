@@ -259,19 +259,25 @@ end
 function saga.Arreter(cle)
     local s = saga.De(cle)
     if not s then return end
+    -- Le guidage de l'initiation s'arrete.
     if NS.guidage and NS.guidage.EstActif and NS.guidage.EstActif("saga", {}) then
         pcall(S().Arreter, "joueur")
     end
-    if s.uid then
-        for _, pc in ipairs(NS.parcours.Liste(cle)) do
-            if pc.uid == s.uid then NS.parcours.Supprimer(cle, pc.id) break end
-        end
-        s.uid = nil
+    -- Son trajet disparait (les quetes du journal, elles, restent).
+    for _, pc in ipairs(NS.parcours.Liste(cle) or {}) do
+        if (s.uid and pc.uid == s.uid) or pc.genre == "saga" then pcall(NS.parcours.Supprimer, cle, pc.id) end
     end
-    s.arretee, s.terminee = true, true
+    -- Tout ce que l'initiation avait note (etapes vues, nouveautes, chrono,
+    -- rappels, ouvertures) est efface : il ne reste que la trace qu'elle a
+    -- ete arretee, pour qu'elle ne revienne pas sur ce personnage.
+    Base().sagas[cle] = { arretee = true, terminee = true, mode = s.mode, zone = s.zone, race = s.race, classe = s.classe }
+    saga.Oublier()
+    -- Toute la suite s'ouvre, tout de suite (colonnes, menus, raccourcis).
     if S() and S().RafraichirVerrous then pcall(S().RafraichirVerrous) end
+    if S() and S().RafraichirRaccourcis then pcall(S().RafraichirRaccourcis) end
     saga.Rafraichir()
     if NS.fenetre and NS.fenetre.Rendre then pcall(NS.fenetre.Rendre) end
+    if NS.Dire then NS.Dire(L().SAGA_STOPPED) end
 end
 
 -- La demande avant d'arreter (fenetre du jeu, comme partout dans le jeu).

@@ -2,12 +2,19 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 5005001
+local VERSION = 5005002
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
     { cle = "s5.5", titre = "5.5 : l'initiation pas à pas", periode = "07/12 au 07/12/2026", resume = "Un nouveau personnage monte du niveau 1 au niveau 13 guidé étape par étape dans toute sa zone de départ, métiers compris, avec un chrono face au temps estimé. La suite s'ouvre au fil du jeu, quand elle sert.", versions = {
+        { v = "5.5.2", date = "07/12/2026", titre = "Arrêter le tutoriel en clair, MacroCore au fil de l'initiation", blocs = {
+            { "h", "Initiation pas à pas (QuestCore, bêta)" },
+            { "li", "**Arrêter le tutoriel** explique clairement ce qui se passe : l'onglet Initiation, son guidage, son trajet, le chrono et les rappels sont supprimés ; vos quêtes en cours et à rendre restent, vos fabrications aussi ; toute la suite devient visible et accessible tout de suite." },
+            { "li", "**MacroCore suit l'initiation** : chaque add-on ouvert y a son bouton dès qu'il se débloque, sans rien régler, et ceux qui ne le sont pas encore n'y sont pas." },
+            { "li", "**L'accueil** le dit : mieux qu'un tutoriel à lire, une expérience interactive." },
+            { "p", "Un bug ? Signalez-le : github.com/ForeverSagaCore/SagaCore/issues" },
+        } },
         { v = "5.5.1", date = "07/12/2026", titre = "Des rappels pendant l'initiation, le double clic dans les suivis", blocs = {
             { "h", "Initiation pas à pas (QuestCore, bêta)" },
             { "li", "**Des rappels au bon moment** : un métier de récolte qui ne monte pas depuis dix minutes (la détection des gisements ou des herbes est-elle active ?), des sacs pleins, un point de talent à placer, un équipement presque cassé. Chaque rappel a sa case « Ne plus afficher ce message »." },

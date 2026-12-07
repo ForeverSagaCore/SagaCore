@@ -73,6 +73,7 @@ SERIES = [
 
 # Le titre de chaque version : ce qu'elle a apporte, en quelques mots.
 TITRES = {
+    "5.5.2": "Arrêter le tutoriel en clair, MacroCore au fil de l'initiation",
     "5.5.1": "Des rappels pendant l'initiation, le double clic dans les suivis",
     "5.5.0": "L'initiation pas à pas, la suite qui s'ouvre quand elle sert",
     "1.0.0": "Première version de la suite complète",
