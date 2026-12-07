@@ -791,8 +791,10 @@ local function MontrerQuestion() end
 local function Repondre(oui)
     if NS.Trace then NS.Trace("reponse : " .. (oui and "oui" or "non")) end
     local q = question and question.courante
+    local coche = question and question.case and question.case:IsShown() and question.case:GetChecked() and true or false
     if question then question.courante = nil question:Hide() end
     local function Suite()
+        if q and q.surCase then pcall(q.surCase, coche) end
         if q and oui and q.oui then pcall(q.oui) end
         if #enAttente > 0 then MontrerQuestion(table.remove(enAttente, 1)) end
     end
@@ -833,6 +835,19 @@ MontrerQuestion = function(q)
         end
         question.oui = Bouton(_G.YES or "Oui", true, -1)
         question.non = Bouton(_G.NO or "Non", false, 1)
+        -- La case « Ne plus afficher ce message » (rappels), au-dessus des boutons.
+        local okC, c = pcall(CreateFrame, "CheckButton", "QuestCoreQuestionCase", question, "UICheckButtonTemplate")
+        if okC and c then
+            c:SetSize(24, 24)
+            c:SetPoint("BOTTOMLEFT", question, "BOTTOMLEFT", 14, 38)
+            c.libelle = _G.QuestCoreQuestionCaseText or c.text
+            if not c.libelle then
+                c.libelle = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                c.libelle:SetPoint("LEFT", c, "RIGHT", 2, 0)
+            end
+            c:Hide()
+            question.case = c
+        end
         -- A la manette : A pour Oui, B pour Non, tant que la question est la.
         if question.EnableGamePadButton then
             question:SetScript("OnGamePadButtonDown", function(_, bouton)
@@ -851,21 +866,59 @@ MontrerQuestion = function(q)
         local ok, g = pcall(NS.manette.Glyphe, t, 13)
         return ok and g and (g .. " ") or ""
     end
-    question.oui:SetText(Touche("PAD1") .. (_G.YES or "Oui"))
-    question.non:SetText(Touche("PAD2") .. (_G.NO or "Non"))
+    -- Libelles au choix (Arreter / Continuer...), ou un seul bouton (OK).
+    question.oui:SetText(Touche("PAD1") .. (q.libOui or _G.YES or "Oui"))
+    question.non:SetText(Touche("PAD2") .. (q.libNon or _G.NO or "Non"))
+    question.oui:ClearAllPoints()
+    if q.seul then
+        question.non:Hide()
+        question.oui:SetPoint("BOTTOM", question, "BOTTOM", 0, 10)
+    else
+        question.non:Show()
+        question.oui:SetPoint("BOTTOM", question, "BOTTOM", -62, 10)
+    end
+    local larg = math.max(110, math.max(question.oui:GetFontString() and question.oui:GetFontString():GetStringWidth() or 0,
+        question.non:GetFontString() and question.non:GetFontString():GetStringWidth() or 0) + 24)
+    question.oui:SetWidth(larg)
+    question.non:SetWidth(larg)
+    if not q.seul then
+        question.oui:ClearAllPoints()
+        question.oui:SetPoint("BOTTOMRIGHT", question, "BOTTOM", -4, 10)
+        question.non:ClearAllPoints()
+        question.non:SetPoint("BOTTOMLEFT", question, "BOTTOM", 4, 10)
+    end
+    question:SetWidth(q.large and 460 or 380)
     question.courante = q
     question.texte:SetText(q.texte)
-    question:SetHeight(math.max(70, (question.texte:GetStringHeight() or 30) + 52))
+    local bas = 52
+    if question.case then
+        if q.case then
+            question.case:SetChecked(false)
+            question.case.libelle:SetText(q.case)
+            question.case:Show()
+            bas = bas + 28
+        else
+            question.case:Hide()
+        end
+    end
+    question:SetHeight(math.max(70, (question.texte:GetStringHeight() or 30) + bas))
     question:Show()
 end
-local function Demander(texte, oui)
+local function Demander(texte, oui, options)
+    local q = { texte = texte, oui = oui }
+    for k, v in pairs(type(options) == "table" and options or {}) do q[k] = v end
     if question and question.courante then
-        table.insert(enAttente, { texte = texte, oui = oui })
+        table.insert(enAttente, q)
     else
-        MontrerQuestion({ texte = texte, oui = oui })
+        MontrerQuestion(q)
     end
 end
 suivi.Demander = Demander
+-- Un message a lire (un seul bouton OK), avec au besoin la case « Ne plus
+-- afficher ce message » : surCase(coche) dit si elle a ete cochee.
+function suivi.Informer(texte, case, surCase)
+    Demander(texte, nil, { seul = true, libOui = _G.OKAY or "OK", case = case, surCase = surCase })
+end
 
 function suivi.PoserFavori(id, oui)
     Favoris()[id] = oui and true or nil

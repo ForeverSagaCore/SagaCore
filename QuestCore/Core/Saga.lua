@@ -284,14 +284,12 @@ end
 function saga.DemanderArret(cle)
     cle = cle or (NS.ClePersonnage and NS.ClePersonnage())
     if not (cle and saga.De(cle)) then return end
-    if not _G.StaticPopupDialogs then return saga.Arreter(cle) end
-    _G.StaticPopupDialogs["QUESTCORE_SAGA_ARRET"] = {
-        text = L().SAGA_STOP_ASK, button1 = L().SAGA_STOP_YES, button2 = L().SAGA_STOP_NO,
-        OnAccept = function(_, data) saga.Arreter(data) end,
-        timeout = 0, whileDead = true, hideOnEscape = true, showAlert = true, preferredIndex = 3,
-    }
-    local d = _G.StaticPopup_Show and _G.StaticPopup_Show("QUESTCORE_SAGA_ARRET")
-    if d then d.data = cle end
+    -- La question de QuestCore (jamais la fenetre systeme du jeu, qu'un
+    -- add-on ne doit pas toucher).
+    if NS.suivi and NS.suivi.Demander then
+        NS.suivi.Demander(L().SAGA_STOP_ASK, function() saga.Arreter(cle) end,
+            { libOui = L().SAGA_STOP_YES, libNon = L().SAGA_STOP_NO, large = true })
+    end
 end
 
 function saga.Parcours(cle)
@@ -1485,44 +1483,14 @@ local function RappelsCoupes()
     return db.sagaRappelsOff
 end
 
--- La fenetre du rappel : celle du jeu, avec la case « Ne plus afficher ».
-local caseRappel
+-- La fenetre du rappel : la question de QuestCore (jamais la fenetre
+-- systeme du jeu), un bouton OK et la case « Ne plus afficher ce message ».
 local function MontrerRappel(r)
-    if not _G.StaticPopupDialogs then return Annoncer(L()[r.texte] or r.texte, 1, 0.5, 0.25) end
-    _G.StaticPopupDialogs["QUESTCORE_SAGA_RAPPEL"] = {
-        text = "%s", button1 = _G.OKAY or "OK",
-        OnShow = function(self)
-            if not caseRappel then
-                local cree = NS.Lecture("CreateFrame")
-                caseRappel = cree and cree("CheckButton", "QuestCoreSagaRappelCase", nil, "UICheckButtonTemplate")
-                if caseRappel then
-                    caseRappel.texte = _G.QuestCoreSagaRappelCaseText or caseRappel.text
-                end
-            end
-            if not caseRappel then return end
-            caseRappel:SetParent(self)
-            caseRappel:ClearAllPoints()
-            caseRappel:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 22, 44)
-            caseRappel:SetChecked(false)
-            if caseRappel.texte then caseRappel.texte:SetText(L().SAGA_REMIND_NEVER) end
-            caseRappel.cle = self.data
-            caseRappel:SetFrameLevel(self:GetFrameLevel() + 2)
-            caseRappel:Show()
-            self:SetHeight(self:GetHeight() + 30)
-        end,
-        OnHide = function()
-            if caseRappel then
-                if caseRappel:GetChecked() and caseRappel.cle then RappelsCoupes()[caseRappel.cle] = true end
-                caseRappel:Hide()
-            end
-        end,
-        timeout = 0, whileDead = true, hideOnEscape = true, showAlert = true, preferredIndex = 3,
-    }
-    local d = _G.StaticPopup_Show and _G.StaticPopup_Show("QUESTCORE_SAGA_RAPPEL", L()[r.texte] or r.texte)
-    if d then
-        d.data = r.cle
-        if caseRappel then caseRappel.cle = r.cle end
-    end
+    local texte = L()[r.texte] or r.texte
+    if not (NS.suivi and NS.suivi.Informer) then return Annoncer(texte, 1, 0.5, 0.25) end
+    NS.suivi.Informer(texte, L().SAGA_REMIND_NEVER, function(coche)
+        if coche then RappelsCoupes()[r.cle] = true end
+    end)
 end
 
 local function Rappeler()
