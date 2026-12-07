@@ -652,7 +652,7 @@ local DEBLOCAGES = {
     { cle = "niveau", niveau = 2, addon = "QuestCore", page = "niveau", texte = "SAGA_D_NEXTLEVEL", action = OuvrirPage("niveau"),
       debloque = function(p) return Niveau(p) >= 2 end },
     { cle = "classe", niveau = 4, addon = "QuestCore", page = "classe", texte = "SAGA_D_CLASS", action = OuvrirPage("classe"),
-      debloque = function(p) return Onglet(p, "classe") end },
+      debloque = function(p, s) return Signe(s, "queteClasse") ~= nil or Onglet(p, "classe") end },
     { cle = "metiers", niveau = 5, addon = "QuestCore", page = "metiers", texte = "SAGA_D_PROFS", action = OuvrirPage("metiers"),
       debloque = function() return #Metiers() > 0 end },
     { cle = "communes", niveau = 6, addon = "QuestCore", page = "communes", texte = "SAGA_D_ALTS", action = OuvrirPage("communes"),
@@ -686,12 +686,12 @@ local DEBLOCAGES = {
       debloque = function(p) return Niveau(p) >= 6 end },
     -- ClassCore : au premier maitre de classe, a la premiere quete de classe.
     { cle = "classecore", niveau = 2, addon = "ClassCore", texte = "SAGA_D_CLASSCORE", action = OuvrirAddon("ClassCore"),
-      debloque = function(p, s) return Signe(s, "maitre") ~= nil or Onglet(p, "classe")
+      debloque = function(p, s) return Signe(s, "maitre") ~= nil or Signe(s, "queteClasse") ~= nil or Onglet(p, "classe")
           or (tonumber(Appel("UnitCharacterPoints", "player")) or 0) > 0 end },
     { cle = "classe_sorts", niveau = 2, addon = "ClassCore", page = "sorts", texte = "SAGA_D_CL_SPELLS",
       debloque = function(_, s) return Signe(s, "maitre") ~= nil end },
     { cle = "classe_quetes", niveau = 4, addon = "ClassCore", page = "quetes", texte = "SAGA_D_CL_QUESTS",
-      debloque = function(p) return Onglet(p, "classe") end },
+      debloque = function(p, s) return Signe(s, "queteClasse") ~= nil or Onglet(p, "classe") end },
     { cle = "classe_talents", niveau = 10, addon = "ClassCore", page = "talents", texte = "SAGA_D_CL_TALENTS",
       debloque = function(p) return (tonumber(Appel("UnitCharacterPoints", "player")) or 0) > 0 or Niveau(p) >= 10 end },
     { cle = "classe_objets", niveau = 10, addon = "ClassCore", page = "objets", texte = "SAGA_D_CL_ITEMS",
@@ -1519,6 +1519,49 @@ saga.Rappeler = Rappeler
 -- meme case « Ne plus afficher ce message ».
 local SACS_PRESQUE = 2
 local dernierSacs
+-- Une quete de classe prise (la premiere, ou une suite oubliee) : dire
+-- qu'elle fait partie des quetes de la classe, ou en suivre toute la suite,
+-- et proposer de la suivre (onglet Suites de quetes, Classe), pour ne rien
+-- manquer et ne pas revenir plus tard en zone de bas niveau. Une fois par
+-- suite, rien si la classe est deja suivie ; case « Ne plus afficher ».
+local function SuiteDeClasse(id)
+    local api = _G.ClassCoreAPI
+    if not (id and api and api.QuetesDeClasse) then return nil end
+    local ok, chaines = pcall(api.QuetesDeClasse)
+    if not ok or type(chaines) ~= "table" then return nil end
+    for _, c in ipairs(chaines) do
+        for _, q in ipairs(type(c.ids) == "table" and c.ids or {}) do
+            if tonumber(q) == id then return c end
+        end
+    end
+    return nil
+end
+local function QueteDeClasse(id)
+    id = tonumber(id)
+    local c = SuiteDeClasse(id)
+    if not c then return end
+    local p, cle = Moi()
+    local s = cle and saga.De(cle)
+    if s and not s.terminee then NoterSigne(s, "queteClasse") end
+    local CM = NS.classeMetiers
+    if (CM and CM.Suivi and CM.Suivi("classe")) or RappelsCoupes().quete_classe then return end
+    local db = Base()
+    db.sagaSuitesVues = type(db.sagaSuitesVues) == "table" and db.sagaSuitesVues or {}
+    local marque = tostring(cle) .. ":" .. tostring(c.cle or id)
+    if db.sagaSuitesVues[marque] then return end
+    db.sagaSuitesVues[marque] = true
+    local nom = NS.ref.NomDeQuete(id, p) or c.titre or ("#" .. id)
+    local LL = L()
+    local texte = string.format(LL.SAGA_CLASS_QUEST, nom, LL.TRACK_SIDE_CHAINS, LL.PERM_CLASS, LL.TRACK_SIDE_CHAINS, LL.PERM_CLASS)
+    if not (NS.suivi and NS.suivi.Demander) then return Annoncer(texte, 1, 0.82, 0) end
+    NS.suivi.Demander(texte, function()
+        if CM and CM.Suivre then pcall(CM.Suivre, "classe", true) end
+        if NS.suivi.MontrerSuites then pcall(NS.suivi.MontrerSuites, "classe") end
+    end, { libOui = L().SAGA_CLASS_FOLLOW, libNon = L().SAGA_CLASS_LATER, large = true,
+        case = L().SAGA_REMIND_NEVER, surCase = function(coche) if coche then RappelsCoupes().quete_classe = true end end })
+end
+saga.QueteDeClasse = QueteDeClasse
+
 local function RappelSacs()
     if RappelsCoupes().sacs_pleins then return end
     local inCombat = NS.Lecture("InCombatLockdown")
@@ -1581,7 +1624,13 @@ do
         end
         if apres then apres(tard or 1, Faire) else Faire() end
     end
-    f:SetScript("OnEvent", function(_, e, a1)
+    f:SetScript("OnEvent", function(_, e, a1, a2)
+        if e == "QUEST_ACCEPTED" then
+            -- Classic : (index du journal, id) ; ailleurs : (id).
+            local id = tonumber(a2) or tonumber(a1)
+            local apresQ = NS.Lecture("C_Timer.After")
+            if apresQ then apresQ(1, function() pcall(QueteDeClasse, id) end) else pcall(QueteDeClasse, id) end
+        end
         if e == "UNIT_AURA" and a1 ~= "player" then return end
         if e == "UNIT_PET" and a1 ~= "player" then return end
         if e == "PLAYER_LOGIN" then

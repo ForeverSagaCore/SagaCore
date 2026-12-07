@@ -4351,6 +4351,22 @@ function suivi.MontrerSaga()
     suivi.Rendre()
 end
 
+-- Montrer les suites de quetes dans le suivi (onglet lateral Suites de
+-- quetes, onglet rond voulu : classe, metiers, remarquables).
+function suivi.MontrerSuites(categorie)
+    if not cadre then Construire() end
+    local s = Reglages()
+    s.vuePerso = nil
+    if s.vue ~= "parcours" and s.vue ~= "pvp" then s.vueAvantItineraire = s.vue end
+    s.vue = "parcours"
+    s.routeCategorie = categorie or "classe"
+    s.derniereSuite = s.routeCategorie
+    s.replie = nil
+    s.afficher = true
+    cadre:Show()
+    suivi.Rendre()
+end
+
 -- Montrer un parcours dans le suivi : onglet Parcours, ce parcours deplie.
 function suivi.MontrerParcours(idParcours)
     if not cadre then Construire() end
