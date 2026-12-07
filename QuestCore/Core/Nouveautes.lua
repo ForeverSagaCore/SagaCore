@@ -2,12 +2,20 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 5005002
+local VERSION = 5005003
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
     { cle = "s5.5", titre = "5.5 : l'initiation pas à pas", periode = "07/12 au 07/12/2026", resume = "Un nouveau personnage monte du niveau 1 au niveau 13 guidé étape par étape dans toute sa zone de départ, métiers compris, avec un chrono face au temps estimé. La suite s'ouvre au fil du jeu, quand elle sert.", versions = {
+        { v = "5.5.3", date = "07/12/2026", titre = "L'initiation dans toutes les langues, plus de blocage de l'interface", blocs = {
+            { "h", "Initiation pas à pas (QuestCore, bêta)" },
+            { "li", "**Plus de blocage de l'interface** : les rappels et la confirmation d'arrêt s'affichent dans la fenêtre de QuestCore, plus dans celle du jeu, qui pouvait faire accuser QuestCore à tort." },
+            { "li", "**Toutes les langues** : titres des chapitres, accueil de chaque zone de départ et conseils, avec les noms officiels des lieux." },
+            { "h", "Et aussi" },
+            { "li", "**CraftCore** : dans Mes fabrications, le compte de chaque étape est aligné à droite avec le pourcentage, plus jamais caché." },
+            { "p", "Un bug ? Signalez-le : github.com/ForeverSagaCore/SagaCore/issues" },
+        } },
         { v = "5.5.2", date = "07/12/2026", titre = "Arrêter le tutoriel en clair, MacroCore au fil de l'initiation", blocs = {
             { "h", "Initiation pas à pas (QuestCore, bêta)" },
             { "li", "**Arrêter le tutoriel** explique clairement ce qui se passe : l'onglet Initiation, son guidage, son trajet, le chrono et les rappels sont supprimés ; vos quêtes en cours et à rendre restent, vos fabrications aussi ; toute la suite devient visible et accessible tout de suite." },
