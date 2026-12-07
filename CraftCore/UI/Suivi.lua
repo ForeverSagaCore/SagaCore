@@ -825,6 +825,14 @@ local function Construire()
             NS.base.ReglagesGeneraux().vueRecolte = cle
             suivi.Dessiner()
         end)
+        -- Double clic : l'onglet s'ouvre dans la fenetre de CraftCore.
+        b:SetScript("OnDoubleClick", function()
+            NS.base.ReglagesGeneraux().vueRecolte = cle
+            suivi.Dessiner()
+            if NS.ecran and NS.ecran.Montrer then
+                pcall(NS.ecran.Montrer, cle == "fabrications" and "projets" or cle)
+            end
+        end)
         cadre.vues[cle] = b
     end
     local filetHaut = cadre:CreateTexture(nil, "ARTWORK")
@@ -2133,6 +2141,12 @@ local function DessinerObjectifs(y, objectifs, vue)
             replies[cleG] = not replies[cleG] or nil
             suivi.Dessiner()
         end)
+        -- Double clic : la categorie s'ouvre dans la fenetre de CraftCore
+        -- (les deux clics simples se sont annules : rien ne bouge ici).
+        local PAGE_DU_GROUPE = { commandes = "commandes", caisses = "caisses", rangs = "progression", plans = "progression" }
+        e:SetScript("OnDoubleClick", function()
+            if NS.ecran and NS.ecran.Montrer then pcall(NS.ecran.Montrer, PAGE_DU_GROUPE[cleG] or "projets") end
+        end)
         y = y + 24
         if not replie then
             for _, o in ipairs(gr.liste) do
@@ -2166,6 +2180,11 @@ local function DessinerObjectifs(y, objectifs, vue)
                 b:SetScript("OnClick", function()
                     ouverts[cle] = not ouverts[cle] or nil
                     suivi.Dessiner()
+                end)
+                -- Double clic : l'objectif s'ouvre dans la fenetre de CraftCore.
+                local objD2 = o
+                b:SetScript("OnDoubleClick", function()
+                    if NS.ecran and NS.ecran.MontrerObjectif then pcall(NS.ecran.MontrerObjectif, objD2) end
                 end)
                 -- Au survol : une infobulle collee a droite du suivi, avec la
                 -- prochaine etape et ce qui manque encore dans les sacs (et ou

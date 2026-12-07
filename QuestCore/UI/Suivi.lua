@@ -613,7 +613,18 @@ local function Poser(index, y, texte, options)
     local hauteur = math.max(12, (l.texte:GetStringHeight() or 12))
     l:SetHeight(hauteur)
     l:SetScript("OnClick", NS.lien and NS.lien.Envelopper(options.auClic) or options.auClic)
-    l:EnableMouse(options.auClic ~= nil)
+    -- Double clic : l'element s'ouvre dans la fenetre de QuestCore (une
+    -- quete sur sa fiche, une zone sur ses quetes en cours). Les deux clics
+    -- simples qui le precedent s'annulent (deplier puis replier).
+    local double = options.auDoubleClic
+    if not double and options.idQuete and NS.fenetre and NS.fenetre.OuvrirQuete then
+        local idD = options.idQuete
+        double = function() NS.fenetre.OuvrirQuete(NS.ClePersonnage(), idD) end
+    elseif not double and options.zone and NS.fenetre and NS.fenetre.OuvrirPage then
+        double = function() NS.fenetre.OuvrirPage("quetes") end
+    end
+    l:SetScript("OnDoubleClick", double)
+    l:EnableMouse(options.auClic ~= nil or double ~= nil)
     -- Manette : de titre de quete en titre de quete (et les zones, pour les
     -- deplier) ; seuls les titres de quete s'allument.
     l.pasPilote = not (options.titre or options.zone)
@@ -1693,6 +1704,19 @@ local function OngletVue(cle, icone, nom, aide)
             s.vue = (s.vueAvantItineraire == "favoris") and "favoris" or "quetes"
         end
         suivi.Rendre()
+    end)
+    -- Double clic : l'onglet lateral s'ouvre dans sa fenetre (QuestCore pour
+    -- les quetes, l'itineraire et les suites ; PvPCore pour le JcJ).
+    b:SetScript("OnDoubleClick", function(self)
+        local F = NS.fenetre
+        if self.cle == "pvp" then
+            local S = _G.CoreSuite
+            if S and S.Ouvrir then pcall(S.Ouvrir, "PvPCore") end
+        elseif F and F.OuvrirPage then
+            if self.cle == "itineraire" then F.OuvrirPage("parcours")
+            elseif self.cle == "suites" then F.OuvrirPage(Reglages().routeCategorie or "classe")
+            else F.OuvrirPage("quetes") end
+        end
     end)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
@@ -3985,6 +4009,12 @@ local function Construire()
                 NS.base.PoserFiltreARendre(cle == "rendre")
             end
         end)
+        -- Double clic : l'onglet s'ouvre dans la fenetre de QuestCore.
+        b:SetScript("OnDoubleClick", function()
+            if NS.fenetre and NS.fenetre.OuvrirPage then
+                NS.fenetre.OuvrirPage(cle == "saga" and "initiation" or cle)
+            end
+        end)
         b.vue = cle
         cadre.vues[cle] = b
     end
@@ -4008,6 +4038,11 @@ local function Construire()
         b:SetScript("OnClick", function()
             Reglages().routeCategorie = cle
             suivi.Rendre()
+        end)
+        b:SetScript("OnDoubleClick", function()
+            if NS.fenetre and NS.fenetre.OuvrirPage then
+                NS.fenetre.OuvrirPage(cle == "divers" and "parcours" or cle)
+            end
         end)
         b:Hide()
         cadre.vuesRoute[cle] = b

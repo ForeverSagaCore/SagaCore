@@ -1394,6 +1394,155 @@ local function Conseiller()
     elseif j.genre == "foyer" then texte = saga.Conseil("foyer") end
     Annoncer(texte or j.texte, 1, 0.5, 0.25)
 end
+-- ---------------------------------------------------------------------------
+-- Les rappels : de petits oublis de debutant, reperes au bon moment, dits
+-- dans une fenetre du jeu avec une case « Ne plus afficher ce message »
+-- (pour tout le compte). Chacun revient au plus toutes les dix minutes tant
+-- que la situation dure. Lecture seule, aucune action protegee.
+-- ---------------------------------------------------------------------------
+local RAPPEL_APRES = 600     -- secondes de jeu sans progres avant un rappel
+local RAPPEL_ENCORE = 600    -- puis au plus une fois toutes les dix minutes
+
+local function Rang(ligne)
+    for _, m in ipairs(Metiers()) do if m.ligne == ligne then return m.rang or 0 end end
+    return nil
+end
+-- La detection active (pistage du jeu) : sa texture, en minuscules.
+local function Detection()
+    local f = NS.Lecture("GetTrackingTexture")
+    local ok, t = pcall(function() return f and f() end)
+    return ok and type(t) == "string" and string.lower(t) or (ok and t) or nil
+end
+local function CasesLibres()
+    local C = _G.C_Container
+    local libres = (C and C.GetContainerNumFreeSlots) or _G.GetContainerNumFreeSlots
+    if not libres then return nil end
+    local n = 0
+    for sac = 0, 4 do
+        local ok, l = pcall(libres, sac)
+        n = n + ((ok and tonumber(l)) or 0)
+    end
+    return n
+end
+local function UsureBasse()
+    local f = NS.Lecture("GetInventoryItemDurability")
+    if not f then return false end
+    for slot = 1, 18 do
+        local ok, cur, max = pcall(f, slot)
+        if ok and tonumber(cur) and tonumber(max) and max > 0 and cur / max <= 0.2 then return true end
+    end
+    return false
+end
+
+-- Un metier de recolte appris qui ne monte pas : la detection oubliee ?
+-- (minage 186 : Decouverte de gisements, herboristerie 182 : Decouverte
+-- d'herbes ; le depecage 393 n'a pas de detection, juste un geste a savoir).
+local RECOLTES = {
+    { cle = "detection_minage", ligne = 186, texte = "SAGA_REMIND_MINING", trace = "earthquake", traceId = 136025 },
+    { cle = "detection_herbes", ligne = 182, texte = "SAGA_REMIND_HERBS", trace = "flower", traceId = 133939 },
+    { cle = "depecage", ligne = 393, texte = "SAGA_REMIND_SKINNING" },
+}
+local RAPPELS = {}
+for _, r in ipairs(RECOLTES) do
+    table.insert(RAPPELS, { cle = r.cle, texte = r.texte, test = function(p, s, suivi)
+        local rang = Rang(r.ligne)
+        if not rang then suivi[r.cle] = nil return false end
+        local t = suivi[r.cle]
+        -- Un point gagne : le compte repart.
+        if not t or rang > (t.rang or 0) then suivi[r.cle] = { rang = rang, depuis = s.chrono or 0 } return false end
+        if (s.chrono or 0) - t.depuis < RAPPEL_APRES then return false end
+        -- La bonne detection deja active : rien a rappeler.
+        local d = r.trace and Detection()
+        if r.trace and ((type(d) == "string" and d:find(r.trace, 1, true)) or d == r.traceId) then return false end
+        return true
+    end })
+end
+-- Sacs pleins : vendre le gris chez un marchand.
+table.insert(RAPPELS, { cle = "sacs_pleins", texte = "SAGA_REMIND_BAGS", test = function()
+    local n = CasesLibres()
+    return n ~= nil and n == 0
+end })
+-- Un point de talent qui attend.
+table.insert(RAPPELS, { cle = "talent", texte = "SAGA_REMIND_TALENT", test = function(_, s, suivi)
+    local n = tonumber(Appel("UnitCharacterPoints", "player")) or 0
+    if n <= 0 then suivi.talent = nil return false end
+    suivi.talent = suivi.talent or { depuis = s.chrono or 0 }
+    return (s.chrono or 0) - suivi.talent.depuis >= 120
+end })
+-- Equipement presque casse : reparer.
+table.insert(RAPPELS, { cle = "usure", texte = "SAGA_REMIND_REPAIR", test = function() return UsureBasse() end })
+saga.RAPPELS = RAPPELS
+
+local function RappelsCoupes()
+    local db = Base()
+    db.sagaRappelsOff = type(db.sagaRappelsOff) == "table" and db.sagaRappelsOff or {}
+    return db.sagaRappelsOff
+end
+
+-- La fenetre du rappel : celle du jeu, avec la case « Ne plus afficher ».
+local caseRappel
+local function MontrerRappel(r)
+    if not _G.StaticPopupDialogs then return Annoncer(L()[r.texte] or r.texte, 1, 0.5, 0.25) end
+    _G.StaticPopupDialogs["QUESTCORE_SAGA_RAPPEL"] = {
+        text = "%s", button1 = _G.OKAY or "OK",
+        OnShow = function(self)
+            if not caseRappel then
+                local cree = NS.Lecture("CreateFrame")
+                caseRappel = cree and cree("CheckButton", "QuestCoreSagaRappelCase", nil, "UICheckButtonTemplate")
+                if caseRappel then
+                    caseRappel.texte = _G.QuestCoreSagaRappelCaseText or caseRappel.text
+                end
+            end
+            if not caseRappel then return end
+            caseRappel:SetParent(self)
+            caseRappel:ClearAllPoints()
+            caseRappel:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 22, 44)
+            caseRappel:SetChecked(false)
+            if caseRappel.texte then caseRappel.texte:SetText(L().SAGA_REMIND_NEVER) end
+            caseRappel.cle = self.data
+            caseRappel:SetFrameLevel(self:GetFrameLevel() + 2)
+            caseRappel:Show()
+            self:SetHeight(self:GetHeight() + 30)
+        end,
+        OnHide = function()
+            if caseRappel then
+                if caseRappel:GetChecked() and caseRappel.cle then RappelsCoupes()[caseRappel.cle] = true end
+                caseRappel:Hide()
+            end
+        end,
+        timeout = 0, whileDead = true, hideOnEscape = true, showAlert = true, preferredIndex = 3,
+    }
+    local d = _G.StaticPopup_Show and _G.StaticPopup_Show("QUESTCORE_SAGA_RAPPEL", L()[r.texte] or r.texte)
+    if d then
+        d.data = r.cle
+        if caseRappel then caseRappel.cle = r.cle end
+    end
+end
+
+local function Rappeler()
+    local p, cle = Moi()
+    local s = cle and saga.De(cle)
+    if not (p and s and saga.EnCours(cle, p)) then return end
+    local inCombat = NS.Lecture("InCombatLockdown")
+    if inCombat and inCombat() then return end
+    s.rappels = type(s.rappels) == "table" and s.rappels or {}
+    local suivi = s.rappels
+    suivi.vus = type(suivi.vus) == "table" and suivi.vus or {}
+    local coupes = RappelsCoupes()
+    for _, r in ipairs(RAPPELS) do
+        local ok, oui = pcall(r.test, p, s, suivi)
+        if ok and oui and not coupes[r.cle] then
+            local vu = suivi.vus[r.cle]
+            if not vu or (s.chrono or 0) - vu >= RAPPEL_ENCORE then
+                suivi.vus[r.cle] = s.chrono or 0
+                MontrerRappel(r)
+                return
+            end
+        end
+    end
+end
+saga.Rappeler = Rappeler
+
 saga.ConseilDuMoment = function(p, s)
     local e = saga.Courante(p, s)
     if not (e and e.genre == "jalon") then return nil end
@@ -1452,6 +1601,7 @@ do
                 local ticker = NS.Lecture("C_Timer.NewTicker")
                 if ticker then
                     ticker(30, function() pcall(Conseiller) end)
+                    ticker(20, function() pcall(Rappeler) end)
                     ticker(5, function() pcall(CompterChrono) end)
                 end
             end

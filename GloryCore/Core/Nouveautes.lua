@@ -2,12 +2,20 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 5005000
+local VERSION = 5005001
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
-    { cle = "s5.5", titre = "5.5 : l'initiation pas à pas", periode = "07/12/2026", resume = "Un nouveau personnage monte du niveau 1 au niveau 13 guidé étape par étape dans toute sa zone de départ, métiers compris, avec un chrono face au temps estimé. La suite s'ouvre au fil du jeu, quand elle sert.", versions = {
+    { cle = "s5.5", titre = "5.5 : l'initiation pas à pas", periode = "07/12 au 07/12/2026", resume = "Un nouveau personnage monte du niveau 1 au niveau 13 guidé étape par étape dans toute sa zone de départ, métiers compris, avec un chrono face au temps estimé. La suite s'ouvre au fil du jeu, quand elle sert.", versions = {
+        { v = "5.5.1", date = "07/12/2026", titre = "Des rappels pendant l'initiation, le double clic dans les suivis", blocs = {
+            { "h", "Initiation pas à pas (QuestCore, bêta)" },
+            { "li", "**Des rappels au bon moment** : un métier de récolte qui ne monte pas depuis dix minutes (la détection des gisements ou des herbes est-elle active ?), des sacs pleins, un point de talent à placer, un équipement presque cassé. Chaque rappel a sa case « Ne plus afficher ce message »." },
+            { "li", "**« Nouveau dans la suite »** se lit en entier dans le suivi, jamais coupé." },
+            { "h", "Suivis (QuestCore et CraftCore)" },
+            { "li", "**Double clic** : un clic choisit l'onglet ou la catégorie, un double clic l'ouvre dans la fenêtre de l'add-on. Fabrications, commandes, progressions et caisses dans CraftCore ; quêtes, à rendre, itinéraires, suites de quêtes et initiation dans QuestCore. Une quête s'ouvre sur sa fiche, une zone sur ses quêtes en cours." },
+            { "p", "Un bug ? Signalez-le : github.com/ForeverSagaCore/SagaCore/issues" },
+        } },
         { v = "5.5.0", date = "07/12/2026", titre = "L'initiation pas à pas, la suite qui s'ouvre quand elle sert", blocs = {
             { "h", "L'initiation pas à pas (QuestCore, bêta)" },
             { "li", "**Un nouveau personnage, du niveau 1 au niveau 13** : toute sa zone de départ, étape par étape, dans le meilleur ordre, métiers compris. Une page Initiation en tête de QuestCore et un onglet dans le suivi." },
