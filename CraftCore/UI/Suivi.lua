@@ -2459,7 +2459,7 @@ local function DessinerObjectifs(y, objectifs, vue)
                         local t = T(LIGNE, TAILLE_LIGNE)
                         t:ClearAllPoints()
                         t:SetPoint("TOPLEFT", zone, "TOPLEFT", RETRAIT_SOUS, -(y - 2))
-                        t:SetWidth(largeur - RETRAIT_SOUS - 70)
+                        t:SetWidth(largeur - RETRAIT_SOUS - 64)
                         t:SetWordWrap(false)
                         -- Compte "fait / a faire" : 0 / 5, puis 1 / 5... jusqu'a 5 / 5.
                         local fait, total
@@ -2468,29 +2468,27 @@ local function DessinerObjectifs(y, objectifs, vue)
                         else
                             fait, total = e.avoir or 0, e.besoin or 1
                         end
-                        t:SetText(string.format(L.CRAFT_STEP_LINE, rangE, NS.inventaire.NomDObjet(e.objet), fait, total))
+                        -- Le nom a gauche (coupe s'il est trop long), le compte
+                        -- tout a droite, aligne avec le pourcentage : jamais cache.
+                        t:SetText(string.format(L.CRAFT_STEP_NAME or "%d : %s", rangE, NS.inventaire.NomDObjet(e.objet)))
                         local etat = T(LIGNE, TAILLE_LIGNE)
                         etat:ClearAllPoints()
-                        -- "Fait" et "A creer" tout a droite, toujours au meme endroit ;
-                        -- un nom trop long est coupe par des points.
-                        etat:SetPoint("TOPRIGHT", zone, "TOPLEFT", largeur - 2, -(y - 2))
-                        etat:SetWidth(70)
+                        etat:SetPoint("TOPRIGHT", zone, "TOPLEFT", largeur, -(y - 2))
+                        etat:SetWidth(60)
                         etat:SetJustifyH("RIGHT")
                         etat:SetWordWrap(false)
-                        -- Faite : toute la ligne en vert. La prochaine : en blanc,
-                        -- suivie de "A creer" (le bouton de la ligne la lance).
-                        -- Les suivantes : en blanc.
+                        etat:SetText(string.format("%d / %d", fait or 0, total or 1))
+                        -- Faite : toute la ligne en vert. La prochaine : en blanc.
+                        -- Les suivantes : en gris, elles attendent leur tour.
                         if e.faite then
                             t:SetTextColor(0.31, 0.82, 0.41)
-                            etat:SetText(L.GUIDE_DONE)
                             etat:SetTextColor(0.31, 0.82, 0.41)
                         elseif e.objet == objetProchain then
                             t:SetTextColor(1, 1, 1)
-                            etat:SetText(L.CRAFT_STEP_NOW)
                             etat:SetTextColor(1, 1, 1)
                         else
-                            t:SetTextColor(1, 1, 1)
-                            etat:SetText("")
+                            t:SetTextColor(0.7, 0.7, 0.7)
+                            etat:SetTextColor(0.7, 0.7, 0.7)
                         end
                         y = y + PAS_TEXTE
                     end
