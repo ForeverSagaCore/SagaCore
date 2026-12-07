@@ -1176,11 +1176,18 @@ end
 -- Dessin
 -- ---------------------------------------------------------------------------
 
+-- Initiation de QuestCore : l'anneau n'apparait qu'une fois AuraCore utile.
+local function SuiteVerrou(addon)
+    local S = _G.CoreSuite
+    if not (S and S.Verrou) then return false end
+    local ok, v = pcall(S.Verrou, addon)
+    return ok and v == true
+end
 function A.Dessiner()
     local r = Reglages()
     racine:ClearAllPoints()
     racine:SetPoint("CENTER", UIParent, "CENTER", 0, r.hauteur)
-    if r.cache then
+    if r.cache or SuiteVerrou("AuraCore") then
         racine:Hide()
         if portrait.cadre then portrait.cadre:Hide() end
         return
@@ -1204,3 +1211,41 @@ racine:SetScript("OnUpdate", function(_, ecoule)
         A.dernierSouci = souci
     end
 end)
+
+-- Pour l'initiation de QuestCore : AuraCore ne s'ouvre a un debutant que
+-- quand il lui sert (un buff a poser sur les autres, un consommable dans
+-- les sacs). Lecture seule, aucune action protegee.
+_G.AuraCoreAPI = _G.AuraCoreAPI or {}
+-- Un vrai buff de sa classe, a lancer sur les autres, est-il connu ?
+-- Rend vrai et le nom du sort.
+_G.AuraCoreAPI.BuffConnu = function()
+    local _, classe = UnitClass("player")
+    for _, e in ipairs(D.GROUPE[classe] or {}) do
+        if Connu(e.ids or {}) then return true, D.Nom((e.ids or {})[1]) end
+    end
+    return false
+end
+-- Une nourriture, une potion, un elixir ou un flacon dans les sacs ?
+_G.AuraCoreAPI.ConsommableDansLesSacs = function()
+    local ok, objet = pcall(D.NourritureDesSacs)
+    if ok and objet then return true end
+    for _, id in ipairs(D.POTIONS or {}) do if Compter(id) > 0 then return true end end
+    local C = _G.C_Container
+    local nbCases = (C and C.GetContainerNumSlots) or _G.GetContainerNumSlots
+    local idDe = (C and C.GetContainerItemID) or _G.GetContainerItemID
+    local info = (_G.C_Item and _G.C_Item.GetItemInfoInstant) or _G.GetItemInfoInstant
+    if not (nbCases and idDe and info) then return false end
+    -- Consommables (classe 0) : potion 1, elixir 2, flacon 3, nourriture 5.
+    local SOUS = { [1] = true, [2] = true, [3] = true, [5] = true }
+    for sac = 0, 4 do
+        local okN, n = pcall(nbCases, sac)
+        for case = 1, (okN and tonumber(n)) or 0 do
+            local okI, id = pcall(idDe, sac, case)
+            if okI and id then
+                local okT, _, _, _, _, _, classeO, sousO = pcall(info, id)
+                if okT and classeO == 0 and SOUS[sousO] then return true end
+            end
+        end
+    end
+    return false
+end

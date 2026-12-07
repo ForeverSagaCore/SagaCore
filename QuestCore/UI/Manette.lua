@@ -234,7 +234,7 @@ local function Rendrevisible(win, element)
     if cible ~= actuel then zone:SetVerticalScroll(cible) end
 end
 
-local function Choisir(win, element)
+local function Choisir(win, element, sansDefiler)
     Relacher()
     focus = element
     if not element then return end
@@ -246,7 +246,8 @@ local function Choisir(win, element)
         element.alphaAvantManette = s:GetAlpha()
         s:SetAlpha(1)
     end
-    Rendrevisible(win, element)
+    -- Seulement a la croix : un redessin ne ramene jamais la page.
+    if not sansDefiler then Rendrevisible(win, element) end
     -- Le survol se joue aussi a la manette : l'infobulle d'une ligne de stock
     -- dit qui detient combien.
     local survol = element:GetScript("OnEnter")
@@ -437,7 +438,7 @@ function manette.ApresRendu(win)
     local liste = ElementsDeLaPage(win)
     if #liste == 0 then Relacher() rangFocus = 0 return end
     rangFocus = math.min(rangFocus, #liste)
-    Choisir(win, liste[rangFocus])
+    Choisir(win, liste[rangFocus], true)
 end
 
 -- Changer de section ou de personnage repart du haut de la page.

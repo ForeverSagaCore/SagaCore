@@ -46,7 +46,7 @@ local function Reglages()
     -- Soudes, les quetes sont toujours en haut et la recolte dessous.
     s.ordre = "quetes"
     -- Plus de favoris : l'ancien onglet revient aux quetes.
-    if s.vue ~= "parcours" and s.vue ~= "pvp" then s.vue = "quetes" end
+    if s.vue ~= "parcours" and s.vue ~= "pvp" and s.vue ~= "saga" then s.vue = "quetes" end
     if s.vueAvantItineraire == "favoris" then s.vueAvantItineraire = "quetes" end
     if s.memeOpacite == nil then s.memeOpacite = true end
     if s.masquerNatif ~= true then s.masquerNatif = false end
@@ -396,8 +396,38 @@ local function Poser(index, y, texte, options)
     l:SetPoint("RIGHT", corps, "RIGHT", -4, 0)
     l.marque:Hide()
     if l.rond then l.rond:Hide() end
+    if l.rondIcone then l.rondIcone:Hide() end
     l.texte:ClearAllPoints()
-    if options.marqueTexture then
+    if options.iconeRonde then
+        -- Une icone du jeu dans le meme rond que les quetes (maitre, metier,
+        -- outil, pierre de foyer) : jamais d'icone carree au milieu des ronds.
+        if not l.rondIcone then
+            local f = CreateFrame("Frame", nil, l)
+            f:SetSize(18, 18)
+            f.image = f:CreateTexture(nil, "ARTWORK", nil, 1)
+            f.image:SetSize(15, 15)
+            f.image:SetPoint("CENTER")
+            if f.image.SetMask then pcall(f.image.SetMask, f.image, "Interface\\CharacterFrame\\TempPortraitAlphaMask") end
+            f.anneau = f:CreateTexture(nil, "ARTWORK", nil, 2)
+            f.anneau:SetSize(24, 24)
+            f.anneau:SetPoint("CENTER")
+            l.rondIcone = f
+        end
+        local f = l.rondIcone
+        f:ClearAllPoints()
+        f:SetPoint("TOPLEFT", l, "TOPLEFT", 1, 2)
+        f.image:SetTexture(options.iconeRonde)
+        f.image:SetDesaturated(options.iconeGrise == true)
+        f.image:SetAlpha(options.iconeGrise and 0.6 or 1)
+        if AtlasExiste("UI-QuestPoi-QuestNumber") then
+            f.anneau:SetAtlas("UI-QuestPoi-QuestNumber")
+            f.anneau:SetSize(24, 24)
+            f.anneau:SetAlpha(0)
+        end
+        f.anneau:SetDesaturated(options.iconeGrise == true)
+        f:Show()
+        l.texte:SetPoint("TOPLEFT", l, "TOPLEFT", 22, 0)
+    elseif options.marqueTexture then
         l.marque:SetTexture(options.marqueTexture)
         l.marque:SetTexCoord(0, 1, 0, 1)
         l.marque:SetSize(14, 14)
@@ -582,7 +612,7 @@ local function Poser(index, y, texte, options)
     l.texte:SetTextColor(c[1], c[2], c[3])
     local hauteur = math.max(12, (l.texte:GetStringHeight() or 12))
     l:SetHeight(hauteur)
-    l:SetScript("OnClick", options.auClic)
+    l:SetScript("OnClick", NS.lien and NS.lien.Envelopper(options.auClic) or options.auClic)
     l:EnableMouse(options.auClic ~= nil)
     -- Manette : de titre de quete en titre de quete (et les zones, pour les
     -- deplier) ; seuls les titres de quete s'allument.
@@ -1369,6 +1399,207 @@ local function RendreVueFavoris(moi, index, y)
         index = index + 1
         y = Poser(index, y, L.FAV_NONE, { couleur = { 0.6, 0.6, 0.6 } })
     end
+    return index, y
+end
+
+-- Onglet Initiation (Core/Saga.lua), pense comme un tutoriel : l'etape du
+-- moment en tete avec ce qu'il faut faire concretement, ce qui vient de
+-- s'ouvrir dans la suite, puis toutes les etapes rangees par niveau estime
+-- (un separateur « Niveau N » par paquet ; celui en cours ouvert, les autres
+-- replies), et en bas de quoi arreter le tutoriel. Chaque quete s'affiche
+-- exactement comme ailleurs dans le suivi ; seules les vraies suites du jeu
+-- sont reliees par le trait ; maitres, metiers, outils, pierre de foyer et
+-- nouveautes ont leur icone dans le meme rond.
+local function RendreVueSaga(moi, index, y)
+    local SG = NS.saga
+    local cle = NS.ClePersonnage()
+    local sg = SG and SG.De(cle)
+    if not (sg and moi and sg.mode == "depart" and not sg.arretee) then
+        index = index + 1
+        y = Poser(index, y, L.SAGA_TRACK_NONE, { uneLigne = true, couleur = { 0.6, 0.6, 0.6 } })
+        return index, y
+    end
+    local VERT = { 0.31, 0.82, 0.41 }
+    local OR = { 1, 0.82, 0 }
+    local GRIS = { 0.6, 0.6, 0.6 }
+    local MOINS = "Interface\\Buttons\\UI-MinusButton-Up"
+    local TITRE = Police("ObjectiveTrackerHeaderFont", "GameFontNormal")
+    local ICONE = { foyer = "Interface\\Icons\\INV_Misc_Rune_01", maitre = "Interface\\Icons\\INV_Misc_Book_11",
+        apprendre = "Interface\\Icons\\INV_Misc_Note_01", outil = "Interface\\Icons\\INV_Misc_Bag_10",
+        decouverte = "Interface\\Icons\\INV_Misc_Spyglass_02" }
+    local s = Reglages()
+    s.sagaNiveaux = type(s.sagaNiveaux) == "table" and s.sagaNiveaux or {}
+    s.depliees = type(s.depliees) == "table" and s.depliees or {}
+    local quetes = moi.quetes or {}
+    local f, t, pct = SG.Avancement(moi, cle)
+    local chapitres = SG.Chapitres(moi, sg)
+    local courante = SG.Courante(moi, sg, chapitres)
+
+    -- La quete d'avant dans la suite du jeu (pour le trait).
+    local function Avant(id)
+        local pre = NS.ref.Lire("QuestDB", id, "preQuestSingle")
+        if type(pre) == "table" then return pre end
+        local g = NS.ref.Lire("QuestDB", id, "preQuestGroup")
+        return type(g) == "table" and g or {}
+    end
+    -- Une quete, comme partout dans le suivi.
+    local function Quete(e)
+        local id = e.id
+        local etat = NS.parcours.EtatEtape(moi, id)
+        if (etat == "cours" or etat == "rendre") and quetes[id] then
+            return RendreQuete(moi, quetes, id, index, y)
+        elseif etat == "faite" then
+            local r, g, b = NS.ref.CouleurDeNiveau(e.niveau or 1, moi.niveau)
+            local i = index + 1
+            return i, Poser(i, y, string.format("|cff%02x%02x%02x[%d]|r %s", math.floor(r * 255),
+                math.floor(g * 255), math.floor(b * 255), e.niveau or 1, NS.ref.NomDeQuete(id, moi) or ("#" .. id)),
+                { uneLigne = true, titre = true, police = TITRE, marque = "fait", couleur = VERT,
+                droite = L.PAGES_STATE_DONE, couleurDroite = VERT, idQuete = id,
+                survol = function(tt) NS.ref.InfobulleDeLaBase(tt, id, moi) end,
+                auClic = function(_, bouton)
+                    if bouton == "RightButton" and NS.fenetre and NS.fenetre.OuvrirQuete then NS.fenetre.OuvrirQuete(moi.cle, id) end
+                end }) + 6
+        end
+        return RendreEtapeBase(moi, id, nil, etat == "prendre" and "prendre" or "attente", index, y)
+    end
+    -- Un maitre, un metier, un outil, la pierre de foyer, une nouveaute.
+    local function Autre(e, actuelle)
+        local cleO = "saga:" .. e.cle
+        local deroule = s.depliees[cleO] == true or (actuelle and s.depliees[cleO] ~= false)
+        local lieu = e.genre == "jalon" and SG.LieuDe(e.jalon) or nil
+        local droite, cd
+        if e.fait then droite, cd = L.PAGES_STATE_DONE, VERT end
+        index = index + 1
+        -- Une nouveaute se lit en entier (jamais coupee) ; les autres lignes
+        -- tiennent sur une ligne, comme partout dans le suivi.
+        y = Poser(index, y, e.texte, { uneLigne = e.genre ~= "decouverte", titre = true, police = TITRE,
+            couleur = e.fait and VERT or ((actuelle or e.faisable) and OR or { 0.9, 0.9, 0.9 }),
+            droite = droite, couleurDroite = cd,
+            iconeRonde = ICONE[e.genre == "jalon" and e.jalon.genre or "decouverte"],
+            iconeGrise = not (e.fait or e.faisable or actuelle),
+            auClic = function()
+                if e.genre == "decouverte" and e.faisable and not e.fait then
+                    SG.Decouvrir(cle, e.decouverte.cle)
+                    suivi.Rendre()
+                    return
+                end
+                if e.genre == "jalon" and e.jalon.visite and not e.fait then SG.Revoir(cle, e.jalon.cle) end
+                s.depliees[cleO] = not deroule
+                suivi.Rendre()
+            end })
+        if deroule and lieu then
+            index = index + 1
+            y = Poser(index, y, lieu.nom or "", { retrait = 22, couleur = { 0.85, 0.85, 0.85 },
+                police = "GameFontNormalSmall", uneLigne = true })
+            index = index + 1
+            y = Poser(index, y, string.format("%s  %.1f, %.1f", SG.NomDeZone(lieu.carte), (lieu.x or 0) * 100,
+                (lieu.y or 0) * 100), { retrait = 22, couleur = GRIS, police = "GameFontNormalSmall", uneLigne = true })
+        end
+        y = y + 6
+    end
+    local function Etape(e, actuelle)
+        if e.genre == "quete" then index, y = Quete(e) else Autre(e, actuelle) end
+    end
+
+    -- En-tete : la zone, l'avancement, le guidage.
+    index = index + 1
+    y = Poser(index, y, SG.NomDeZone(sg.zone), { police = "GameFontNormal", zone = true, uneLigne = true,
+        couleur = OR, marqueTexture = MOINS, droite = pct .. " %", couleurDroite = { 1, 1, 1 }, apres = 4,
+        guider = (cle == moi.cle) and { type = "saga", params = {} } or nil })
+    index = index + 1
+    y = Poser(index, y, string.format(L.SAGA_STEP_OF, math.min(f + 1, t), t, SG.TexteDuree(SG.MinutesRestantes(moi, cle) or 0)),
+        { uneLigne = true, couleur = GRIS, police = "GameFontNormalSmall" })
+    -- Le chrono : le temps de jeu depuis le lancement, face a l'estime, et
+    -- l'avance ou le retard sur les chapitres deja finis.
+    if sg.chrono then
+        index = index + 1
+        y = Poser(index, y, string.format(L.SAGA_CHRONO, SG.TexteChrono(sg.chrono)), { uneLigne = true,
+            couleur = { 1, 1, 1 }, police = "GameFontNormalSmall",
+            droite = string.format(L.SAGA_CHRONO_EST, SG.TexteDuree(SG.ChronoEstime(moi, sg))), couleurDroite = GRIS })
+        local _, bilan = SG.ChronoBilan(moi, sg, chapitres)
+        local ecart = math.floor(math.abs(bilan.ecart) / 60)
+        if bilan.compare and ecart >= 1 then
+            index = index + 1
+            y = Poser(index, y, string.format(bilan.ecart >= 0 and L.SAGA_CHRONO_AHEAD or L.SAGA_CHRONO_BEHIND,
+                SG.TexteDuree(ecart)), { uneLigne = true, police = "GameFontNormalSmall",
+                couleur = bilan.ecart >= 0 and VERT or { 1, 0.5, 0.25 } })
+        end
+    end
+    y = y + 6
+
+    -- Maintenant : l'etape, et ce qu'il faut faire.
+    if courante then
+        index = index + 1
+        y = Poser(index, y, L.SAGA_NOW, { uneLigne = true, couleur = { 1, 1, 1 }, police = "GameFontNormal",
+            separateur = true }) + 2
+        Etape(courante, true)
+        local consigne = SG.Consigne(courante)
+        if consigne then
+            index = index + 1
+            y = Poser(index, y, consigne, { retrait = 22, couleur = { 0.85, 0.85, 0.85 }, police = "GameFontNormalSmall" }) + 2
+        end
+        local conseil = SG.ConseilDuMoment(moi, sg)
+        if conseil then
+            index = index + 1
+            y = Poser(index, y, conseil, { retrait = 22, couleur = { 1, 0.5, 0.25 }, police = "GameFontNormalSmall" }) + 2
+        end
+        y = y + 6
+    end
+
+    -- Ce qui vient de s'ouvrir dans la suite : un clic pour le decouvrir.
+    local nouveautes = SG.Nouveautes(moi, sg)
+    if #nouveautes > 0 then
+        index = index + 1
+        y = Poser(index, y, L.SAGA_NEW, { uneLigne = true, couleur = OR, police = "GameFontNormal", separateur = true }) + 2
+        for _, e in ipairs(nouveautes) do Autre(e, false) end
+        y = y + 4
+    end
+
+    -- Toutes les etapes, par niveau estime.
+    for _, g in ipairs(SG.ParNiveau(moi, sg, chapitres)) do
+        local fini = g.total > 0 and g.fait >= g.total
+        local ici = false
+        for _, e in ipairs(g.etapes) do if courante and e.cle == courante.cle then ici = true end end
+        local ouvert = s.sagaNiveaux[g.niveau]
+        if ouvert == nil then ouvert = ici end
+        local n = g.niveau
+        index = index + 1
+        y = Poser(index, y, string.format(L.SAGA_LEVEL, g.niveau), { uneLigne = true, separateur = true,
+            couleur = fini and VERT or (ici and OR or { 1, 1, 1 }), police = "GameFontNormal",
+            droite = fini and L.PAGES_STATE_DONE or string.format("%d / %d", g.fait, g.total),
+            couleurDroite = fini and VERT or { 0.8, 0.8, 0.8 },
+            auClic = function() s.sagaNiveaux[n] = not ouvert suivi.Rendre() end }) + 2
+        if ouvert then
+            local precedent
+            local vues = {}
+            for _, e in ipairs(g.etapes) do
+                if e.genre == "quete" then
+                    -- Une quete une seule fois (prendre, faire, rendre se lisent sur sa ligne).
+                    if not vues[e.id] then
+                        vues[e.id] = true
+                        local haut = index + 1
+                        Etape(e, false)
+                        if precedent then
+                            for _, pre in ipairs(Avant(e.id)) do
+                                if pre == precedent.id then Trait(Ligne(precedent.haut), Ligne(haut)) end
+                            end
+                        end
+                        precedent = { id = e.id, haut = haut }
+                    end
+                else
+                    precedent = nil
+                    Etape(e, courante and e.cle == courante.cle)
+                end
+            end
+        end
+        y = y + 4
+    end
+
+    -- Arreter le tutoriel (avec l'avertissement du jeu).
+    y = y + 6
+    index = index + 1
+    y = Poser(index, y, L.SAGA_STOP, { uneLigne = true, couleur = { 1, 0.4, 0.3 }, police = "GameFontNormalSmall",
+        auClic = function() SG.DemanderArret(cle) end })
     return index, y
 end
 
@@ -2577,7 +2808,11 @@ function suivi.Rendre()
         cadre.poignee:SetShown(not s.replie)
         if cadre.poigneeHaut then cadre.poigneeHaut:SetShown(cadre.poignee:IsShown()) end
         cadre.resume:SetShown(s.replie == true)
-        local vueEffective = (s.vue == "parcours" or s.vue == "favoris") and s.vue or (filtre and "rendre" or "quetes")
+        -- Plus de saga : l'onglet revient aux quetes.
+        local sagaIci = NS.saga and NS.saga.De(NS.ClePersonnage())
+        local avecSaga = sagaIci ~= nil and sagaIci.mode == "depart" and not sagaIci.arretee
+        if s.vue == "saga" and not avecSaga then s.vue = "quetes" end
+        local vueEffective = (s.vue == "parcours" or s.vue == "favoris" or s.vue == "saga") and s.vue or (filtre and "rendre" or "quetes")
         if s.vuePerso then vueEffective = nil end
         for cle, b in pairs(cadre.vues) do b:Choisir(cle == vueEffective) end
         -- Onglets du haut : une icone et un compte (le nom au survol).
@@ -2590,7 +2825,13 @@ function suivi.Rendre()
         cadre.vues.rendre:Compter(nRendre)
         -- Onglet Itineraire : ses trois onglets a la place de ceux des quetes.
         local enItineraire = s.vue == "parcours" and not s.vuePerso
-        for _, b in pairs(cadre.vues) do b:SetShown(not s.replie and not enItineraire and s.vue ~= "pvp") end
+        for cleV, b in pairs(cadre.vues) do
+            b:SetShown(not s.replie and not enItineraire and s.vue ~= "pvp" and (cleV ~= "saga" or avecSaga))
+        end
+        if avecSaga and cadre.vues.saga then
+            local _, _, pctS = NS.saga.Avancement(moi or {}, NS.ClePersonnage())
+            cadre.vues.saga:Compter((pctS or 0) .. " %")
+        end
         local nDivers, nDonjons = 0, 0
         for _, pc in ipairs(NS.parcours and NS.parcours.Liste(NS.ClePersonnage()) or {}) do
             if CategorieDe(pc) == "donjons" then nDonjons = nDonjons + 1 else nDivers = nDivers + 1 end
@@ -2682,6 +2923,14 @@ function suivi.Rendre()
                 end
                 Titre(L.TRACK_COL_ROUTE .. " : " .. string.format(reste > 1 and L.TRACK_N_STEPS or L.TRACK_1_STEP, reste), XP(xp))
             end
+        elseif s.vue == "saga" and moi and avecSaga then
+            -- La saga : son chapitre et le temps qu'il reste.
+            local cleS = NS.ClePersonnage()
+            local _, _, pctS = NS.saga.Avancement(moi, cleS)
+            Titre(L.SAGA_TITLE, pctS .. " %")
+            local rangC, chC = NS.saga.Chapitre(moi, cleS)
+            if chC then Detail(string.format(L.SAGA_CHAPTER_TITLE, rangC, chC.titre), { 1, 0.82, 0 }) end
+            Detail(string.format(L.SAGA_ESTIMATE, NS.saga.TexteDuree(NS.saga.MinutesRestantes(moi, cleS))), { 0.85, 0.85, 0.85 })
         elseif s.vue == "favoris" then
             local n, xp = 0, 0
             for id in pairs(Favoris()) do n = n + 1 xp = xp + XPDe(id) end
@@ -2810,6 +3059,16 @@ function suivi.Rendre()
             if ici and S and S.PeutChangerDeGuide and S.PeutChangerDeGuide() then
                 table.insert(boutons, { L.GUIDE_SWITCH, function() S.ChangerDeGuide() end, L.GUIDE_SWITCH_HELP })
             end
+        elseif s.vue == "saga" then
+            -- La saga : Guider (ou Arreter) toutes ses etapes, et sa page.
+            local ici = NS.guidage.EstActif("saga", {})
+            table.insert(boutons, { ici and L.GUIDE_STOP or L.GUIDE_START, function()
+                NS.guidage.Basculer("saga", {})
+                suivi.Rendre()
+            end, L.SAGA_GUIDE_HELP .. "\n\n" .. L.GUIDE_HELP })
+            table.insert(boutons, { L.SAGA_OPEN, function()
+                if NS.fenetre and NS.fenetre.OuvrirPage then NS.fenetre.OuvrirPage("initiation") end
+            end })
         elseif s.vue ~= "parcours" then
             -- Le bouton de l'onglet guide un objectif precis : A rendre, toutes
             -- les quetes terminees ; Quetes et Favoris, exactement les quetes
@@ -2951,6 +3210,14 @@ function suivi.Rendre()
             corps:SetHeight(math.max(yFin, 1))
             return
         end
+        if s.vue == "saga" and not s.replie then
+            cadre:SetHeight(math.min(math.max(s.hauteur or HAUTEUR, HAUTEUR_MINI), HauteurMaxi()))
+            BasDeListe(false)
+            local okS, _, yFin = pcall(RendreVueSaga, moi, 0, 0)
+            if not okS then pcall(NS.base.NoterIncident, "suivi saga", _) yFin = 1 end
+            corps:SetHeight(math.max(yFin or 1, 1))
+            return
+        end
         if s.vue == "parcours" and not s.replie then
             cadre:SetHeight(math.min(math.max(s.hauteur or HAUTEUR, HAUTEUR_MINI), HauteurMaxi()))
             BasDeListe(false)
@@ -3050,12 +3317,21 @@ function suivi.Rendre()
                     zone = string.format(q.genreInstance == "raid" and L.TRACK_RAID or L.TRACK_DUNGEON, q.instance)
                 end
                 if not parZone[zone] then
-                    parZone[zone] = { cle = "z:" .. zone, titre = zone, ids = {}, instance = instance }
+                    parZone[zone] = { cle = "z:" .. zone, titre = zone, ids = {}, instance = instance,
+                        lieu = q.instance or q.zone }
                     table.insert(rubriques, parZone[zone])
                 end
                 table.insert(parZone[zone].ids, id)
             end
+            -- La zone (ou l'instance) ou l'on se trouve d'abord, puis les zones
+            -- par ordre alphabetique, puis les instances.
+            local iciCourt = NomDeZoneCourt(NS.Appeler(NS.Lecture("GetRealZoneText")))
+            local function EstIci(r)
+                return iciCourt ~= nil and r.lieu ~= nil and NomDeZoneCourt(r.lieu) == iciCourt
+            end
             table.sort(rubriques, function(a, b)
+                local ia, ib = EstIci(a), EstIci(b)
+                if ia ~= ib then return ia end
                 if (a.instance == true) ~= (b.instance == true) then return not a.instance end
                 return a.titre < b.titre
             end)
@@ -3091,7 +3367,7 @@ function suivi.Rendre()
         if s.regroupement ~= "etat" and zoneIci then
             local presente = false
             for _, rubrique in ipairs(rubriques) do
-                if NomDeZoneCourt(rubrique.titre) == zoneIciCourte then presente = true end
+                if NomDeZoneCourt(rubrique.lieu or rubrique.titre) == zoneIciCourte then presente = true end
             end
             if not presente and not filtre then
                 index = index + 1
@@ -3115,7 +3391,7 @@ function suivi.Rendre()
                 end
                 -- Nom de zone seul (sans le second nom), "Vous etes ici" a cote.
                 local ici = s.regroupement ~= "etat" and zoneIciCourte ~= nil
-                    and NomDeZoneCourt(rubrique.titre) == zoneIciCourte
+                    and NomDeZoneCourt(rubrique.lieu or rubrique.titre) == zoneIciCourte
                 index = index + 1
                 premiereZone = premiereZone + 1
                 y = Poser(index, y, NomDeZoneCourt(rubrique.titre) .. " (" .. #rubrique.ids .. ")", {
@@ -3491,6 +3767,8 @@ local function Construire()
         GameTooltip:Show()
     end)
     ouvrir:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- Pas de raccourci vers la fenetre dans le titre du suivi : retire.
+    ouvrir:Hide()
 
     -- Ligne de resume, montree quand le suivi est replie.
     local resume = cadre:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -3690,14 +3968,16 @@ local function Construire()
     end
     for rang, v in ipairs({
         { "quetes", L.TRACK_TAB_QUESTS, "QuestNormal", "Interface\\GossipFrame\\AvailableQuestIcon" },
-        { "rendre", L.TRACK_TAB_TURNIN, "QuestTurnin", "Interface\\GossipFrame\\ActiveQuestIcon" } }) do
+        { "rendre", L.TRACK_TAB_TURNIN, "QuestTurnin", "Interface\\GossipFrame\\ActiveQuestIcon" },
+        -- Nouvelle saga (Core/Saga.lua) : la saga pas a pas, tant qu'il y en a une.
+        { "saga", L.SAGA_TITLE, nil, "Interface\\Icons\\INV_Scroll_03", true } }) do
         local b = OngletRond(rang, v, 3)
         local cle = v[1]
         b:SetScript("OnClick", function()
             -- "A rendre" est le filtre partage avec la fenetre et la carte.
             -- Un onglet du haut ramene toujours a ses propres quetes.
             Reglages().vuePerso = nil
-            if cle == "parcours" or cle == "favoris" then
+            if cle == "parcours" or cle == "favoris" or cle == "saga" then
                 Reglages().vue = cle
                 suivi.Rendre()
             else
@@ -3966,6 +4246,18 @@ function suivi.MontrerClasseMetiers(quoi)
     if s.vue ~= "parcours" and s.vue ~= "pvp" then s.vueAvantItineraire = s.vue end
     s.vue = "parcours"
     s.routeCategorie = quoi == "metiers" and "metiers" or "classe"
+    s.afficher = true
+    cadre:Show()
+    suivi.Rendre()
+end
+
+-- Montrer la saga dans le suivi : son onglet, en haut.
+function suivi.MontrerSaga()
+    if not cadre then Construire() end
+    local s = Reglages()
+    s.vuePerso = nil
+    s.vue = "saga"
+    s.replie = nil
     s.afficher = true
     cadre:Show()
     suivi.Rendre()

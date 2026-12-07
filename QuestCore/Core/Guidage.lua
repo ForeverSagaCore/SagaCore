@@ -2081,6 +2081,74 @@ TYPES.parcours = Commun({
     end,
 })
 
+-- Nouvelle saga (Core/Saga.lua) : la zone de depart pas a pas. Le jalon du
+-- moment d'abord (pierre de foyer, maitre de classe, metier, outil), quand
+-- son niveau est atteint ; sinon les quetes du trajet, dans son ordre, comme
+-- un parcours. Un jalon atteint (ou passe) laisse la place a la suite.
+TYPES.saga = Commun({
+    Cle = function() return "saga" end,
+    Evenements = { "QUEST_LOG_UPDATE", "QUEST_TURNED_IN", "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_UP",
+        "SKILL_LINES_CHANGED", "PLAYER_MONEY", "BAG_UPDATE_DELAYED", "TRAINER_CLOSED" },
+    Libelle = function() return L.SAGA_TITLE end,
+    Preparer = function()
+        local _, cle = Moi()
+        return cle ~= nil and NS.saga ~= nil and NS.saga.De(cle) ~= nil and not NS.saga.De(cle).arretee
+    end,
+    Reprendre = function()
+        local _, cle = Moi()
+        return cle ~= nil and NS.saga ~= nil and NS.saga.De(cle) ~= nil and not NS.saga.De(cle).arretee
+    end,
+    Etapes = function(p, etat)
+        local moi, cle = Moi()
+        if not moi then return nil, "loin" end
+        local s = NS.saga and NS.saga.De(cle)
+        if not s then return nil, "atteint" end
+        -- L'etape du moment, strictement dans l'ordre de la saga : un jalon
+        -- (son lieu), ou une quete (son donneur, ses objectifs ou son
+        -- rendu), avec les quetes qui la suivent dans le chapitre.
+        local chapitres = NS.saga.Chapitres(moi, s)
+        local f, t = 0, 0
+        for _, c in ipairs(chapitres) do f, t = f + c.fait, t + c.total end
+        local compte = { fait = f, total = t }
+        local e, _, suite = NS.saga.Courante(moi, s, chapitres)
+        if not e then
+            if t > 0 and f >= t then return nil, "atteint" end
+            return nil, "loin"
+        end
+        if e.genre == "jalon" then
+            local lieu = NS.saga.LieuDe(e.jalon)
+            if not lieu then return nil, "loin" end
+            return { { carte = lieu.carte, x = lieu.x, y = lieu.y, titre = e.texte, guidage = e.texte,
+                qui = tostring(lieu.nom or "?") .. "\n|cffb3b3b3" .. e.texte .. "|r", cle = "saga:" .. e.jalon.cle,
+                jalon = e.jalon.cle } }, nil, nil, compte
+        end
+        local ids = { e.id }
+        for _, id in ipairs(suite or {}) do if id ~= e.id then table.insert(ids, id) end end
+        return EtapesDeQuetes(ids, moi, etat, compte, true)
+    end,
+})
+do
+    -- Un jalon atteint ou passe : note comme visite, la suite est visee.
+    local arrivee, passer = TYPES.saga.Arrivee, TYPES.saga.Passer
+    TYPES.saga.Arrivee = function(p, etat, cible)
+        if type(cible) == "table" and cible.jalon then
+            local _, cle = Moi()
+            if NS.saga then NS.saga.Visite(cle, cible.jalon) end
+            if type(etat) == "table" then etat.plan = nil end
+            return "suivante"
+        end
+        return arrivee(p, etat, cible)
+    end
+    TYPES.saga.Passer = function(p, etat, cible)
+        if type(cible) == "table" and cible.jalon then
+            local _, cle = Moi()
+            if NS.saga then NS.saga.Visite(cle, cible.jalon) end
+            return
+        end
+        return passer(p, etat, cible)
+    end
+end
+
 -- Classe et metiers (Core/ClasseMetiers.lua) : objectif permanent. Vise tout
 -- ce qui se fait maintenant (en cours, a rendre, a prendre, objet de depart a
 -- ramasser), dans l'ordre de l'itineraire (la visite la plus rentable) ; ce

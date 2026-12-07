@@ -635,6 +635,10 @@ function equipement.Rendre(contenu, bandeau, cle)
                 GameTooltip:Show()
             end)
             titre:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            -- Maj+clic / Ctrl+clic : lier ou partager la quete (Base.lua).
+            if titre.RegisterForClicks then
+                titre:SetScript("OnClick", function(self) if NS.lien then NS.lien.Clic(self) end end)
+            end
             y = y + HAUTEUR_CANDIDAT
 
             for _, c in ipairs(retenus) do

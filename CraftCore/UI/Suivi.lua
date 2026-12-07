@@ -2662,8 +2662,23 @@ local function DessinerObjectifs(y, objectifs, vue)
     return y + 4
 end
 
+-- Initiation de QuestCore : sans metier, CraftCore n'est pas encore utile,
+-- son suivi ne s'affiche pas ; il revient de lui-meme au premier metier.
+local function SuiteVerrou(addon)
+    local S = _G.CoreSuite
+    if not (S and S.Verrou) then return false end
+    local ok, v = pcall(S.Verrou, addon)
+    return ok and v == true
+end
 function suivi.Dessiner()
     if not cadreSuivi then return end
+    if SuiteVerrou("CraftCore") then
+        if cadreSuivi:IsShown() then cadreSuivi.suiteMasque = true cadreSuivi:Hide() end
+        return
+    elseif cadreSuivi.suiteMasque then
+        cadreSuivi.suiteMasque = nil
+        cadreSuivi:Show()
+    end
     assembleurPose = false
     CacherAssembleur()
     local L = NS.L

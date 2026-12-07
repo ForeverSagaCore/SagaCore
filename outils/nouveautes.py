@@ -17,6 +17,10 @@ PORTEURS = ["CraftCore", "QuestCore", "MapCore", "LegacyCore", "AuraCore", "PvPC
 # Les series, de la plus recente a la plus ancienne : un titre, un resume qui
 # explique la serie apres coup, et les versions qui en font partie.
 SERIES = [
+    ("5.5", "5.5 : l'initiation pas à pas",
+     "Un nouveau personnage monte du niveau 1 au niveau 13 guidé étape par étape dans toute sa zone de départ, "
+     "métiers compris, avec un chrono face au temps estimé. La suite s'ouvre au fil du jeu, quand elle sert.",
+     lambda v: v.startswith("5.5.")),
     ("5.0", "5.0 : la suite sort du jeu",
      "CalendarCore rejoint la suite : un agenda en jeu, préparé hors du jeu. Le site Forever SagaCore ouvre, avec "
      "Connecter mon jeu et Mes personnages, la web app qui montre vos personnages hors du jeu. L'app iPhone "
@@ -69,6 +73,7 @@ SERIES = [
 
 # Le titre de chaque version : ce qu'elle a apporte, en quelques mots.
 TITRES = {
+    "5.5.0": "L'initiation pas à pas, la suite qui s'ouvre quand elle sert",
     "1.0.0": "Première version de la suite complète",
     "1.0.1": "LegacyCore : arbres comme dans le jeu",
     "1.0.2": "Corrections de CraftCore, QuestCore et LegacyCore",

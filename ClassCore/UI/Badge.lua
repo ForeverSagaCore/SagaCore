@@ -124,8 +124,15 @@ local function Case(i)
     return c
 end
 
+-- Initiation de QuestCore : la pastille attend que ClassCore soit utile.
+local function SuiteVerrou(addon)
+    local S = _G.CoreSuite
+    if not (S and S.Verrou) then return false end
+    local ok, v = pcall(S.Verrou, addon)
+    return ok and v == true
+end
 function B.Actualiser()
-    if not B.Reglages().badge then if cadre then cadre:Hide() end return end
+    if not B.Reglages().badge or SuiteVerrou("ClassCore") then if cadre then cadre:Hide() end return end
     local ok, liste = pcall(Entrees)
     if not ok and NS.base and NS.base.NoterIncident then NS.base.NoterIncident("pastille", liste) end
     if not ok or #liste == 0 then if cadre then cadre:Hide() end return end

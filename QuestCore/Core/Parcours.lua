@@ -161,7 +161,8 @@ function parcours.Nettoyer(cle, p)
             pcall(function() NS.donjons.MettreAJourKit(p, NS.donjons.DuKit(p, pc), pc) end)
         end
         local total = type(pc.etapes) == "table" and #pc.etapes or 0
-        if total > 0 then
+        -- La saga garde son trajet : il compte pour son avancement.
+        if total > 0 and pc.genre ~= "saga" then
             local faites = parcours.Avancement(p, pc)
             if faites >= total then
                 table.insert(retires, pc.id)
@@ -450,6 +451,24 @@ function parcours.CreerZone(cle, p, zone, nomZone, ids)
         return garde
     end
     local pc = { id = NouvelId(liste), uid = NouvelUid(), genre = "zone", carte = true, etapes = etapes, nom = nom, zone = zone }
+    table.insert(liste, pc)
+    return pc
+end
+
+-- Nouvelle saga (Core/Saga.lua) : le trajet de la zone de depart, dans
+-- l'ordre des etudes. Une seule saga par personnage : la precedente part.
+function parcours.CreerSaga(cle, ids, nom)
+    if type(ids) ~= "table" or #ids == 0 then return nil end
+    local liste = parcours.Liste(cle)
+    for i = #liste, 1, -1 do
+        if liste[i].genre == "saga" then table.remove(liste, i) end
+    end
+    local etapes, vues = {}, {}
+    for _, id in ipairs(ids) do
+        id = tonumber(id)
+        if id and not vues[id] then vues[id] = true table.insert(etapes, id) end
+    end
+    local pc = { id = NouvelId(liste), uid = NouvelUid(), genre = "saga", carte = true, etapes = etapes, nom = nom }
     table.insert(liste, pc)
     return pc
 end

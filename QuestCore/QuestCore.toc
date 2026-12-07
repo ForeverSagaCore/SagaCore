@@ -25,6 +25,8 @@ Core\Nouveautes.lua
 Core\Messages.lua
 Data\Reveal.lua
 Data\Remarquables.lua
+Data\Sagas.lua
+Data\SagaTextes.lua
 Core\Objets.lua
 Core\Emplacements.lua
 Core\Equipement.lua
@@ -38,6 +40,7 @@ Core\Disponibles.lua
 Core\Pages.lua
 Core\ClasseMetiers.lua
 Core\Remarquables.lua
+Core\Saga.lua
 UI\Charte.lua
 UI\Manette.lua
 UI\Equipement.lua

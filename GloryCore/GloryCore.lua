@@ -297,3 +297,22 @@ SlashCmdList.GLORYCORE = function(arg)
     if NS.fenetre and NS.fenetre.Ouvrir and NS.fenetre.Ouvrir() then return end
     NS.Dire(T("La fenêtre n'est pas encore prête.", "The window is not ready yet."))
 end
+
+-- Pour les autres add-ons de la suite (l'initiation de QuestCore) : le
+-- nombre de hauts faits obtenus par un personnage.
+_G.GloryCoreAPI = _G.GloryCoreAPI or {}
+_G.GloryCoreAPI.NombreDeFaits = function(cle)
+    cle = cle or (NS.ClePersonnage and NS.ClePersonnage())
+    if not cle then return 0 end
+    -- Le releve a jour (les hauts faits se datent au calcul des points).
+    pcall(NS.calcul.Points, "perso:" .. cle)
+    -- Seulement les hauts faits vraiment obtenus en jouant (dates) : ce qui
+    -- etait deja acquis au premier releve n'est pas un « premier haut fait ».
+    local f = NS.base and NS.base.Fiche and NS.base.Fiche(cle)
+    local hf = type(f) == "table" and type(f.hautsFaits) == "table" and f.hautsFaits or {}
+    local n = 0
+    for _, x in pairs(hf) do
+        if type(x) == "table" and (tonumber(x.t) or 0) > 0 then n = n + 1 end
+    end
+    return n
+end

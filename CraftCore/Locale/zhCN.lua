@@ -1245,3 +1245,8 @@ L.TRAINER_LEARNED = "已学会"
 L.TRAINER_AT_RANK = "技能 %d 时"
 L.TRAINER_DONE = "CraftCore : 已学会 %d 个配方。"
 L.TRAINER_NO_MONEY = "CraftCore : 金币不足,无法学习其余配方。"
+
+-- Monter un metier : debloquer le palier suivant.
+L.GUIDE_UNLOCK_LEVEL = "达到 %d 级以超过技能等级 %d"
+L.GUIDE_UNLOCK = "学习下一阶段(至技能等级 %d)"
+L.GUIDE_UNLOCK_AFTER = "然后在该专业的训练师处学习(见上方)。"

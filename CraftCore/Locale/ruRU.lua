@@ -1245,3 +1245,8 @@ L.TRAINER_LEARNED = "Изучено"
 L.TRAINER_AT_RANK = "на ранге %d"
 L.TRAINER_DONE = "CraftCore : изучено рецептов : %d."
 L.TRAINER_NO_MONEY = "CraftCore : не хватает золота на остальное."
+
+-- Monter un metier : debloquer le palier suivant.
+L.GUIDE_UNLOCK_LEVEL = "Достичь %d-го уровня, чтобы превысить ранг %d"
+L.GUIDE_UNLOCK = "Изучить следующую ступень (до ранга %d)"
+L.GUIDE_UNLOCK_AFTER = "Затем изучи её у наставника этой профессии (см. выше)."

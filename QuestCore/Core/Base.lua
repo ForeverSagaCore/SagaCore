@@ -925,3 +925,137 @@ function ref.InfobulleDeLaBase(tt, id, p)
         tt:AddLine(L.REWARD_BASE_NOTE, 0.6, 0.6, 0.6, true)
     end
 end
+
+
+-- ---------------------------------------------------------------------------
+-- Lier et partager une quete depuis nos fenetres, comme dans le journal du
+-- jeu : Maj+clic sur une quete la lie dans la discussion (canal en cours :
+-- dire, groupe, raid, canal 1...) ; Ctrl+clic la partage avec le groupe si
+-- elle est dans le journal. Toute ligne dont l'infobulle est celle d'une
+-- quete en profite, sans rien changer a son clic normal.
+-- ---------------------------------------------------------------------------
+NS.lien = NS.lien or {}
+local lien = NS.lien
+local survolee = nil -- { id =, cadre = }
+
+function lien.IndexJournal(id)
+    id = tonumber(id)
+    if not id then return nil end
+    local indexDe = NS.Lecture("GetQuestLogIndexByID")
+    if indexDe then
+        local ok, i = pcall(indexDe, id)
+        if ok and i and i > 0 then return i end
+    end
+    local titre = NS.Lecture("GetQuestLogTitle")
+    if not titre then return nil end
+    for i = 1, 40 do
+        local t = { pcall(titre, i) }
+        if not t[1] or t[2] == nil then break end
+        if tonumber(t[9]) == id then return i end
+    end
+    return nil
+end
+
+function lien.Lien(id, p)
+    id = tonumber(id)
+    if not id then return nil end
+    -- Le lien de Questie s'il est la (lien du jeu si la quete est au journal).
+    local QL = _G.QuestieLoader and _G.QuestieLoader.ImportModule
+    if QL then
+        local ok, mod = pcall(QL, _G.QuestieLoader, "QuestieLink")
+        if ok and mod and mod.GetNativeQuestLinkStringById then
+            local okL, l = pcall(mod.GetNativeQuestLinkStringById, id)
+            if okL and type(l) == "string" and l ~= "" then return l end
+        end
+    end
+    local i = lien.IndexJournal(id)
+    local lienJeu = NS.Lecture("GetQuestLink")
+    if i and lienJeu then
+        local okL, l = pcall(lienJeu, i)
+        if okL and type(l) == "string" and l ~= "" then return l end
+    end
+    local nom = ref.NomDeQuete and ref.NomDeQuete(id, p)
+    if type(nom) ~= "string" or nom == "" then return nil end
+    return "[" .. nom .. "]"
+end
+
+function lien.PeutPartager(id)
+    if not NS.Appeler(NS.Lecture("IsInGroup")) then return false end
+    return lien.IndexJournal(id) ~= nil
+end
+
+function lien.Partager(id)
+    local i = lien.IndexJournal(id)
+    if not i then return false end
+    NS.Appeler(NS.Lecture("SelectQuestLogEntry"), i)
+    NS.Appeler(NS.Lecture("QuestLogPushQuest"))
+    return true
+end
+
+function lien.Inserer(texte)
+    if not texte then return false end
+    local actif = NS.Lecture("ChatEdit_GetActiveWindow")
+    local inserer = NS.Lecture("ChatEdit_InsertLink")
+    if actif and actif() and inserer then
+        inserer(texte)
+        return true
+    end
+    -- Pas de saisie ouverte : on l'ouvre, le lien deja dedans.
+    local ouvrir = NS.Lecture("ChatFrame_OpenChat")
+    if ouvrir then ouvrir(texte) return true end
+    return false
+end
+
+-- Appele par l'infobulle d'une quete : retient la quete sous la souris et
+-- ajoute les deux aides en bas.
+function lien.Survol(tt, id, p)
+    id = tonumber(id)
+    if not id or not tt then return end
+    local cadre = tt.GetOwner and tt:GetOwner()
+    survolee = { id = id, cadre = cadre, p = p }
+    local L = NS.L
+    if not (L.QUEST_LINK_HINT) then return end
+    tt:AddLine(" ")
+    tt:AddLine(L.QUEST_LINK_HINT, 0.6, 0.6, 0.6)
+    if lien.PeutPartager(id) then tt:AddLine(L.QUEST_SHARE_HINT, 0.6, 0.6, 0.6) end
+end
+
+-- Au clic d'une ligne : vrai si le clic etait pour lier ou partager.
+function lien.Clic(cadre)
+    if not survolee or survolee.cadre ~= cadre then return false end
+    -- L'infobulle de cette quete doit etre encore la (ligne recyclee sinon).
+    local tt = _G.GameTooltip
+    if not (tt and tt:IsShown() and tt:GetOwner() == cadre) then return false end
+    local maj = NS.Appeler(NS.Lecture("IsShiftKeyDown"))
+    local ctrl = NS.Appeler(NS.Lecture("IsControlKeyDown"))
+    if maj then
+        lien.Inserer(lien.Lien(survolee.id, survolee.p))
+        return true
+    end
+    if ctrl and lien.PeutPartager(survolee.id) then
+        lien.Partager(survolee.id)
+        return true
+    end
+    return false
+end
+
+-- Un clic de ligne qui passe d'abord par lier / partager.
+function lien.Envelopper(auClic)
+    if not auClic then return nil end
+    return function(self, ...)
+        if lien.Clic(self) then return end
+        return auClic(self, ...)
+    end
+end
+
+do
+    local avantQ, avantB = ref.InfobulleDeQuete, ref.InfobulleDeLaBase
+    ref.InfobulleDeQuete = function(tt, q, id, p)
+        avantQ(tt, q, id, p)
+        pcall(lien.Survol, tt, id, p)
+    end
+    ref.InfobulleDeLaBase = function(tt, id, p)
+        avantB(tt, id, p)
+        pcall(lien.Survol, tt, id, p)
+    end
+end

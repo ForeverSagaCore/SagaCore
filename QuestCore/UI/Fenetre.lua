@@ -314,7 +314,12 @@ local function Poser(contenu, index, y, options)
     end
     -- Ligne attenuee (Disponibles : ce qui ne se fait pas maintenant).
     l:SetAlpha(options.attenue and 0.4 or 1)
-    l:SetScript("OnClick", options.auClic)
+    -- Maj+clic / Ctrl+clic sur une quete : la lier ou la partager (Base.lua).
+    local auClic = options.auClic
+    l:SetScript("OnClick", (auClic or options.survol) and function(self, ...)
+        if NS.lien and NS.lien.Clic(self) then return end
+        if auClic then return auClic(self, ...) end
+    end or nil)
     l:EnableMouse(options.auClic ~= nil or options.survol ~= nil)
     local hl = l:GetHighlightTexture()
     if hl then hl:SetAlpha(options.auClic and 1 or 0) end
@@ -1081,7 +1086,8 @@ local function RendreParcours(contenu, p, index, y, filtre)
     -- (page Parcours), comme les onglets Itineraire du suivi.
     local liste = {}
     for _, pc in ipairs(NS.parcours.Liste(p.cle)) do
-        if not filtre or ((pc.genre == "kit") == (filtre == "kit")) then table.insert(liste, pc) end
+        -- La saga a son propre bloc (RendreSaga) : pas dans la liste.
+        if pc.genre ~= "saga" and (not filtre or ((pc.genre == "kit") == (filtre == "kit"))) then table.insert(liste, pc) end
     end
     if filtre == "kit" and #liste == 0 then return index, y end
     -- Progression : seulement pour le personnage connecte (son experience).
@@ -1451,8 +1457,11 @@ local function LigneQuetePage(contenu, p, index, y, q, retrait)
     if q.suivante then
         options.retrait = retrait + PAS_ICONE
     elseif q.etat == "faite" then
-        -- Faite : cochee, la coche du jeu.
-        options.icone = "Interface\\RaidFrame\\ReadyCheck-Ready"
+        -- Faite : comme dans les donjons et le suivi, le point
+        -- d'interrogation vert et toute la ligne en vert, "Faite" au bout.
+        options.etatQuete = "fait"
+        options.couleur = { 0.31, 0.82, 0.41 }
+        options.droite, options.couleurDroite = L.PAGES_STATE_DONE, { 0.31, 0.82, 0.41 }
     elseif q.etat == "rendre" or q.etat == "cours" then
         options.etatQuete = q.etat == "rendre"
     elseif q.etat == "prendre" then
@@ -1672,11 +1681,21 @@ local function LigneDeZone(contenu, p, index, y, z, retrait, histoire)
         y = Poser(contenu, index, y, { retrait = dedans, couleur = GRIS,
             texte = histoire and L.STORY_ZONE_DONE or L.PAGES_HERE_NONE })
     end
-    for _, q in ipairs(quetes) do index, y = LigneQuetePage(contenu, p, index, y, q, dedans) end
     if histoire then
-        index, y = Repli(contenu, p, index, y, "pg" .. z.cle, string.format(L.PAGES_GRAY, #grises), grises, dedans)
-        index, y = Repli(contenu, p, index, y, "pf" .. z.cle, string.format(L.PAGES_DONE, #(z.faitesIds or {})),
-            z.faitesIds or {}, dedans)
+        -- Mon histoire : toutes les quetes de la zone dans l'ordre des
+        -- niveaux, faites comprises (en vert) : on voit ou l'on en est.
+        local toutes = {}
+        for _, q in ipairs(quetes) do table.insert(toutes, q) end
+        for _, q in ipairs(grises) do table.insert(toutes, q) end
+        for _, q in ipairs(z.faitesIds or {}) do table.insert(toutes, q) end
+        table.sort(toutes, function(a, b)
+            local na, nb = tonumber(a.niveau) or 0, tonumber(b.niveau) or 0
+            if na ~= nb then return na < nb end
+            return (tonumber(a.id) or 0) < (tonumber(b.id) or 0)
+        end)
+        for _, q in ipairs(toutes) do index, y = LigneQuetePage(contenu, p, index, y, q, dedans) end
+    else
+        for _, q in ipairs(quetes) do index, y = LigneQuetePage(contenu, p, index, y, q, dedans) end
     end
     return index, y + 4
 end
@@ -2142,6 +2161,368 @@ local function Explication(contenu, index, y, texte)
     return index, y
 end
 
+-- ---------------------------------------------------------------------------
+-- Nouvelle saga (Core/Saga.lua), en tete de la page Parcours : la saga en
+-- cours (chapitre, avancement, temps, jalons, decouvertes), sinon son
+-- accueil (commencer, ou decouvrir la suite) et la preparation d'un
+-- prochain personnage.
+-- ---------------------------------------------------------------------------
+
+local VERT = { 0.31, 0.82, 0.41 }
+local BLANC = { 1, 1, 1 }
+
+-- Une liste deroulante de la suite, calee a droite de la ligne posee.
+local function ListeSaga(contenu, cleListe, y, options, lire, poser)
+    local S = _G.CoreSuite
+    if not (S and S.ListeDeroulante) then return y end
+    contenu.sagaListes = contenu.sagaListes or {}
+    local li = contenu.sagaListes[cleListe]
+    if not li then
+        li = S.ListeDeroulante(contenu, options, lire, poser, function() pcall(fen.Rendre) end)
+        contenu.sagaListes[cleListe] = li
+    end
+    li:ClearAllPoints()
+    li:SetPoint("TOPRIGHT", contenu, "TOPRIGHT", -6, -(y - HAUTEUR_LIGNE - 2))
+    li:Show()
+    if li.Rendre then pcall(li.Rendre) end
+    return y + 8
+end
+
+local function OptionsMetiers(liste)
+    local o = {}
+    for _, ligne in ipairs(liste) do table.insert(o, { ligne, NS.saga.NomDeMetier(ligne) }) end
+    return o
+end
+
+-- Les choix de metiers d'un plan : deux principaux, les secondaires. Le plan
+-- est lu par Plan() a chaque fois (les listes restent d'un rendu a l'autre).
+local function RendreChoixMetiers(contenu, index, y, Plan, prefixe)
+    local SG = NS.saga
+    local t = Plan()
+    for rang = 1, 2 do
+        index = index + 1
+        y = Poser(contenu, index, y, { retrait = RETRAIT, texte = rang == 1 and L.SAGA_PROF1 or L.SAGA_PROF2, couleur = BLANC })
+        y = ListeSaga(contenu, prefixe .. "m" .. rang, y, function() return OptionsMetiers(SG.PRINCIPAUX) end,
+            function() local tp = Plan() return tp and tp.metiers[rang] end,
+            function(v)
+                local t = Plan()
+                if not t then return end
+                local autre = rang == 1 and 2 or 1
+                -- Deux fois le meme metier : les deux s'echangent.
+                if t.metiers[autre] == v then t.metiers[autre] = t.metiers[rang] end
+                t.metiers[rang] = v
+            end)
+    end
+    index = index + 1
+    y = Poser(contenu, index, y + 4, { retrait = RETRAIT, texte = L.SAGA_SECONDARY, couleur = BLANC })
+    for _, ligne in ipairs(SG.SECONDAIRES) do
+        local avec = false
+        for _, l in ipairs(t.secondaires) do if l == ligne then avec = true end end
+        index = index + 1
+        y = Poser(contenu, index, y, { retrait = RETRAIT * 2, texte = SG.NomDeMetier(ligne), couleur = BLANC })
+        CaseSurLigne(contenu.lignes[index], "", avec, function(oui)
+            for i = #t.secondaires, 1, -1 do if t.secondaires[i] == ligne then table.remove(t.secondaires, i) end end
+            if oui then table.insert(t.secondaires, ligne) end
+            fen.Rendre()
+        end)
+    end
+    return index, y
+end
+
+local function CopiePlan(plan)
+    local t = { race = plan.race, classe = plan.classe, metiers = {}, secondaires = {} }
+    for _, l in ipairs(plan.metiers or {}) do table.insert(t.metiers, l) end
+    for _, l in ipairs(plan.secondaires or {}) do table.insert(t.secondaires, l) end
+    return t
+end
+
+-- Preparer un prochain personnage : race, classe, metiers ; son plan
+-- l'attend a sa premiere connexion.
+local function RendrePreparation(contenu, p, index, y)
+    local SG = NS.saga
+    local ouvert = etat.ouvertes.sagaPrep == true
+    local plan = SG.Preparee()
+    index = index + 1
+    y = Poser(contenu, index, y + 6, { retrait = RETRAIT, depliable = true, deplie = ouvert, texte = L.SAGA_PREPARE,
+        couleur = { 1, 0.82, 0 }, police = "GameFontNormalSmall",
+        auClic = function() etat.ouvertes.sagaPrep = not ouvert or nil fen.Rendre() end })
+    if plan then
+        index = index + 1
+        y = Poser(contenu, index, y, { retrait = RETRAIT * 2, couleur = VERT,
+            texte = string.format(L.SAGA_PREPARED, SG.NomDeRace(plan.race), SG.NomDeClasse(plan.classe),
+                SG.NomDeMetier(plan.metiers[1]), SG.NomDeMetier(plan.metiers[2])),
+            boutons = { { L.SAGA_CLEAR, function() SG.Preparer(nil) fen.Rendre() end } }, boutonsADroite = true })
+    end
+    if not ouvert then return index, y end
+    index, y = Explication(contenu, index, y, L.SAGA_PREPARE_HELP)
+    if type(etat.sagaPrep) ~= "table" then
+        local base = plan or { race = p.race or 1, classe = p.classe }
+        local t = CopiePlan(base)
+        if not SG.CLASSES_DE_RACE[t.race] then t.race = SG.RACES[1] end
+        local classes = SG.CLASSES_DE_RACE[t.race] or {}
+        local valide = false
+        for _, c in ipairs(classes) do if c == t.classe then valide = true end end
+        if not valide then t.classe = classes[1] end
+        if #t.metiers < 2 then
+            local paire = SG.PaireConseillee(t.classe)
+            t.metiers = { paire[1], paire[2] }
+            t.secondaires = { 185, 129 }
+        end
+        etat.sagaPrep = t
+    end
+    index = index + 1
+    y = Poser(contenu, index, y, { retrait = RETRAIT, texte = L.SAGA_RACE, couleur = BLANC })
+    y = ListeSaga(contenu, "prepRace", y, function()
+        local o = {}
+        for _, r in ipairs(SG.RACES) do table.insert(o, { r, SG.NomDeRace(r) }) end
+        return o
+    end, function() return etat.sagaPrep and etat.sagaPrep.race end, function(v)
+        local tp = etat.sagaPrep
+        tp.race = v
+        local classes = SG.CLASSES_DE_RACE[v] or {}
+        local valide = false
+        for _, c in ipairs(classes) do if c == tp.classe then valide = true end end
+        if not valide then tp.classe = classes[1] end
+    end)
+    index = index + 1
+    y = Poser(contenu, index, y, { retrait = RETRAIT, texte = L.SAGA_CLASS, couleur = BLANC })
+    y = ListeSaga(contenu, "prepClasse", y, function()
+        local o = {}
+        for _, c in ipairs(SG.CLASSES_DE_RACE[etat.sagaPrep and etat.sagaPrep.race] or {}) do
+            table.insert(o, { c, SG.NomDeClasse(c) })
+        end
+        return o
+    end, function() return etat.sagaPrep and etat.sagaPrep.classe end, function(v)
+        local tp = etat.sagaPrep
+        tp.classe = v
+        local paire = SG.PaireConseillee(v)
+        tp.metiers = { paire[1], paire[2] }
+    end)
+    index, y = RendreChoixMetiers(contenu, index, y, function() return etat.sagaPrep end, "prep")
+    index = index + 1
+    y = Poser(contenu, index, y + 4, { retrait = RETRAIT, boutons = { { L.SAGA_SAVE, function()
+        SG.Preparer(etat.sagaPrep)
+        etat.sagaPrep = nil
+        etat.ouvertes.sagaPrep = nil
+        fen.Rendre()
+    end } } })
+    return index, y
+end
+
+-- L'initiation en cours d'un personnage : l'avancement, l'etape du moment
+-- et son conseil, puis chaque chapitre avec toutes ses etapes. Ce qui est
+-- fait passe en vert ; un chapitre fini se replie (un clic le rouvre).
+local function RendreSagaEnCours(contenu, p, index, y, s)
+    local SG = NS.saga
+    local connecte = p.cle == NS.ClePersonnage()
+    local boutons = {}
+    if connecte and s.mode == "depart" and not s.arretee then
+        local actif = NS.guidage.EstActif("saga", {})
+        table.insert(boutons, { actif and L.GUIDE_STOP or L.GUIDE_START, function()
+            NS.guidage.Basculer("saga", {})
+            fen.Rendre()
+        end })
+    end
+    if not s.arretee then
+        table.insert(boutons, { L.SAGA_STOP, function() SG.DemanderArret(p.cle) end })
+    end
+    index = index + 1
+    y = Titre(contenu, index, y, L.SAGA_TITLE, boutons)
+    if s.arretee then return Explication(contenu, index, y, L.SAGA_STOPPED) end
+    if s.mode ~= "depart" then return index, y end
+    local accueil = SG.Accueil(s.zone)
+    if accueil then index, y = Explication(contenu, index, y, accueil) end
+    local chapitres = SG.Chapitres(p, s)
+    local f, t, pct = SG.Avancement(p, p.cle)
+    index = index + 1
+    y = Poser(contenu, index, y, { retrait = RETRAIT, texte = SG.NomDeZone(s.zone), couleur = { 1, 0.82, 0 },
+        police = "GameFontNormalSmall", barre = t > 0 and (f / t) or 0,
+        texteBarre = string.format(L.SAGA_BAR, f, t, pct) })
+    index = index + 1
+    y = Poser(contenu, index, y, { retrait = RETRAIT, couleur = GRIS,
+        texte = string.format(L.SAGA_ESTIMATE, SG.TexteDuree(SG.MinutesRestantes(p, p.cle))) })
+
+    -- Une etape, ligne de la page (quete : infobulle et clic comme ailleurs).
+    local courante = SG.Courante(p, s, chapitres)
+    local function Etape(e, retrait)
+        local actuelle = courante and courante.cle == e.cle
+        local couleur = e.fait and VERT or (actuelle and BLANC or (e.faisable and { 1, 0.82, 0 } or GRIS))
+        local droite, cd
+        if e.fait then droite, cd = L.PAGES_STATE_DONE, VERT
+        elseif actuelle then droite, cd = L.SAGA_NOW, BLANC
+        elseif e.genre == "jalon" and e.jalon.visite then droite, cd = L.SAGA_REDO, { 1, 0.82, 0 } end
+        local opts = { retrait = retrait, texte = e.texte, couleur = couleur, droite = droite, couleurDroite = cd,
+            etatQuete = e.fait and "fait" or nil }
+        if e.genre == "quete" then
+            local id = e.id
+            opts.survol = function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                local qj = p.quetes and p.quetes[id]
+                if qj then NS.ref.InfobulleDeQuete(GameTooltip, qj, id, p)
+                else NS.ref.InfobulleDeLaBase(GameTooltip, id, p) end
+                GameTooltip:Show()
+            end
+            opts.auClic = function() if NS.fenetre.OuvrirQuete then NS.fenetre.OuvrirQuete(p.cle, id) end end
+        elseif e.genre == "decouverte" and connecte and not e.fait and e.faisable then
+            local cleD = e.decouverte.cle
+            opts.boutons = { { e.decouverte.action and L.SAGA_SHOW or L.SAGA_GOT_IT, function() SG.Decouvrir(p.cle, cleD) fen.Rendre() end } }
+            opts.boutonsADroite = true
+            opts.droite = nil
+        elseif e.genre == "jalon" and e.jalon.visite and not e.fait and connecte then
+            local cleJ = e.jalon.cle
+            opts.auClic = function() SG.Revoir(p.cle, cleJ) end
+        end
+        index = index + 1
+        y = Poser(contenu, index, y, opts)
+    end
+
+    -- Maintenant : l'etape, ce qu'il faut faire, le conseil.
+    if courante then
+        index = index + 1
+        y = Poser(contenu, index, y + 6, { retrait = 0, section = true, filet = true, texte = L.SAGA_NOW }) + 2
+        Etape(courante, RETRAIT)
+        local consigne = SG.Consigne(courante)
+        if consigne then
+            index = index + 1
+            y = Poser(contenu, index, y, { retrait = RETRAIT * 2, couleur = { 0.85, 0.85, 0.85 }, texte = consigne })
+        end
+        local conseil = SG.ConseilDuMoment(p, s)
+        if conseil then
+            index = index + 1
+            y = Poser(contenu, index, y, { retrait = RETRAIT * 2, couleur = { 1, 0.5, 0.25 }, texte = conseil })
+        end
+    end
+
+    -- Ce qui vient de s'ouvrir dans la suite.
+    local nouveautes = connecte and SG.Nouveautes(p, s) or {}
+    if #nouveautes > 0 then
+        index = index + 1
+        y = Poser(contenu, index, y + 6, { retrait = 0, section = true, filet = true, texte = L.SAGA_NEW }) + 2
+        for _, e in ipairs(nouveautes) do Etape(e, RETRAIT) end
+    end
+
+    -- Toutes les etapes, par niveau estime : un paquet par niveau.
+    etat.ouvertes = etat.ouvertes or {}
+    for _, g in ipairs(SG.ParNiveau(p, s, chapitres)) do
+        local fini = g.total > 0 and g.fait >= g.total
+        local ici = false
+        for _, e in ipairs(g.etapes) do if courante and e.cle == courante.cle then ici = true end end
+        local cleO = "sagaNiv" .. g.niveau
+        local ouvert
+        if etat.ouvertes[cleO] ~= nil then ouvert = etat.ouvertes[cleO] == true else ouvert = ici end
+        index = index + 1
+        y = Poser(contenu, index, y + 8, { retrait = RETRAIT, depliable = true, deplie = ouvert,
+            police = "GameFontNormal", etatQuete = fini and "fait" or nil,
+            texte = string.format(L.SAGA_LEVEL, g.niveau),
+            couleur = fini and VERT or (ici and { 1, 0.82, 0 } or BLANC),
+            droite = string.format("%d / %d", g.fait, g.total), couleurDroite = fini and VERT or GRIS,
+            auClic = function() etat.ouvertes[cleO] = not ouvert fen.Rendre() end })
+        if ouvert then
+            for _, e in ipairs(g.etapes) do Etape(e, RETRAIT * 2) end
+        end
+    end
+
+    -- Le chrono : chaque chapitre, son temps reel face a l'estime.
+    if s.chrono then
+        local lignes, bilan = SG.ChronoBilan(p, s, chapitres)
+        local ORANGE = { 1, 0.5, 0.25 }
+        index = index + 1
+        y = Poser(contenu, index, y + 10, { retrait = 0, section = true, filet = true, texte = L.SAGA_CHRONO_TITLE }) + 2
+        index = index + 1
+        y = Poser(contenu, index, y, { retrait = RETRAIT, couleur = GRIS, texte = L.SAGA_CHRONO_EXPLAIN })
+        for _, l in ipairs(lignes) do
+            local droite, cd
+            if l.reel and l.compare then
+                droite = string.format("%s / %s", SG.TexteChrono(l.reel), SG.TexteDuree(l.estime))
+                cd = l.reel <= l.estime * 60 and VERT or ORANGE
+            elseif l.reel and l.estime == 0 then
+                droite, cd = SG.TexteChrono(l.reel), BLANC
+            elseif l.reel then
+                droite, cd = L.SAGA_CHRONO_NOCMP, GRIS
+            elseif l.enCours then
+                droite = l.estime > 0 and string.format("%s / %s", SG.TexteChrono(l.enCours), SG.TexteDuree(l.estime))
+                    or SG.TexteChrono(l.enCours)
+                cd = BLANC
+            else
+                droite, cd = l.estime > 0 and SG.TexteDuree(l.estime) or nil, GRIS
+            end
+            index = index + 1
+            y = Poser(contenu, index, y, { retrait = RETRAIT, texte = l.titre or string.format(L.SAGA_CHAPTER_TITLE, l.rang, ""),
+                couleur = l.reel and (l.compare and BLANC or GRIS) or (l.enCours and { 1, 0.82, 0 } or GRIS),
+                droite = droite, couleurDroite = cd })
+        end
+        index = index + 1
+        y = Poser(contenu, index, y + 4, { retrait = RETRAIT, texte = L.SAGA_CHRONO_TOTAL, couleur = BLANC,
+            police = "GameFontNormal",
+            droite = string.format("%s / %s", SG.TexteChrono(s.chronoFin or s.chrono), SG.TexteDuree(SG.ChronoEstime(p, s))),
+            couleurDroite = BLANC })
+        local ecart = math.floor(math.abs(bilan.ecart) / 60)
+        if bilan.compare and ecart >= 1 then
+            index = index + 1
+            y = Poser(contenu, index, y, { retrait = RETRAIT, couleur = bilan.ecart >= 0 and VERT or ORANGE,
+                texte = string.format(bilan.ecart >= 0 and L.SAGA_CHRONO_AHEAD or L.SAGA_CHRONO_BEHIND, SG.TexteDuree(ecart)) })
+        end
+    end
+    return index, y
+end
+
+-- L'accueil : commencer sa saga (zone de depart), ou decouvrir la suite.
+local function RendreAccueilSaga(contenu, p, index, y)
+    local SG = NS.saga
+    local connecte = p.cle == NS.ClePersonnage()
+    index = index + 1
+    y = Titre(contenu, index, y, L.SAGA_TITLE)
+    if connecte and SG.Possible(p) and (p.niveau or 1) <= 12 then
+        local carte = SG.ZoneDeRace(p.race)
+        local d = SG.Donnees(carte)
+        index, y = Explication(contenu, index, y, L.SAGA_INTRO1)
+        index, y = Explication(contenu, index, y, L.SAGA_INTRO2)
+        local n = 0
+        local ordre = d.ordres[tostring(p.race) .. ":" .. tostring(p.classe)]
+        if ordre then n = #ordre else for _, ids in pairs(d.ordres) do n = math.max(n, #ids) end end
+        index = index + 1
+        y = Poser(contenu, index, y, { retrait = RETRAIT, couleur = BLANC,
+            texte = string.format(L.SAGA_FIGURES, SG.NomDeZone(carte), n, math.floor(d.niveau + 0.5),
+                SG.TexteDuree(math.floor(d.minutes * 1.3 + 0.5))) })
+        index = index + 1
+        y = Poser(contenu, index, y, { retrait = RETRAIT, couleur = GRIS, texte = L.SAGA_PROFS_HINT })
+        local plan = SG.PlanPour(p)
+        if plan then
+            index = index + 1
+            y = Poser(contenu, index, y, { retrait = RETRAIT, couleur = VERT, texte = L.SAGA_PLAN_READY })
+        end
+        if type(etat.sagaMoi) ~= "table" or etat.sagaMoi.cle ~= p.cle then
+            etat.sagaMoi = CopiePlan(plan or SG.PlanParDefaut(p))
+            etat.sagaMoi.cle = p.cle
+        end
+        index, y = RendreChoixMetiers(contenu, index, y, function() return etat.sagaMoi end, "moi")
+        index = index + 1
+        y = Poser(contenu, index, y + 4, { retrait = RETRAIT, boutons = { { L.SAGA_START, function()
+            local t = etat.sagaMoi
+            etat.sagaMoi = nil
+            SG.Commencer(p.cle, p, t, "depart")
+        end } } })
+    elseif connecte then
+        index, y = Explication(contenu, index, y, L.SAGA_DISCOVER_INTRO)
+        index = index + 1
+        y = Poser(contenu, index, y, { retrait = RETRAIT, boutons = { { L.SAGA_DISCOVER_START, function()
+            SG.Commencer(p.cle, p, nil, "decouverte")
+        end } } })
+    end
+    return index, y
+end
+
+local function RendreSaga(contenu, p, index, y)
+    if not (NS.saga and NS.SAGAS) then return index, y end
+    local s = NS.saga.De(p.cle)
+    if s then
+        index, y = RendreSagaEnCours(contenu, p, index, y, s)
+    else
+        index, y = RendreAccueilSaga(contenu, p, index, y)
+    end
+    return index, y + 6
+end
+
 local function RendreNiveauSuivant(contenu, p, index, y)
     local vise = (p.niveau or 0) + 1
     index = index + 1
@@ -2442,6 +2823,8 @@ function fen.Rendre()
         if etat.page == "equipement" then etat.page = etat.pageMenu or "quetes" end
         RendreListe()
         MarquerMenu()
+        -- Initiation : une page ouverte compte comme decouverte.
+        if NS.saga and NS.saga.PageVue and etat.cle == NS.ClePersonnage() then pcall(NS.saga.PageVue, etat.page) end
         local surReglages = etat.page == "reglages"
         local surEquipement = etat.page == "equipement"
         local surCarte = etat.page == "carte"
@@ -2503,8 +2886,17 @@ function fen.Rendre()
                 -- suivi), puis les donjons.
                 index, y = RendreParcours(contenu, p, index, y, "kit")
                 index, y = RendreDonjons(contenu, p, index, y)
+            elseif etat.page == "initiation" then
+                -- L'initiation pas a pas : tous ses chapitres, toutes ses etapes.
+                local okS, iS, yS = pcall(RendreSaga, contenu, p, index, y)
+                if okS then index, y = iS, yS else pcall(NS.base.NoterIncident, "saga", iS) end
             elseif etat.page == "parcours" then
                 index, y = RendreParcours(contenu, p, index, y, "autres")
+                -- Preparer un prochain personnage : a part de sa propre initiation.
+                if NS.saga and NS.SAGAS then
+                    local okP, iP, yP = pcall(RendrePreparation, contenu, p, index, y)
+                    if okP then index, y = iP, yP else pcall(NS.base.NoterIncident, "saga", iP) end
+                end
             elseif etat.page == "niveau" then
                 index, y = RendreNiveauSuivant(contenu, p, index, y)
             elseif etat.page == "objectif" then
@@ -2966,6 +3358,10 @@ end
 -- a rendre, itineraires), trouver des quetes, les suites de quetes (classe,
 -- metiers, remarquables) et la progression.
 local PAGES = {
+    -- Initiation (Core/Saga.lua) : au-dessus du journal, seulement pour un
+    -- personnage en initiation, ou sous le niveau 13 dans sa zone de depart.
+    { cle = "initiation", section = "MENU_INITIATION", libelle = "NAV_INITIATION", icone = "Interface\\Icons\\INV_Scroll_03",
+        visible = function(p) return NS.saga ~= nil and p ~= nil and NS.saga.Visible(p.cle, p) end },
     { cle = "quetes", section = "MENU_JOURNAL", libelle = "NAV_ACTIVE", icone = "Interface\\Icons\\INV_Misc_Book_08" },
     { cle = "rendre", libelle = "NAV_TURNIN", icone = "Interface\\GossipFrame\\ActiveQuestIcon" },
     { cle = "communes", libelle = "NAV_COMMON", icone = "Interface\\Icons\\INV_Misc_Book_09" },
@@ -3047,7 +3443,66 @@ function fen.PersonnageVoisin(pas)
     fen.Rendre()
 end
 
+-- Le menu se repose a chaque rendu : une page cachee (Initiation hors
+-- initiation) laisse sa place, une page verrouillee (initiation) reste
+-- grisee et tres pale tant qu'elle n'est pas debloquee.
+local function PlacerMenu()
+    if not (cadre and cadre.menu and cadre.boutonsMenu) then return end
+    local p = etat.cle and NS.base.PersoParCle(etat.cle)
+    local init = _G.CoreSuiteInitiation
+    local yMenu = 0
+    -- Le titre de categorie attend la premiere page visible de sa categorie.
+    local titreEnAttente
+    for _, page in ipairs(PAGES) do
+        local b = cadre.boutonsMenu[page.cle]
+        local titre = cadre.titresMenu and cadre.titresMenu[page.cle]
+        if titre then
+            titre:Hide()
+            titreEnAttente = titre
+        end
+        local visible = true
+        if page.visible then
+            local ok, oui = pcall(page.visible, p)
+            visible = ok and oui == true
+        end
+        -- Initiation : une page pas encore utile n'apparait pas du tout.
+        local verrou, raison = false, nil
+        if visible and init and init.Verrouille then
+            local ok, v, r = pcall(init.Verrouille, "QuestCore", page.cle)
+            if ok then verrou, raison = v == true, r end
+        end
+        if b then
+            b.verrou, b.raison = verrou or nil, raison
+            b:SetAlpha(1)
+            if b.icone and b.icone.SetDesaturated then b.icone:SetDesaturated(false) end
+            b:SetShown(visible and not verrou)
+        end
+        if visible and not verrou and b then
+            if titreEnAttente then
+                if yMenu > 0 then yMenu = yMenu + 6 end
+                titreEnAttente:ClearAllPoints()
+                titreEnAttente:SetPoint("TOPLEFT", cadre.menu, "TOPLEFT", 8, -(yMenu + 4))
+                titreEnAttente:Show()
+                yMenu = yMenu + 24
+                titreEnAttente = nil
+            end
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", cadre.menu, "TOPLEFT", 12, -yMenu)
+            b:SetPoint("RIGHT", cadre.menu, "RIGHT", 0, 0)
+            yMenu = yMenu + 26
+        end
+    end
+end
+fen.PlacerMenu = PlacerMenu
+
 MarquerMenu = function()
+    -- Une page verrouillee ou cachee : retour a l'initiation (ou au journal).
+    local bPage = cadre.boutonsMenu and cadre.boutonsMenu[etat.page or "quetes"]
+    PlacerMenu()
+    if bPage and (bPage.verrou or not bPage:IsShown()) then
+        local bInit = cadre.boutonsMenu.initiation
+        etat.page = (bInit and bInit:IsShown()) and "initiation" or "quetes"
+    end
     for cle, b in pairs(cadre.boutonsMenu or {}) do
         local choisi = cle == (etat.page or "quetes")
         local SuiteM = NS.suite or _G.CoreSuite SuiteM.MarquerLigneDeMenu(b, choisi)
@@ -3106,6 +3561,8 @@ local function Construire()
             t:SetPoint("TOPLEFT", menu, "TOPLEFT", 8, -(yMenu + 4))
             t:SetText(L[page.section])
             yMenu = yMenu + 24
+            cadre.titresMenu = cadre.titresMenu or {}
+            cadre.titresMenu[page.cle] = t
         end
         local b = CreerLigneDeMenu(menu, page.icone)
         b:SetPoint("TOPLEFT", menu, "TOPLEFT", 12, -yMenu)
@@ -3114,7 +3571,13 @@ local function Construire()
         local texte = b.text or b.Text or (b.GetFontString and b:GetFontString())
         if texte then texte:SetText(page.nom and page.nom() or L[page.libelle]) end
         local cle = page.cle
-        b:SetScript("OnClick", function()
+        b:SetScript("OnClick", function(self)
+            -- Initiation : une page pas encore debloquee reste fermee.
+            if self.verrou then
+                local f = _G.UIErrorsFrame
+                if f and self.raison then f:AddMessage(self.raison, 1, 0.82, 0) end
+                return
+            end
             -- En cours / A rendre : le filtre partage avec le suivi.
             if cle == "quetes" or cle == "rendre" then NS.base.PoserFiltreARendre(cle == "rendre") end
             etat.page = cle
@@ -3290,6 +3753,15 @@ function fen.OuvrirPage(page)
     ChoisirPerso(NS.ClePersonnage() or etat.cle)
     if page == "quetes" or page == "rendre" then NS.base.PoserFiltreARendre(page == "rendre") end
     etat.page = page
+    if cadre:IsShown() then fen.Rendre() else cadre:Show() end
+end
+
+-- Ouvre la fenetre sur un donjon (page Donjons, ce donjon deplie).
+function fen.OuvrirDonjon(zone)
+    if not cadre then Construire() end
+    ChoisirPerso(NS.ClePersonnage() or etat.cle)
+    etat.page = "donjons"
+    if zone then etat.ouvertes["donjon" .. zone] = true end
     if cadre:IsShown() then fen.Rendre() else cadre:Show() end
 end
 

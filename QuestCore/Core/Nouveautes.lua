@@ -2,11 +2,31 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 5000004
+local VERSION = 5005000
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
+    { cle = "s5.5", titre = "5.5 : l'initiation pas à pas", periode = "07/12/2026", resume = "Un nouveau personnage monte du niveau 1 au niveau 13 guidé étape par étape dans toute sa zone de départ, métiers compris, avec un chrono face au temps estimé. La suite s'ouvre au fil du jeu, quand elle sert.", versions = {
+        { v = "5.5.0", date = "07/12/2026", titre = "L'initiation pas à pas, la suite qui s'ouvre quand elle sert", blocs = {
+            { "h", "L'initiation pas à pas (QuestCore, bêta)" },
+            { "li", "**Un nouveau personnage, du niveau 1 au niveau 13** : toute sa zone de départ, étape par étape, dans le meilleur ordre, métiers compris. Une page Initiation en tête de QuestCore et un onglet dans le suivi." },
+            { "li", "**Maintenant** : l'étape du moment et ce qu'il faut faire concrètement (aller voir le personnage au ! jaune, clic droit, Accepter ; rendre au ? jaune ; apprendre ses sorts chez le maître de classe). La flèche de guidage mène à chaque étape." },
+            { "li", "**Par niveau** : toutes les étapes rangées sous « Niveau 2 », « Niveau 3 »… Le niveau en cours est ouvert, les autres se replient. Chaque quête s'affiche comme dans le reste du suivi, seules les vraies suites de quêtes sont reliées." },
+            { "li", "**Vos métiers dès le départ** : le maître à voir, l'outil à acheter et les quêtes Camping 101 arrivent au bon moment." },
+            { "li", "**La suite s'ouvre quand elle sert** : rien n'apparaît avant d'être utile. Une potion dans les sacs ouvre AuraCore, un métier appris CraftCore, un objet meilleur que le vôtre StuffCore, un premier haut fait GloryCore. Chaque ouverture s'annonce et attend dans « Nouveau dans la suite »." },
+            { "li", "**Le chrono** : votre temps de jeu face au temps estimé, chapitre par chapitre, en vert quand vous allez plus vite." },
+            { "li", "**Arrêter le tutoriel** à tout moment : toute la suite s'ouvre pour ce personnage. Vos autres personnages ne changent pas." },
+            { "h", "Quêtes (QuestCore)" },
+            { "li", "**Votre zone en premier** dans le suivi, qui suit vos changements de zone." },
+            { "li", "**Lier ou partager une quête** : Maj+clic la met dans la discussion, Ctrl+clic la partage avec le groupe." },
+            { "li", "**Mon histoire** : toutes les quêtes de la zone par niveau, les faites en vert." },
+            { "h", "Et aussi" },
+            { "li", "**CraftCore** : « Monter un métier » dit quand apprendre le palier suivant, et à quel niveau." },
+            { "li", "**Toute la suite** : la colonne des add-ons reste alignée d'une fenêtre à l'autre." },
+            { "p", "Un bug ? Signalez-le : github.com/ForeverSagaCore/SagaCore/issues" },
+        } },
+    } },
     { cle = "s5.0", titre = "5.0 : la suite sort du jeu", periode = "05/12 au 06/12/2026", resume = "CalendarCore rejoint la suite : un agenda en jeu, préparé hors du jeu. Le site Forever SagaCore ouvre, avec Connecter mon jeu et Mes personnages, la web app qui montre vos personnages hors du jeu. L'app iPhone SagaCore Companion arrive bientôt.", versions = {
         { v = "5.0.4", date = "06/12/2026", titre = "Simulation de talents, donjons et Hall de la gloire plus clairs", blocs = {
             { "h", "Talents (ClassCore)" },

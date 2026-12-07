@@ -226,7 +226,7 @@ if not _G.SagaCoreUnifieur then
     end)
 end
 
-local VERSION = 175
+local VERSION = 178
 
 local Suite = _G.CoreSuite
 if Suite and (Suite.version or 0) >= VERSION then
@@ -522,9 +522,20 @@ function Suite.OuvrirComplements(depuis)
     local liste = Suite.Complements()
     if #liste == 0 then return end
     local cle = type(CoreSuiteDB) == "table" and CoreSuiteDB.dernierComplement
-    local trouve
-    for _, c in ipairs(liste) do if c.cle == cle then trouve = c.cle end end
-    Suite.OuvrirComplement(trouve or liste[1].cle, depuis)
+    -- Initiation : jamais un complement verrouille (le premier libre).
+    local trouve, libre
+    for _, c in ipairs(liste) do
+        local verrou = Suite.Verrou and Suite.Verrou(c.cle)
+        if not verrou then
+            if c.cle == cle then trouve = c.cle end
+            libre = libre or c.cle
+        end
+    end
+    if not (trouve or libre) then
+        Suite.AnnoncerVerrou(select(2, Suite.ComplementsVerrouilles()))
+        return
+    end
+    Suite.OuvrirComplement(trouve or libre, depuis)
 end
 -- Les add-ons annonces des leur chargement (avant les fenetres).
 Suite.presents = Suite.presents or {}
@@ -1795,6 +1806,8 @@ function Suite.BasculerDernier(defaut)
     -- installe) ; chaque add-on garde son propre raccourci.
     local d = Reglages()
     local cible = defaut or ((d.dernier and Suite.Installe(d.dernier)) and d.dernier)
+    -- Initiation : un add-on verrouille cede la place au premier libre.
+    if cible and Suite.Verrou and Suite.Verrou(cible) then cible = Suite.PremierLibre() end
     if cible then Suite.Ouvrir(cible) end
 end
 
@@ -1811,6 +1824,226 @@ function Suite.Ouvrir(cle)
     f = cible.fenetre and cible.fenetre()
     if f then Suite.PrendrePlace(cle, f) end
     if Suite.Actualiser then Suite.Actualiser() end
+end
+
+-- ---------------------------------------------------------------------------
+-- Initiation (QuestCore) : tant que le personnage connecte la suit, les
+-- add-ons et les pages qu'elle n'a pas encore debloques restent a leur place
+-- dans les menus communs, mais verrouilles : presque effaces (10 %), gris,
+-- sans effet au clic (un court message dit quand ils se debloquent), et
+-- l'infobulle le dit aussi. QuestCore fournit :
+--   _G.CoreSuiteInitiation = { Actif = function() -> vrai/faux,
+--     Verrouille = function(addon, page) -> verrouille, raison }
+-- (page nil : l'add-on entier). Toujours appele sous pcall : sans lui, ou
+-- s'il se trompe, tout reste exactement comme avant. Jamais verrouilles : la
+-- page ouverte, l'add-on ouvert, les Parametres. Rien que des cadres non
+-- proteges : aucune action protegee, aucune contamination.
+-- ---------------------------------------------------------------------------
+Suite.ALPHA_VERROU = 0.1
+-- Les lignes de menu connues (cle de page trouvee), pour les reverifier.
+Suite.lignesVerrou = Suite.lignesVerrou or setmetatable({}, { __mode = "k" })
+do
+    local function TRv(fr, en)
+        return _G.CoreSuiteT and _G.CoreSuiteT(fr, en, Suite.Langue()) or (Suite.Langue() == "frFR" and fr or en)
+    end
+
+    function Suite.InitiationActive()
+        local I = _G.CoreSuiteInitiation
+        if type(I) ~= "table" or type(I.Actif) ~= "function" then return false end
+        local ok, oui = pcall(I.Actif)
+        return ok and oui == true
+    end
+
+    -- Verrouille, raison : l'add-on (page nil) ou une de ses pages.
+    function Suite.Verrou(addon, page)
+        if type(addon) ~= "string" or not Suite.InitiationActive() then return false end
+        local I = _G.CoreSuiteInitiation
+        if type(I.Verrouille) ~= "function" then return false end
+        local ok, verrou, raison = pcall(I.Verrouille, addon, page)
+        if not ok or verrou ~= true then return false end
+        if type(raison) ~= "string" or raison == "" then
+            raison = TRv("Se débloque au fil de votre initiation", "Unlocks as your initiation goes on")
+        end
+        return true, raison
+    end
+
+    -- Les reglages ne se verrouillent jamais (memes cles que les menus).
+    local REGLAGES = { reglages = true, suite = true, parametres = true, options = true }
+    function Suite.PageDeReglages(cle, b)
+        if type(cle) == "string" then
+            local c = string.lower(cle)
+            if REGLAGES[c] or c:find("reglage", 1, true) or c:find("parametre", 1, true) or c:find("option", 1, true) then return true end
+        end
+        if b and b.icone and b.icone.GetTexture and Suite.ICONE_PARAMETRES then
+            local ok, t = pcall(b.icone.GetTexture, b.icone)
+            if ok and type(t) == "string" and string.lower(t) == string.lower(Suite.ICONE_PARAMETRES) then return true end
+        end
+        return false
+    end
+
+    function Suite.AnnoncerVerrou(raison)
+        local u = _G.UIErrorsFrame
+        if u and u.AddMessage then pcall(u.AddMessage, u, raison or TRv("Verrouillé pendant l'initiation", "Locked during the initiation"), 1, 0.82, 0) end
+    end
+
+    -- Le bouclier : un cadre transparent pose sur l'element verrouille. Il
+    -- prend la souris a sa place (le clic ne fait que dire pourquoi), et
+    -- montre l'infobulle (a la place fixe de la fenetre, comme partout).
+    local function Bouclier(b)
+        local s = b.suiteBouclier
+        if s then return s end
+        s = CreateFrame("Frame", nil, b)
+        s:SetAllPoints(b)
+        s:EnableMouse(true)
+        s.porteur = b
+        s:SetScript("OnMouseUp", function(self) Suite.AnnoncerVerrou(self.porteur.suiteRaison) end)
+        s:SetScript("OnEnter", function(self)
+            local p = self.porteur
+            local titre = p.suiteTitre
+            if type(titre) == "function" then local ok, t = pcall(titre) titre = ok and t or nil end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(titre or "", 1, 0.82, 0)
+            GameTooltip:AddLine(p.suiteRaison or "", 0.6, 0.6, 0.6, true)
+            GameTooltip:Show()
+        end)
+        s:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        s:Hide()
+        b.suiteBouclier = s
+        return s
+    end
+
+    -- Pose (verrou vrai) ou enleve l'aspect et le comportement verrouilles.
+    -- titre : texte ou fonction, le titre de l'infobulle. En enlevant, le
+    -- reste de l'aspect revient a celui qui dessine l'element.
+    function Suite.PoserVerrou(b, verrou, raison, titre)
+        if not b then return end
+        if verrou then
+            b.suiteVerrou, b.suiteRaison, b.suiteTitre = true, raison, titre
+            b:SetAlpha(Suite.ALPHA_VERROU)
+            if b.icone and b.icone.SetDesaturated then b.icone:SetDesaturated(true) end
+            if b.UnlockHighlight then b:UnlockHighlight() end
+            -- Desactive aussi : un Click() (manette) reste sans effet.
+            if b.Disable and b.IsEnabled and b:IsEnabled() then b:Disable() b.suiteDesactive = true end
+            local s = Bouclier(b)
+            s:SetFrameLevel((b:GetFrameLevel() or 1) + 5)
+            s:Show()
+        elseif b.suiteVerrou then
+            b.suiteVerrou, b.suiteRaison = nil, nil
+            if b.suiteBouclier then b.suiteBouclier:Hide() end
+            if b.suiteDesactive then
+                b.suiteDesactive = nil
+                if b.Enable then b:Enable() end
+            end
+        end
+    end
+
+    -- Une ligne de menu : sa fenetre (le premier parent qui porte la colonne
+    -- de la suite) et sa cle de page (donnee par la fenetre a pages, sinon
+    -- la cle sous laquelle la fenetre la range : boutonsMenu ou boutons).
+    local function Resoudre(b)
+        local f, n = b.GetParent and b:GetParent(), 0
+        while f and n < 12 and not f.suiteEntete do f = f.GetParent and f:GetParent() n = n + 1 end
+        if f and f.suiteEntete then b.suiteCadre = f end
+        if b.suitePageCle == nil and b.suiteCadre then
+            for _, nom in ipairs({ "boutonsMenu", "boutons" }) do
+                local t = b.suiteCadre[nom]
+                if type(t) == "table" then
+                    for k, v in pairs(t) do
+                        if v == b and type(k) == "string" then b.suitePageCle = k end
+                    end
+                end
+            end
+        end
+        if b.suitePageCle then Suite.lignesVerrou[b] = true end
+    end
+
+    local function AddonDeLigne(b)
+        if b.suiteAddonCle then return b.suiteAddonCle end
+        local r = b.suiteCadre and b.suiteCadre.suiteEntete
+        return r and r.courante or nil
+    end
+
+    function Suite.VerrouDeLigne(b)
+        if not b then return end
+        if b.suitePageCle == nil or not b.suiteCadre then pcall(Resoudre, b) end
+        local cle = b.suitePageCle
+        local verrou, raison = false, nil
+        if cle and not b.suiteChoisi and not Suite.PageDeReglages(cle, b) then
+            verrou, raison = Suite.Verrou(AddonDeLigne(b), cle)
+        end
+        local t = b.text or (b.GetFontString and b:GetFontString())
+        if verrou then
+            Suite.PoserVerrou(b, true, raison, function() return t and t:GetText() end)
+            if t then t:SetTextColor(0.5, 0.5, 0.5) end
+        elseif b.suiteVerrou then
+            Suite.PoserVerrou(b, false)
+            b:SetAlpha(1)
+            if b.icone and b.icone.SetDesaturated then b.icone:SetDesaturated(false) end
+            local fo = _G[b.suiteChoisi and "GameFontNormal" or "GameFontHighlight"]
+            if t and fo and fo.GetTextColor then t:SetTextColor(fo:GetTextColor()) end
+        end
+    end
+
+    -- Manette, LB / RB dans une fenetre d'add-on (menu de gauche fait par
+    -- l'add-on) : si la page voisine est verrouillee, on saute jusqu'a la
+    -- premiere libre dans ce sens (rien s'il n'y en a pas). Vrai si la
+    -- suite a pris le bouton ; sinon l'add-on fait comme d'habitude.
+    function Suite.PasserPagesVerrouillees(cleCourante, pas)
+        if not Suite.InitiationActive() then return false end
+        local lignes = {}
+        for b in pairs(Suite.lignesVerrou) do
+            if not b.suitePagesPropres and b.suiteCadre and b.suiteCadre:IsShown() and b:IsVisible()
+                and AddonDeLigne(b) == cleCourante then
+                table.insert(lignes, b)
+            end
+        end
+        table.sort(lignes, function(a, c) return (a:GetTop() or 0) > (c:GetTop() or 0) end)
+        local rang
+        for i, b in ipairs(lignes) do if b.suiteChoisi then rang = i end end
+        if not rang then return false end
+        local k = rang + pas
+        if not (lignes[k] and lignes[k].suiteVerrou) then return false end
+        local premier = lignes[k]
+        while lignes[k] and lignes[k].suiteVerrou do k = k + pas end
+        if lignes[k] then pcall(lignes[k].Click, lignes[k]) else Suite.AnnoncerVerrou(premier.suiteRaison) end
+        return true
+    end
+
+    -- Les complements : tous verrouilles ? (et la premiere raison).
+    function Suite.ComplementsVerrouilles()
+        if not Suite.InitiationActive() then return false end
+        local raison
+        for _, c in ipairs(Suite.Complements()) do
+            local v, r = Suite.Verrou(c.cle)
+            if not v then return false end
+            raison = raison or r
+        end
+        if not raison then return false end
+        return true, raison
+    end
+
+    -- Le premier add-on installe et libre de la colonne.
+    function Suite.PremierLibre()
+        for _, info in ipairs(Suite.Liste()) do
+            if Suite.Installe(info.cle) and not Suite.Verrou(info.cle) then return info.cle end
+        end
+        return nil
+    end
+
+    -- Reapplique les verrous partout (QuestCore l'appelle quand quelque
+    -- chose se debloque, ou quand l'initiation se termine).
+    -- (Suite.Actualiser reverifie les onglets, les complements et les
+    -- lignes de menu connues.)
+    function Suite.RafraichirVerrous()
+        pcall(Suite.Actualiser)
+        -- Le panneau des raccourcis : un add-on debloque y apparait, un
+        -- add-on verrouille en disparait (jamais en combat).
+        local combat = _G.InCombatLockdown and _G.InCombatLockdown()
+        if not combat and Suite.RafraichirRaccourcis then pcall(Suite.RafraichirRaccourcis) end
+    end
+    function Suite.VerrouLignesConnues()
+        for b in pairs(Suite.lignesVerrou) do pcall(Suite.VerrouDeLigne, b) end
+    end
 end
 
 -- ---------------------------------------------------------------------------
@@ -1857,6 +2090,10 @@ local function Teinter(b)
     b.icone:SetDesaturated(not installe)
     b:SetAlpha(installe and 1 or 0.45)
     b:SetEnabled(installe)
+    -- Initiation : l'add-on pas encore debloque est verrouille.
+    local verrou, raison = false, nil
+    if installe then verrou, raison = Suite.Verrou(b.cle) end
+    Suite.PoserVerrou(b, verrou, raison, Suite.NomAffiche(b.cle))
 end
 
 -- Icones carrees, pour l'en-tete des fenetres.
@@ -3008,7 +3245,11 @@ function Suite.OngletsComplements(cadre, cleCourante)
     cadre.suiteComplements = cadre.suiteComplements or {}
     for _, b in ipairs(cadre.suiteComplements) do b:Hide() end
     local precedent
-    for rang, c in ipairs(Suite.Complements()) do
+    local visibles = {}
+    for _, c in ipairs(Suite.Complements()) do
+        if c.cle == cleCourante or not Suite.Verrou(c.cle) then visibles[#visibles + 1] = c end
+    end
+    for rang, c in ipairs(visibles) do
         local b = cadre.suiteComplements[rang]
         if not b then
             b = CreateFrame("CheckButton", nil, cadre)
@@ -3042,8 +3283,14 @@ function Suite.OngletsComplements(cadre, cleCourante)
         b.icone:SetTexture(c.icone)
         local v = (c.cle == cleCourante) and 1 or 0.55
         b.icone:SetVertexColor(v, v, v)
+        b.icone:SetDesaturated(false)
         b:SetAlpha((c.cle == cleCourante) and 1 or Suite.ALPHA_ONGLET)
         b:SetChecked(c.cle == cleCourante)
+        -- Initiation : un complement pas encore debloque est verrouille
+        -- (jamais celui qui est ouvert).
+        local verrou, raison = false, nil
+        if c.cle ~= cleCourante then verrou, raison = Suite.Verrou(c.cle) end
+        Suite.PoserVerrou(b, verrou, raison, Suite.NomAffiche(c.cle))
         b:SetScript("OnClick", function(self)
             self:SetChecked(self.cle == self.courante)
             if self.cle ~= self.courante then Suite.OuvrirComplement(self.cle, cadre) end
@@ -3082,17 +3329,38 @@ end
 -- fenetre : le bord droit reste aux onglets propres a chaque add-on
 -- (metiers, equipement, carte...). LT / RT passent d'un add-on a l'autre au
 -- bout de la colonne de droite (voir Suite.Voisin).
-function Suite.Entete(cadre, cleCourante)
-    if not cadre or cadre.suiteEntete then return end
-    local rangee = { boutons = {}, courante = cleCourante }
-    local precedent
+-- La colonne d'une fenetre, toujours dans l'ordre de Suite.Liste() : un
+-- add-on discret qui s'annonce apres la construction de la fenetre (par
+-- exemple CalendarCore) y prend sa place, pour que la colonne soit la meme
+-- dans toutes les fenetres.
+function Suite.ReposerColonne(rangee)
+    local cadre = rangee and rangee.cadreColonne
+    if not cadre then return end
+    -- Initiation : un add-on pas encore utile n'apparait pas (jamais celui
+    -- de la fenetre) ; il prend sa place des qu'il se debloque.
+    local liste = {}
     for _, info in ipairs(Suite.Liste()) do
+        if info.cle == rangee.courante or not Suite.Verrou(info.cle) then liste[#liste + 1] = info end
+    end
+    local cles = {}
+    for _, info in ipairs(liste) do cles[#cles + 1] = info.cle end
+    local actuelles = {}
+    for _, b in ipairs(rangee.boutons) do actuelles[#actuelles + 1] = b.cle end
+    if table.concat(cles, ",") == table.concat(actuelles, ",") then return end
+    local parCle = {}
+    for _, b in ipairs(rangee.boutons) do parCle[b.cle] = b end
+    local boutons, precedent = {}, nil
+    for _, info in ipairs(liste) do
         local cle = info.cle
-        local b = OngletLateral(cadre, info, function()
-            -- L'add-on allume peut changer (une fenetre en sert deux).
-            if cle ~= rangee.courante and Suite.Installe(cle) then Suite.Ouvrir(cle) end
-        end)
-        b.courante = cleCourante
+        local b = parCle[cle]
+        if not b then
+            b = OngletLateral(cadre, info, function()
+                -- L'add-on allume peut changer (une fenetre en sert deux).
+                if cle ~= rangee.courante and Suite.Installe(cle) then Suite.Ouvrir(cle) end
+            end)
+            b.courante = rangee.courante
+        end
+        parCle[cle] = nil
         b:ClearAllPoints()
         -- Toutes les icones a la suite, sans espace entre les blocs : la
         -- colonne tient dans la fenetre et la manette les voit toutes.
@@ -3101,9 +3369,22 @@ function Suite.Entete(cadre, cleCourante)
             local a, point = Suite.AncreHaut(cadre, "gauche")
             b:SetPoint("TOPRIGHT", a, point, 0, Suite.HAUT_ONGLET)
         end
-        table.insert(rangee.boutons, b)
+        b:Show()
+        table.insert(boutons, b)
         precedent = b
     end
+    for _, b in pairs(parCle) do b:Hide() end
+    rangee.boutons = boutons
+    if rangee.l3 and boutons[1] then
+        rangee.l3:ClearAllPoints()
+        rangee.l3:SetPoint("BOTTOM", boutons[1], "TOP", 0, 12)
+    end
+end
+
+function Suite.Entete(cadre, cleCourante)
+    if not cadre or cadre.suiteEntete then return end
+    local rangee = { boutons = {}, courante = cleCourante, cadreColonne = cadre }
+    Suite.ReposerColonne(rangee)
     -- L3 au-dessus de la colonne, R3 dessous : add-on precedent / suivant.
     rangee.l3 = cadre:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     if rangee.boutons[1] then rangee.l3:SetPoint("BOTTOM", rangee.boutons[1], "TOP", 0, 12) end
@@ -3200,11 +3481,16 @@ function Suite.Voisin(cleCourante, pas)
     -- l'auteur) AuraCore et Macros, qui ouvrent leurs reglages.
     local liste = {}
     for _, info in ipairs(Suite.Liste()) do
-        if Suite.Installe(info.cle) then table.insert(liste, { cle = info.cle }) end
+        -- Initiation : un add-on verrouille est saute (jamais l'add-on ouvert).
+        if Suite.Installe(info.cle) and (info.cle == cleCourante or not Suite.Verrou(info.cle)) then
+            table.insert(liste, { cle = info.cle })
+        end
     end
     -- Au bout de la colonne de gauche : le bouton Complements (il ouvre le
     -- dernier complement). Entre complements, c'est LT / RT, a droite.
-    table.insert(liste, { cle = "Complements", complements = true })
+    if Suite.EstComplement(cleCourante) or not Suite.ComplementsVerrouilles() then
+        table.insert(liste, { cle = "Complements", complements = true })
+    end
     if #liste < 2 then return false end
     if Suite.EstComplement(cleCourante) then cleCourante = "Complements" end
     local index = Suite.dernierVoisin and Suite.dernierVoisin.depuis == cleCourante and Suite.dernierVoisin.rang or nil
@@ -3366,6 +3652,11 @@ function Suite.ManetteBas(cleCourante, bouton)
     if ic and ic:IsShown() then return true end
     -- Aide, commandes et nouveautes ouvertes : la manette est a elles.
     if Suite.InfoOuverte and Suite.InfoOuverte() then return true end
+    -- Initiation : LB / RB sautent les pages verrouillees du menu de gauche.
+    if bouton == "PADLSHOULDER" or bouton == "PADRSHOULDER" then
+        local okP, pris = pcall(Suite.PasserPagesVerrouillees, cleCourante, bouton == "PADRSHOULDER" and 1 or -1)
+        if okP and pris then return true end
+    end
     -- Y : l'aide de la fenetre (si la fenetre ne l'a pas deja prise).
     if bouton == "PAD4" then
         local m = Suite.membres[cleCourante]
@@ -3388,7 +3679,12 @@ function Suite.ManetteBas(cleCourante, bouton)
         local rang
         for i, c in ipairs(liste) do if c.cle == cleCourante then rang = i end end
         if not rang then return false end
-        local cible = liste[math.max(1, math.min(#liste, rang + (bouton == "PADRTRIGGER" and 1 or -1)))]
+        -- Initiation : les complements verrouilles sont sautes.
+        local pas = bouton == "PADRTRIGGER" and 1 or -1
+        local k = rang + pas
+        while liste[k] and Suite.Verrou(liste[k].cle) do k = k + pas end
+        if not liste[k] and liste[rang + pas] then Suite.AnnoncerVerrou(select(2, Suite.Verrou(liste[rang + pas].cle))) end
+        local cible = liste[k]
         if cible and cible.cle ~= cleCourante then
             local m = Suite.membres[cleCourante]
             local depuis = m and m.fenetre and m.fenetre()
@@ -3428,7 +3724,7 @@ function Suite.CurseurValider() end
 local function Choisissables(rangee)
     local liste = {}
     for _, b in ipairs(rangee and rangee.boutons or {}) do
-        if Suite.Installe(b.cle) and b.cle ~= rangee.courante then table.insert(liste, b) end
+        if Suite.Installe(b.cle) and b.cle ~= rangee.courante and not b.suiteVerrou then table.insert(liste, b) end
     end
     return liste
 end
@@ -3549,12 +3845,9 @@ function Suite.ConstruireMinicarte()
         if souris == "RightButton" then return end
         -- Clic : le dernier add-on utilise, sinon le premier installe.
         local d = Reglages()
-        local cible = (d.dernier and Suite.Installe(d.dernier)) and d.dernier or nil
-        if not cible then
-            for _, info in ipairs(Suite.Liste()) do
-                if Suite.Installe(info.cle) then cible = info.cle break end
-            end
-        end
+        local cible = (d.dernier and Suite.Installe(d.dernier) and not Suite.Verrou(d.dernier)) and d.dernier or nil
+        -- Initiation : jamais un add-on verrouille.
+        if not cible then cible = Suite.PremierLibre() end
         if cible then Suite.Ouvrir(cible)
         elseif Suite.membres.AuraCore then Suite.Ouvrir("AuraCore")
         elseif SlashCmdList.AURACORE then SlashCmdList.AURACORE("") end
@@ -3656,6 +3949,7 @@ function Suite.Actualiser()
             if reg then reg:SetText((pad and (GlyphePad("PADFORWARD") .. " ") or "") .. TX("Settings")) end
             if rangee.cadre then pcall(Suite.LibellesDuPied, rangee.cadre) end
         end
+        pcall(Suite.ReposerColonne, rangee)
         for _, b in ipairs(rangee.boutons) do
             local installe = Suite.Installe(b.cle)
             -- Une page a part (l'equipement de CraftCore) : l'add-on courant
@@ -3679,6 +3973,11 @@ function Suite.Actualiser()
                 b.badge:SetText(pastille or "")
                 b.badge:SetShown(pastille ~= nil)
             end
+            -- Initiation : l'add-on pas encore debloque est verrouille
+            -- (jamais celui de la fenetre).
+            local verrou, raison = false, nil
+            if installe and b.cle ~= rangee.courante then verrou, raison = Suite.Verrou(b.cle) end
+            Suite.PoserVerrou(b, verrou, raison, Suite.NomAffiche(b.cle))
         end
         -- Complements : allume dans une fenetre de complement ; cache s'il
         -- n'y en a aucun.
@@ -3691,6 +3990,11 @@ function Suite.Actualiser()
             local v = (courant or bc.survol) and 1 or 0.55
             bc.icone:SetVertexColor(v, v, v)
             bc:SetAlpha((courant or bc.survol) and 1 or Suite.ALPHA_ONGLET)
+            bc.icone:SetDesaturated(false)
+            -- Initiation : verrouille quand tous les complements le sont.
+            local verrou = false
+            if not courant then verrou = Suite.ComplementsVerrouilles() end
+            if verrou then bc:Hide() end
         end
         if rangee.cadre and rangee.cadre.suiteComplements and Suite.EstComplement(rangee.courante) then
             pcall(Suite.OngletsComplements, rangee.cadre, rangee.courante)
@@ -3704,6 +4008,9 @@ function Suite.Actualiser()
             b:SetAlpha((courant or b.survol) and 1 or Suite.ALPHA_ONGLET)
         end
     end
+    -- Initiation : les lignes des menus de gauche deja connues (l'add-on
+    -- d'une fenetre qui en sert deux a pu changer).
+    if Suite.VerrouLignesConnues then pcall(Suite.VerrouLignesConnues) end
 end
 
 -- ---------------------------------------------------------------------------
@@ -3963,6 +4270,10 @@ function Suite.MarquerLigneDeMenu(b, choisi)
     if t then t:SetFontObject(choisi and "GameFontNormal" or "GameFontHighlight") end
     if b.fond then b.fond:SetShown(choisi and true or false) end
     b:SetAlpha(1)
+    -- Initiation : une page pas encore debloquee est verrouillee (jamais
+    -- la page ouverte ni les Parametres).
+    b.suiteChoisi = choisi and true or false
+    if Suite.VerrouDeLigne then pcall(Suite.VerrouDeLigne, b) end
 end
 
 -- Pose un repere apres Ecarter : masque s'il est regroupe, le compte du
@@ -6185,14 +6496,13 @@ Suite.RACCOURCIS = {
     { cle = "ouvrir", desc = "Ouvre ou ferme la suite, sur l'agenda.", descEn = "Opens or closes the suite, on the agenda.",
       fr = "Ouvrir la suite", en = "Open the suite", icone = "INV_Misc_Book_11",
       action = function()
-          local premier
-          for _, info in ipairs(Suite.Liste()) do if Suite.Installe(info.cle) then premier = info.cle break end end
-          Suite.BasculerDernier(premier)
+          -- Initiation : le premier add-on libre (sinon, le premier installe).
+          Suite.BasculerDernier(Suite.PremierLibre())
       end },
-    { cle = "fabrications", desc = "Affiche ou cache le suivi Mes fabrications.", descEn = "Shows or hides the My crafts tracker.",
+    { cle = "fabrications", addon = "CraftCore", desc = "Affiche ou cache le suivi Mes fabrications.", descEn = "Shows or hides the My crafts tracker.",
       fr = "Suivi des fabrications", en = "Crafting tracker", icone = "Trade_BlackSmithing",
       action = function() Api("CraftCoreAPI", "BasculerSuivi") end, dispo = function() return _G.CraftCoreAPI ~= nil end },
-    { cle = "pilotefab", desc = "Prend le contrôle à la manette du suivi Mes fabrications, en l'ouvrant s'il est fermé. La croix se déplace, A valide, B rend la main.", descEn = "Takes gamepad control of the My crafts tracker, opening it if needed. D-pad moves, A confirms, B releases.",
+    { cle = "pilotefab", addon = "CraftCore", desc = "Prend le contrôle à la manette du suivi Mes fabrications, en l'ouvrant s'il est fermé. La croix se déplace, A valide, B rend la main.", descEn = "Takes gamepad control of the My crafts tracker, opening it if needed. D-pad moves, A confirms, B releases.",
       fr = "Piloter mes fabrications", en = "Drive my crafts", icone = "Trade_BlackSmithing",
       action = function() Suite.Piloter(nil, "CraftCoreSuivi") end, dispo = function() return _G.CraftCoreAPI ~= nil end },
     { cle = "quetes", desc = "Affiche ou cache le suivi des quêtes.", descEn = "Shows or hides the quest tracker.",
@@ -6207,10 +6517,10 @@ Suite.RACCOURCIS = {
     { cle = "rendus", desc = "Te guide vers les personnages où rendre tes quêtes terminées.", descEn = "Guides you to where your completed quests are turned in.",
       fr = "Guider les quêtes à rendre", en = "Guide quest turn-ins", icone = "INV_Misc_Note_02",
       action = function() Api("QuestCoreAPI", "GuiderRendus") end, dispo = function() return _G.QuestCoreAPI ~= nil end },
-    { cle = "recolte", desc = "Te guide vers les points de récolte des ressources qui manquent à tes fabrications.", descEn = "Guides you to gathering spots for the resources your crafts still need.",
+    { cle = "recolte", addon = "CraftCore", desc = "Te guide vers les points de récolte des ressources qui manquent à tes fabrications.", descEn = "Guides you to gathering spots for the resources your crafts still need.",
       fr = "Guider la récolte", en = "Guide gathering", icone = "INV_Misc_Herb_01",
       action = function() Api("CraftCoreAPI", "GuiderRecolte") end, dispo = function() return _G.CraftCoreAPI ~= nil end },
-    { cle = "metier", desc = "Ouvre la page Monter un métier de CraftCore.", descEn = "Opens the CraftCore Level a profession page.",
+    { cle = "metier", addon = "CraftCore", desc = "Ouvre la page Monter un métier de CraftCore.", descEn = "Opens the CraftCore Level a profession page.",
       fr = "Monter un métier", en = "Level a profession", icone = "INV_Misc_Book_09",
       action = function() Api("CraftCoreAPI", "MonterUnMetier") end, dispo = function() return _G.CraftCoreAPI ~= nil end },
     { cle = "oui", desc = "Répond oui à la dernière question que la suite t'a posée dans la discussion.", descEn = "Answers yes to the last question the suite asked you in chat.",
@@ -6225,7 +6535,7 @@ Suite.RACCOURCIS = {
     { cle = "reglages", desc = "Ouvre les réglages communs à toute la suite.", descEn = "Opens the settings shared by the whole suite.",
       fr = "Réglages de la suite", en = "Suite settings", icone = "Trade_Engineering",
       action = function() Suite.OuvrirReglagesGeneraux() end },
-    { cle = "improve", desc = "Ouvre les réglages d'AuraCore.", descEn = "Opens the AuraCore settings.",
+    { cle = "improve", addon = "AuraCore", desc = "Ouvre les réglages d'AuraCore.", descEn = "Opens the AuraCore settings.",
       fr = "AuraCore", en = "AuraCore", icone = "Spell_Holy_AuraOfLight",
       action = function() if SlashCmdList.AURACORE then SlashCmdList.AURACORE("") end end,
       dispo = function() return SlashCmdList.AURACORE ~= nil end },
@@ -6278,11 +6588,16 @@ do
         for _, r in ipairs(Suite.RACCOURCIS) do if r.cle == cle then deja = true end end
         if not deja then
             table.insert(Suite.RACCOURCIS, rang, {
-                cle = cle, fr = montre, en = montre,
+                cle = cle, fr = montre, en = montre, addon = nom,
                 desc = "Ouvre ou ferme la fenêtre principale de " .. montre .. ".",
                 descEn = "Opens or closes the " .. montre .. " main window.",
                 icone = (string.gsub(info.icone or "INV_Misc_QuestionMark", "^[Ii]nterface\\[Ii]cons\\", "")),
-                action = function() Suite.Ouvrir(nom) end,
+                action = function()
+                    -- Initiation : un add-on verrouille ne s'ouvre pas d'ici.
+                    local verrou, raison = Suite.Verrou(nom)
+                    if verrou then Suite.AnnoncerVerrou(raison) return end
+                    Suite.Ouvrir(nom)
+                end,
                 dispo = function() return Suite.Installe(nom) end,
             })
             rang = rang + 1
@@ -7210,7 +7525,9 @@ end
 local function Entrees()
     local liste = {}
     for _, r in ipairs(Suite.RACCOURCIS) do
-        if Dispo(r) and r.cle ~= "raccourcis" and Suite.RaccourciActif("r:" .. r.cle) then
+        -- Initiation : un add-on pas encore debloque n'est pas dans le panneau.
+        local cache = r.addon and Suite.Verrou and Suite.Verrou(r.addon)
+        if Dispo(r) and not cache and r.cle ~= "raccourcis" and Suite.RaccourciActif("r:" .. r.cle) then
             table.insert(liste, { nom = Suite.NomRaccourci(r), icone = "Interface\\Icons\\" .. r.icone, texte = "/sagacore " .. r.cle, famille = Suite.FamilleDe(r), genre = Suite.GenreDe(r), cle = r.cle,
                 desc = r.desc and TR(r.desc, r.descEn or r.desc) or nil })
         end
@@ -8925,6 +9242,7 @@ function Suite.FenetreAPages(o)
             t:SetPoint("TOPLEFT", menu, "TOPLEFT", 8, -(yMenu + 2))
             t:SetText(type(page.section) == "function" and page.section() or tostring(page.section))
             yMenu = yMenu + Suite.HAUTEUR_TITRE_MENU
+            page.titreMenu = t
         end
         local b = Suite.LigneDeMenu(menu, page.icone)
         local avecSections = o.pages[1] and o.pages[1].section ~= nil
@@ -8933,7 +9251,52 @@ function Suite.FenetreAPages(o)
         b:SetPoint("RIGHT", menu, "RIGHT", 0, 0)
         local cle = page.cle
         b:SetScript("OnClick", function() w.page = cle w.Rendre() end)
+        -- Initiation : la ligne sait de quel add-on et de quelle page elle est.
+        b.suitePageCle, b.suiteAddonCle, b.suitePagesPropres = cle, o.cle, true
         w.boutonsMenu[cle] = b
+    end
+    -- Initiation : une page pas encore utile n'apparait pas dans le menu
+    -- (les Parametres toujours) ; le menu se resserre, et si la page ouverte
+    -- se verrouille, on passe a la premiere libre.
+    local function PageCachee(page)
+        if Suite.PageDeReglages(page.cle) then return false end
+        return Suite.Verrou(o.cle, page.cle) == true
+    end
+    function w.PlacerMenu()
+        local libre
+        for _, page in ipairs(o.pages) do if not PageCachee(page) then libre = libre or page.cle end end
+        for _, page in ipairs(o.pages) do
+            if page.cle == w.page and PageCachee(page) and libre then w.page = libre end
+        end
+        local avecSections = o.pages[1] and o.pages[1].section ~= nil
+        local y, titre, dansTitre = 0, nil, false
+        for rang, page in ipairs(o.pages) do
+            if page.titreMenu then
+                titre = page.titreMenu
+                titre:Hide()
+                dansTitre = false
+            end
+            local b = w.boutonsMenu[page.cle]
+            if b then
+                if PageCachee(page) then
+                    b:Hide()
+                else
+                    if titre and not dansTitre then
+                        if rang > 1 and y > 0 then y = y + 8 end
+                        titre:ClearAllPoints()
+                        titre:SetPoint("TOPLEFT", menu, "TOPLEFT", 8, -(y + 2))
+                        titre:Show()
+                        y = y + Suite.HAUTEUR_TITRE_MENU
+                        dansTitre = true
+                    end
+                    b:ClearAllPoints()
+                    b:SetPoint("TOPLEFT", menu, "TOPLEFT", avecSections and Suite.RETRAIT_MENU or 0, -y)
+                    b:SetPoint("RIGHT", menu, "RIGHT", 0, 0)
+                    b:Show()
+                    y = y + Suite.PAS_LIGNE_MENU
+                end
+            end
+        end
     end
 
     local okD, defilement = pcall(CreateFrame, "ScrollFrame", nil, cadre, "ScrollFrameTemplate")
@@ -9206,6 +9569,7 @@ function Suite.FenetreAPages(o)
                 end or nil })
             end)
         end
+        pcall(w.PlacerMenu)
         local page = PageCourante()
         if o.cle and Suite.IconeAddon(o.cle) then Suite.Identite(cadre, o.cle)
         elseif cadre.titre then cadre.titre:SetText(o.titre()) end
@@ -9476,7 +9840,13 @@ function Suite.FenetreAPages(o)
                 local page = PageCourante()
                 local rang = 1
                 for i, p in ipairs(o.pages) do if p == page then rang = i end end
-                rang = math.max(1, math.min(#o.pages, rang + (bouton == "PADRSHOULDER" and 1 or -1)))
+                -- Initiation : les pages verrouillees sont sautees.
+                local pas = bouton == "PADRSHOULDER" and 1 or -1
+                local k = rang + pas
+                local function Verrouillee(p) local b = p and w.boutonsMenu[p.cle] return b and b.suiteVerrou end
+                while o.pages[k] and Verrouillee(o.pages[k]) do k = k + pas end
+                if o.pages[k] then rang = k
+                elseif o.pages[rang + pas] then Suite.AnnoncerVerrou(w.boutonsMenu[o.pages[rang + pas].cle].suiteRaison) end
                 Entrer(false)
                 w.page = o.pages[rang].cle
                 defilement:SetVerticalScroll(0)
@@ -9486,7 +9856,12 @@ function Suite.FenetreAPages(o)
                 local liste = Suite.Complements()
                 local rang = 1
                 for i, c in ipairs(liste) do if c.cle == o.cle then rang = i end end
-                local cible = liste[math.max(1, math.min(#liste, rang + (bouton == "PADRTRIGGER" and 1 or -1)))]
+                -- Initiation : les complements verrouilles sont sautes.
+                local pas = bouton == "PADRTRIGGER" and 1 or -1
+                local k = rang + pas
+                while liste[k] and Suite.Verrou(liste[k].cle) do k = k + pas end
+                if not liste[k] and liste[rang + pas] then Suite.AnnoncerVerrou(select(2, Suite.Verrou(liste[rang + pas].cle))) end
+                local cible = liste[k]
                 if cible and cible.cle ~= o.cle then Suite.OuvrirComplement(cible.cle, cadre) end
             elseif bouton == "PADDUP" then Defiler(-1)
             elseif bouton == "PADDDOWN" then Defiler(1)

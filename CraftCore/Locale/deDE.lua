@@ -1245,3 +1245,8 @@ L.TRAINER_LEARNED = "Erlernt"
 L.TRAINER_AT_RANK = "ab Rang %d"
 L.TRAINER_DONE = "CraftCore : %d Rezept(e) erlernt."
 L.TRAINER_NO_MONEY = "CraftCore : nicht genug Gold für den Rest."
+
+-- Monter un metier : debloquer le palier suivant.
+L.GUIDE_UNLOCK_LEVEL = "Stufe %d erreichen, um Rang %d zu überschreiten"
+L.GUIDE_UNLOCK = "Nächste Stufe lernen (bis Rang %d)"
+L.GUIDE_UNLOCK_AFTER = "Lerne sie dann bei einem Lehrer dieses Berufs (siehe oben)."

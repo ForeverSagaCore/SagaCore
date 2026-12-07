@@ -4098,7 +4098,13 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
         if NS.suivi and NS.suivi.Dessiner then pcall(NS.suivi.Dessiner) end
         ecran.Montrer(ecran.page)
     end
-    local plafondMetier = rangMax or (rang + 75)
+    -- Rang maximum du palier atteint : le plan continue au palier suivant
+    -- (on prevoit 250 ou 260 des maintenant) ; l'apprendre devient la toute
+    -- premiere etape, avec le niveau qu'il demande.
+    local palierSuivant = (rangMax and rang >= rangMax and NS.avisRang and NS.avisRang.PalierSuivant)
+        and NS.avisRang.PalierSuivant(rangMax) or nil
+    local rangMaxPlan = palierSuivant and palierSuivant.rang or rangMax
+    local plafondMetier = rangMaxPlan or (rang + 75)
     ecran.choixRang = ecran.choixRang or {}
     local choix = emp.choix or tonumber(ecran.choixRang[cleObjectif]) or math.min(rang + 10, plafondMetier)
     choix = math.max(rang + 1, math.min(plafondMetier, choix))
@@ -4333,7 +4339,7 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
     -- Les rangs vises, sur une ligne, au-dessus des etapes.
     local noms = {}
     for _, v in ipairs(vises) do table.insert(noms, string.format(L.GUIDE_TARGET_ONE, v)) end
-    local segments = catalogue.PlansVises(fiche, cleObjectif, rang, rangMax, vises, propose)
+    local segments = catalogue.PlansVises(fiche, cleObjectif, rang, rangMaxPlan, vises, propose)
     -- Vert seulement si tout se fait en points surs (recettes oranges).
     -- Sinon, dit clairement jusqu'ou c'est sur, et comment le reste est prevu.
     local auHasard, rangSur = false, rang
@@ -4399,7 +4405,7 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
     if dernier and dernier.plan.atteint < dernier.vise then
         y = Paragraphe(contenu, y, string.format(L.PROG_GOAL_PARTIAL, dernier.vise, dernier.plan.atteint), POLICE, OR, aligne)
         local raisons = { aucuneRecette = L.PROG_STOP_NORECIPE, plusRien = L.PROG_STOP_NOORANGE,
-            plafond = string.format(L.PROG_STOP_CAP, rangMax or 0) }
+            plafond = string.format(L.PROG_STOP_CAP, rangMaxPlan or 0) }
         if dernier.plan.arret and raisons[dernier.plan.arret] then
             y = Paragraphe(contenu, y, raisons[dernier.plan.arret], POLICE, GRIS, aligne)
         end
@@ -4436,6 +4442,22 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
         for objet, n in pairs(t or {}) do if n > 0 then table.insert(liste, { objet = objet, n = n }) end end
         table.sort(liste, function(a, b) if a.n ~= b.n then return a.n > b.n end return tostring(a.objet) < tostring(b.objet) end)
         return liste
+    end
+
+    -- Prerequis absolu : debloquer le palier suivant (niveau du personnage,
+    -- puis le maitre), avant toute fabrication au-dela du rang actuel.
+    if palierSuivant and #segments > 0 then
+        local niveauJ = tonumber(NS.Appeler(NS.Lecture("UnitLevel"), "player")) or 1
+        local niveauOk = not (palierSuivant.niveau and niveauJ < palierSuivant.niveau)
+        local libelle = (palierSuivant.niveau and not niveauOk)
+            and string.format(L.GUIDE_UNLOCK_LEVEL, palierSuivant.niveau, rangMax)
+            or string.format(L.GUIDE_UNLOCK, palierSuivant.rang)
+        if Etape(libelle, false) then
+            if palierSuivant.niveau and not niveauOk then
+                y = Paragraphe(contenu, y, string.format(L.CAP_LEVEL_LOW, palierSuivant.niveau, niveauJ), POLICE, GRIS, aligne)
+            end
+            y = Paragraphe(contenu, y, L.GUIDE_UNLOCK_AFTER, POLICE, GRIS, aligne)
+        end
     end
 
     -- 0. Apprendre d'abord : les recettes du parcours qu'on peut apprendre
@@ -4531,7 +4553,7 @@ local function RendreProgressionDuMetier(contenu, index, y, ligneMetier, sien)
             .. ":" .. tostring(catalogue.versionRecettes or 0)
         local memoAlt = ecran.memoAutreVoie[cleAlt]
         if not memoAlt then
-            local okM, altM = pcall(catalogue.Progression, ligneMetier, rang, rangMax, objectif, nil, true)
+            local okM, altM = pcall(catalogue.Progression, ligneMetier, rang, rangMaxPlan, objectif, nil, true)
             memoAlt = { ok = okM, alt = altM }
             ecran.memoAutreVoie = { [cleAlt] = memoAlt }
         end

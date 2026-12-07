@@ -1,0 +1,118 @@
+local _, NS = ...
+
+-- Textes de l'initiation (Core/Saga.lua) : titre de chaque chapitre (les
+-- troncons du trajet), accueil de chaque zone, conseils. Les langues sans
+-- texte prennent l'anglais.
+
+NS.SAGA_TEXTES = {
+    zones = {
+        [1429] = {
+            accueil = { frFR = "Bienvenue en Elwynn : Hurlevent compte sur vous pour chasser kobolds et bandits.", enUS = "Welcome to Elwynn : Stormwind counts on you against kobolds and bandits." },
+            chapitres = {
+                { titre = { frFR = "Vallée de Comté-du-Nord", enUS = "Northshire Valley" } },
+                { titre = { frFR = "Comté-de-l'Or", enUS = "Goldshire" } },
+                { titre = { frFR = "Mine de Fargodeep et ferme des Maclure", enUS = "Fargodeep Mine and Maclure Vineyards" } },
+                { titre = { frFR = "Comté-de-l'Or", enUS = "Goldshire" } },
+                { titre = { frFR = "Mine de Fargodeep et ferme des Maclure", enUS = "Fargodeep Mine and Maclure Vineyards" } },
+                { titre = { frFR = "Ouest d'Elwynn, Westbrook", enUS = "West Elwynn, Westbrook" } },
+                { titre = { frFR = "Comté-de-l'Or", enUS = "Goldshire" } },
+                { titre = { frFR = "Tour d'Azora et ferme des Brackwell", enUS = "Tower of Azora and Brackwell Pumpkin Patch" } },
+                { titre = { frFR = "Camp de bûcherons de l'Est", enUS = "Eastvale Logging Camp" } },
+                { titre = { frFR = "Comté-de-l'Or", enUS = "Goldshire" } },
+                { titre = { frFR = "Ouest d'Elwynn, Westbrook", enUS = "West Elwynn, Westbrook" } },
+                { titre = { frFR = "Camp de bûcherons de l'Est", enUS = "Eastvale Logging Camp" } },
+            },
+        },
+        [1426] = {
+            accueil = { frFR = "Bienvenue à Dun Morogh : troggs et trolls rôdent dans la neige, à vos haches !", enUS = "Welcome to Dun Morogh : troggs and trolls prowl the snow, grab your axe !" },
+            chapitres = {
+                { titre = { frFR = "Vallée de Frigère", enUS = "Coldridge Valley" } },
+                { titre = { frFR = "Kharanos", enUS = "Kharanos" } },
+                { titre = { frFR = "Ouest de Dun Morogh, Brewnall", enUS = "West Dun Morogh, Brewnall" } },
+                { titre = { frFR = "Kharanos", enUS = "Kharanos" } },
+                { titre = { frFR = "Lac et carrière de Gol'Bolar", enUS = "Gol'Bolar Quarry and the lake" } },
+                { titre = { frFR = "Ouest de Dun Morogh, Brewnall", enUS = "West Dun Morogh, Brewnall" } },
+                { titre = { frFR = "Forgefer", enUS = "Ironforge" } },
+            },
+        },
+        [1438] = {
+            accueil = { frFR = "Bienvenue à Teldrassil : l'arbre-monde souffre, Shan'do, aidez à le guérir.", enUS = "Welcome to Teldrassil : the world tree suffers, help to heal it." },
+            chapitres = {
+                { titre = { frFR = "Sombrevallon", enUS = "Shadowglen" } },
+                { titre = { frFR = "Dolanaar", enUS = "Dolanaar" } },
+                { titre = { frFR = "Tertre de Ban'ethil et Roc Gangrené", enUS = "Ban'ethil Barrow Den and Fel Rock" } },
+                { titre = { frFR = "Dolanaar", enUS = "Dolanaar" } },
+                { titre = { frFR = "Clairière de l'Oracle", enUS = "Oracle Glade" } },
+                { titre = { frFR = "Dolanaar", enUS = "Dolanaar" } },
+                { titre = { frFR = "Clairière de l'Oracle", enUS = "Oracle Glade" } },
+                { titre = { frFR = "Bassins d'Arlithrien", enUS = "Pools of Arlithrien" } },
+                { titre = { frFR = "Dolanaar", enUS = "Dolanaar" } },
+                { titre = { frFR = "Darnassus", enUS = "Darnassus" } },
+            },
+        },
+        [1411] = {
+            accueil = { frFR = "Bienvenue en Durotar : prouvez votre valeur à la Horde, pour Thrall !", enUS = "Welcome to Durotar : prove your worth to the Horde, for Thrall !" },
+            chapitres = {
+                { titre = { frFR = "Vallée des Épreuves", enUS = "Valley of Trials" } },
+                { titre = { frFR = "Sen'jin et îles de l'Écho", enUS = "Sen'jin and the Echo Isles" } },
+                { titre = { frFR = "Tranchecolline", enUS = "Razor Hill" } },
+                { titre = { frFR = "Sen'jin et îles de l'Écho", enUS = "Sen'jin and the Echo Isles" } },
+                { titre = { frFR = "Tranchecolline", enUS = "Razor Hill" } },
+                { titre = { frFR = "Vallée des Épreuves", enUS = "Valley of Trials" } },
+                { titre = { frFR = "Sen'jin et îles de l'Écho", enUS = "Sen'jin and the Echo Isles" } },
+                { titre = { frFR = "Crête du Tonnerre, nord de Durotar", enUS = "Thunder Ridge, north Durotar" } },
+                { titre = { frFR = "Tranchecolline", enUS = "Razor Hill" } },
+                { titre = { frFR = "Ravin de Drygulch et côte est", enUS = "Drygulch Ravine and the east coast" } },
+                { titre = { frFR = "Crête du Tonnerre, nord de Durotar", enUS = "Thunder Ridge, north Durotar" } },
+                { titre = { frFR = "Orgrimmar", enUS = "Orgrimmar" } },
+                { titre = { frFR = "Vers les Tarides", enUS = "On to the Barrens" } },
+            },
+        },
+        [1412] = {
+            accueil = { frFR = "Bienvenue à Mulgore : la Terre-mère vous guide sur les plaines des Shu'halo.", enUS = "Welcome to Mulgore : the Earth Mother guides you across the plains." },
+            chapitres = {
+                { titre = { frFR = "Camp Narache", enUS = "Camp Narache" } },
+                { titre = { frFR = "Sabot-de-Sang", enUS = "Bloodhoof Village" } },
+                { titre = { frFR = "Camp Narache", enUS = "Camp Narache" } },
+                { titre = { frFR = "Sabot-de-Sang", enUS = "Bloodhoof Village" } },
+                { titre = { frFR = "Mine de la KapitalRisk, l'est", enUS = "Venture Co. Mine and the east" } },
+                { titre = { frFR = "Sabot-de-Sang", enUS = "Bloodhoof Village" } },
+                { titre = { frFR = "Mine de la KapitalRisk, l'est", enUS = "Venture Co. Mine and the east" } },
+                { titre = { frFR = "Sabot-de-Sang", enUS = "Bloodhoof Village" } },
+                { titre = { frFR = "Rocher Palemane et l'ouest", enUS = "Palemane Rock and the west" } },
+                { titre = { frFR = "Nord de Mulgore", enUS = "North Mulgore" } },
+                { titre = { frFR = "Les Pitons-du-Tonnerre", enUS = "Thunder Bluff" } },
+                { titre = { frFR = "Sabot-de-Sang", enUS = "Bloodhoof Village" } },
+                { titre = { frFR = "Les Pitons-du-Tonnerre", enUS = "Thunder Bluff" } },
+            },
+        },
+        [1420] = {
+            accueil = { frFR = "Bienvenue à Tirisfal : relevé de la mort, servez la Dame noire.", enUS = "Welcome to Tirisfal : risen from death, serve the Dark Lady." },
+            chapitres = {
+                { titre = { frFR = "Le Glas", enUS = "Deathknell" } },
+                { titre = { frFR = "Brill", enUS = "Brill" } },
+                { titre = { frFR = "Est de Tirisfal", enUS = "East Tirisfal" } },
+                { titre = { frFR = "Brill", enUS = "Brill" } },
+                { titre = { frFR = "Moulins d'Agamand et le nord", enUS = "Agamand Mills and the north" } },
+                { titre = { frFR = "Brill", enUS = "Brill" } },
+                { titre = { frFR = "Est de Tirisfal", enUS = "East Tirisfal" } },
+                { titre = { frFR = "Brill", enUS = "Brill" } },
+                { titre = { frFR = "Côte nord-ouest", enUS = "North-west coast" } },
+                { titre = { frFR = "Le Glas", enUS = "Deathknell" } },
+                { titre = { frFR = "Brill", enUS = "Brill" } },
+                { titre = { frFR = "Fossoyeuse", enUS = "Undercity" } },
+                { titre = { frFR = "Est de Tirisfal", enUS = "East Tirisfal" } },
+            },
+        },
+    },
+    conseils = {
+        metier_pas_appris = { frFR = "Vous n'avez pas encore appris %s : le maître est tout près, c'est l'étape suivante.", enUS = "You have not learned %s yet : the trainer is close, it is the next step." },
+        outil_manquant = { frFR = "%s manquant : achetez-le avant de récolter, c'est l'étape suivante.", enUS = "%s missing : buy it before gathering, it is the next step." },
+        maitre_classe = { frFR = "De nouveaux sorts vous attendent : passez voir votre maître de classe.", enUS = "New spells are waiting : visit your class trainer." },
+        foyer = { frFR = "Liez votre pierre de foyer ici : vous y reviendrez souvent.", enUS = "Set your hearthstone here : you will come back often." },
+        hors_route = { frFR = "Vous quittez le trajet : la flèche vous ramène à l'étape suivante.", enUS = "You are leaving the route : the arrow brings you back to the next step." },
+        etape_validee = { frFR = "Étape validée : %s", enUS = "Step done : %s" },
+        chapitre_fini = { frFR = "Chapitre terminé : %s", enUS = "Chapter done : %s" },
+        debloque = { frFR = "Débloqué : %s", enUS = "Unlocked : %s" },
+    },
+}

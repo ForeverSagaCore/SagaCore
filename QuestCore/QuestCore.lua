@@ -95,6 +95,8 @@ evenements:SetScript("OnEvent", function(_, evenement, ...)
     elseif evenement == "ZONE_CHANGED_NEW_AREA" then
         -- Nouvelle zone : la page Carte suit le personnage.
         if NS.fenetre.Visible() and NS.fenetre.Page() == "carte" then pcall(NS.fenetre.Rendre) end
+        -- Le suivi remonte la zone ou l'on arrive en tete.
+        if NS.suivi and NS.suivi.Rendre then pcall(NS.suivi.Rendre) end
         pcall(NS.disponibles.ExporterBientot, 10)
     elseif evenement == "PLAYER_LOGOUT" then
         -- Dernier export pour l'app compagnon, si quelque chose a change.
