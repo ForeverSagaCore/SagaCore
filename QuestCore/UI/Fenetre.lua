@@ -2398,6 +2398,8 @@ local function RendreSagaEnCours(contenu, p, index, y, s)
     if #nouveautes > 0 then
         index = index + 1
         y = Poser(contenu, index, y + 6, { retrait = 0, section = true, filet = true, texte = L.SAGA_NEW }) + 2
+        index = index + 1
+        y = Poser(contenu, index, y, { retrait = RETRAIT, couleur = GRIS, texte = L.SAGA_NEW_EXPLAIN })
         for _, e in ipairs(nouveautes) do Etape(e, RETRAIT) end
     end
 

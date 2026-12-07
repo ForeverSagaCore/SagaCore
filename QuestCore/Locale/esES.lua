@@ -876,6 +876,7 @@ L.SAGA_CHRONO_EXPLAIN = "Tu tiempo de juego desde el inicio, frente al tiempo es
 L.SAGA_WAIT_GLORY = "Con el primer logro"
 L.SAGA_STEP_OF = "Paso %d de %d · quedan unos %s"
 L.SAGA_NEW = "Nuevo en la suite"
+L.SAGA_NEW_EXPLAIN = "Lo que acaba de abrirse para este personaje al jugar : « Mostrar » te lleva allí, « Entendido » lo guarda."
 L.SAGA_STOP = "Detener el tutorial"
 L.SAGA_STOP_ASK = "Vas a detener el modo tutorial para este personaje.\n\nTodo lo que pertenece al tutorial se borrará : la pestaña Iniciación del seguimiento, su guía, su ruta, el crono y los recordatorios.\n\nTus misiones en curso y por entregar se quedan, tus fabricaciones también.\n\nToda la suite pasa a ser visible y accesible al instante : todos los add-ons, todas las páginas."
 L.SAGA_STOP_YES = "Detener"

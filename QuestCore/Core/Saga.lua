@@ -785,7 +785,9 @@ function saga.Nouveautes(p, s)
         if dcv.addon and not dcv.page and not vues[dcv.cle] then addonNeuf[dcv.addon] = true end
     end
     for _, dcv in ipairs(DEBLOCAGES) do
-        if dcv.page and dcv.addon ~= "QuestCore" and addonNeuf[dcv.addon] then
+        if dcv.cle == "guidage" or dcv.cle == "suivi" then
+            -- deja la des le depart : pas une nouveaute
+        elseif dcv.page and dcv.addon ~= "QuestCore" and addonNeuf[dcv.addon] then
             -- rien : l'add-on se presente pour elle
         elseif Installe(dcv.addon) and (dcv.niveau or 1) < 25 and not vues[dcv.cle] and saga.Ouvert(dcv, p, s) then
             table.insert(t, { cle = "d:" .. dcv.cle, genre = "decouverte", decouverte = dcv, niveau = p.niveau or 1,
@@ -1555,8 +1557,9 @@ local function QueteDeClasse(id)
     local texte = string.format(LL.SAGA_CLASS_QUEST, nom, LL.TRACK_SIDE_CHAINS, LL.PERM_CLASS, LL.TRACK_SIDE_CHAINS, LL.PERM_CLASS)
     if not (NS.suivi and NS.suivi.Demander) then return Annoncer(texte, 1, 0.82, 0) end
     NS.suivi.Demander(texte, function()
+        -- Suivre la classe, sans changer d'onglet : le suivi reste ou il est
+        -- (l'initiation, les quetes...), la suite attend dans Suites de quetes.
         if CM and CM.Suivre then pcall(CM.Suivre, "classe", true) end
-        if NS.suivi.MontrerSuites then pcall(NS.suivi.MontrerSuites, "classe") end
     end, { libOui = L().SAGA_CLASS_FOLLOW, libNon = L().SAGA_CLASS_LATER, large = true,
         case = L().SAGA_REMIND_NEVER, surCase = function(coche) if coche then RappelsCoupes().quete_classe = true end end })
 end

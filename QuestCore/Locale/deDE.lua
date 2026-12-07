@@ -876,6 +876,7 @@ L.SAGA_CHRONO_EXPLAIN = "Eure Spielzeit seit dem Start, verglichen mit der gesch
 L.SAGA_WAIT_GLORY = "Beim ersten Erfolg"
 L.SAGA_STEP_OF = "Schritt %d von %d · noch etwa %s"
 L.SAGA_NEW = "Neu in der Suite"
+L.SAGA_NEW_EXPLAIN = "Was sich für diesen Charakter im Spiel gerade geöffnet hat : « Zeigen » führt euch hin, « Verstanden » räumt es weg."
 L.SAGA_STOP = "Tutorial beenden"
 L.SAGA_STOP_ASK = "Ihr seid dabei, den Tutorial-Modus für diesen Charakter zu beenden.\n\nAlles, was zum Tutorial gehört, wird gelöscht : der Reiter Einführung der Verfolgung, seine Führung, seine Route, die Zeitmessung und die Erinnerungen.\n\nEure laufenden und abzugebenden Quests bleiben, eure Herstellungen ebenfalls.\n\nDie ganze Suite wird sofort sichtbar und zugänglich : alle Add-ons, alle Seiten."
 L.SAGA_STOP_YES = "Beenden"

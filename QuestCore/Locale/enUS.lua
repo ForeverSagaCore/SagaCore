@@ -894,6 +894,7 @@ L.SAGA_CHRONO_EXPLAIN = "Your play time since the start, against the estimated t
 L.SAGA_WAIT_GLORY = "At your first feat"
 L.SAGA_STEP_OF = "Step %d of %d · about %s left"
 L.SAGA_NEW = "New in the suite"
+L.SAGA_NEW_EXPLAIN = "What just opened for this character as you play : « Show » takes you there, « Got it » puts it away."
 L.SAGA_STOP = "Stop the tutorial"
 L.SAGA_STOP_ASK = "You are about to stop the tutorial mode for this character.\n\nEverything that belongs to the tutorial will be deleted : the Initiation tab of the tracker, its guidance, its route, the timer and the reminders.\n\nYour quests in progress and to turn in stay, your crafts too.\n\nThe whole suite becomes visible and available right away : every add-on, every page."
 L.SAGA_STOP_YES = "Stop"

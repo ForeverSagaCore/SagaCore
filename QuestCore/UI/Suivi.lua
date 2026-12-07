@@ -402,15 +402,22 @@ local function Poser(index, y, texte, options)
         -- Une icone du jeu dans le meme rond que les quetes (maitre, metier,
         -- outil, pierre de foyer) : jamais d'icone carree au milieu des ronds.
         if not l.rondIcone then
+            -- Le rond du jeu, comme les onglets du suivi : fond de mini-carte,
+            -- l'icone masquee en rond, l'anneau dore de pistage par-dessus.
             local f = CreateFrame("Frame", nil, l)
             f:SetSize(18, 18)
+            f.fond = f:CreateTexture(nil, "BACKGROUND")
+            f.fond:SetSize(15, 15)
+            f.fond:SetPoint("CENTER")
+            f.fond:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
             f.image = f:CreateTexture(nil, "ARTWORK", nil, 1)
-            f.image:SetSize(15, 15)
+            f.image:SetSize(13, 13)
             f.image:SetPoint("CENTER")
             if f.image.SetMask then pcall(f.image.SetMask, f.image, "Interface\\CharacterFrame\\TempPortraitAlphaMask") end
-            f.anneau = f:CreateTexture(nil, "ARTWORK", nil, 2)
-            f.anneau:SetSize(24, 24)
-            f.anneau:SetPoint("CENTER")
+            f.anneau = f:CreateTexture(nil, "OVERLAY")
+            f.anneau:SetSize(31, 31)
+            f.anneau:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+            f.anneau:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
             l.rondIcone = f
         end
         local f = l.rondIcone
@@ -419,11 +426,6 @@ local function Poser(index, y, texte, options)
         f.image:SetTexture(options.iconeRonde)
         f.image:SetDesaturated(options.iconeGrise == true)
         f.image:SetAlpha(options.iconeGrise and 0.6 or 1)
-        if AtlasExiste("UI-QuestPoi-QuestNumber") then
-            f.anneau:SetAtlas("UI-QuestPoi-QuestNumber")
-            f.anneau:SetSize(24, 24)
-            f.anneau:SetAlpha(0)
-        end
         f.anneau:SetDesaturated(options.iconeGrise == true)
         f:Show()
         l.texte:SetPoint("TOPLEFT", l, "TOPLEFT", 22, 0)
@@ -1610,15 +1612,8 @@ local function RendreVueSaga(moi, index, y)
         y = y + 6
     end
 
-    -- Ce qui vient de s'ouvrir dans la suite : un clic pour le decouvrir.
-    local nouveautes = SG.Nouveautes(moi, sg)
-    if #nouveautes > 0 then
-        index = index + 1
-        y = Poser(index, y, L.SAGA_NEW, { uneLigne = true, couleur = OR, police = "GameFontNormal", separateur = true }) + 2
-        for _, e in ipairs(nouveautes) do Autre(e, false) end
-        y = y + 4
-    end
-
+    -- Ce qui vient de s'ouvrir dans la suite s'annonce a l'ecran et se
+    -- decouvre dans la page Initiation : le suivi reste sur les etapes.
     -- Toutes les etapes, par niveau estime.
     for _, g in ipairs(SG.ParNiveau(moi, sg, chapitres)) do
         local fini = g.total > 0 and g.fait >= g.total
