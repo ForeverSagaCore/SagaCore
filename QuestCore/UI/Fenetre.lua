@@ -2477,6 +2477,7 @@ local function RendreAccueilSaga(contenu, p, index, y)
         local d = SG.Donnees(carte)
         index, y = Explication(contenu, index, y, L.SAGA_INTRO1)
         index, y = Explication(contenu, index, y, L.SAGA_INTRO2)
+        index, y = Explication(contenu, index, y, L.SAGA_INTRO3)
         local n = 0
         local ordre = d.ordres[tostring(p.race) .. ":" .. tostring(p.classe)]
         if ordre then n = #ordre else for _, ids in pairs(d.ordres) do n = math.max(n, #ids) end end
