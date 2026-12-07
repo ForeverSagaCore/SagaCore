@@ -1201,6 +1201,11 @@ do
         WARLOCK = { 6229, 6789, 5484 },
         DRUID = { 22812, 22842, 16689, 1850 },
     }
+    -- Les sorts raciaux qui ont une recharge (connus seulement : chacun ne
+    -- voit que ceux de sa race) : Forme de pierre, Ombrefuite, Volonte des
+    -- Reprouves, Choc martial, Fureur sanguinaire, Berserker, Artiste de
+    -- l'evasion, Perception.
+    local RACIAUX = { 20594, 20580, 7744, 20549, 20572, 26297, 20554, 26296, 20589, 20600 }
     -- Au-dela de la liste : tout sort actif du grimoire (talents compris)
     -- qui protege, se reconnait a sa description (degats subis reduits,
     -- insensible, absorbe) et a une vraie recharge. Valable pour toutes
@@ -1327,6 +1332,7 @@ do
             end
         end
         for _, id in ipairs(DEFENSIFS[Classe() or ""] or {}) do Ajouter(id) end
+        for _, id in ipairs(RACIAUX) do Ajouter(id) end
         if not scanDefensifs then pcall(ScannerDefensifs) end
         for _, id in ipairs(scanDefensifs or {}) do Ajouter(id) end
         return liste
@@ -1636,7 +1642,25 @@ do
         local r = C.Reglages()
         local enCombat = InCombatLockdown()
         local cible = UnitExists("target") and Lire(UnitCanAttack, "player", "target")
-        if not r.cycle or #etat.liste == 0 or not (enCombat or cible) then b:Hide() return end
+        -- Hors combat et sans cible : la barre revient le temps qu'une
+        -- recharge defensive ou raciale tourne (un sort lance hors combat).
+        local recharge = false
+        if not (enCombat or cible) and r.defensifs ~= false then
+            local maint = GetTime()
+            for _, d in ipairs(Defensifs()) do
+                local debut, duree
+                if _G.C_Spell and _G.C_Spell.GetSpellCooldown then
+                    local okI, i = pcall(_G.C_Spell.GetSpellCooldown, d.nom)
+                    if okI and type(i) == "table" then debut, duree = i.startTime, i.duration end
+                elseif _G.GetSpellCooldown then
+                    local okC, a, b2 = pcall(_G.GetSpellCooldown, d.nom)
+                    if okC then debut, duree = a, b2 end
+                end
+                if not Secret(debut) and not Secret(duree) and tonumber(debut) and tonumber(duree)
+                    and duree > 1.5 and debut + duree > maint then recharge = true break end
+            end
+        end
+        if not r.cycle or #etat.liste == 0 or not (enCombat or cible or recharge) then b:Hide() return end
         local maintenant = GetTime()
         local prochain
         for _, x in ipairs(etat.liste) do
