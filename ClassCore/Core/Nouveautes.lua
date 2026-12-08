@@ -2,12 +2,17 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 5005005
+local VERSION = 5005006
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
-    { cle = "s5.5", titre = "5.5 : l'initiation pas à pas", periode = "07/12 au 07/12/2026", resume = "Un nouveau personnage monte du niveau 1 au niveau 13 guidé étape par étape dans toute sa zone de départ, métiers compris, avec un chrono face au temps estimé. La suite s'ouvre au fil du jeu, quand elle sert.", versions = {
+    { cle = "s5.5", titre = "5.5 : l'initiation pas à pas", periode = "07/12 au 08/12/2026", resume = "Un nouveau personnage monte du niveau 1 au niveau 13 guidé étape par étape dans toute sa zone de départ, métiers compris, avec un chrono face au temps estimé. La suite s'ouvre au fil du jeu, quand elle sert.", versions = {
+        { v = "5.5.6", date = "08/12/2026", titre = "Un outil déjà en main ne bloque plus l'initiation", blocs = {
+            { "h", "Initiation pas à pas (QuestCore, bêta)" },
+            { "li", "**Un outil déjà en main ne bloque plus** : une pioche, un couteau à dépecer ou un marteau comptent dès que le métier a monté, et un clic droit sur l'étape « Acheter » la passe si vous l'avez déjà." },
+            { "p", "Un bug ? Signalez-le : github.com/ForeverSagaCore/SagaCore/issues" },
+        } },
         { v = "5.5.5", date = "07/12/2026", titre = "Cuisine et secourisme pour tous, Camping 101 avec chaque métier", blocs = {
             { "h", "Initiation pas à pas (QuestCore, bêta)" },
             { "li", "**Cuisine et secourisme pour tous** : toujours au programme, en plus des métiers choisis." },
