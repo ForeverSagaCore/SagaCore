@@ -37,6 +37,7 @@ Ouvrir la suite là où on l'avait laissée : `/sagacore`.
 | Add-on | | Pourquoi |
 |---|---|---|
 | [Questie](https://www.curseforge.com/wow/addons/questie) | **Fortement conseillé** | Il installe **QuestieDB**, la base des quêtes, des PNJ et des marchands. Sans lui, tout le reste marche, mais pas les positions des quêtes, les trajets, les donjons ni la localisation des marchands. |
+| [Shortest Path Forever](https://www.curseforge.com/wow/addons/shortest-path-forever) | **Fortement conseillé** | Il trace le plus court chemin jusqu'à chaque étape guidée, d'une zone à l'autre : routes, griffons, bateaux et portails. QuestCore le fait suivre à votre guidage ; FriendsCore vous laisse choisir qui trace le chemin. |
 | **DungeonJournal** (cherchez « DungeonJournal » dans CurseForge ou WowUp) | Conseillé | Le détail et le plan de chaque donjon (boss, butin), ouverts depuis la page Donjons de QuestCore. |
 
 ## Installation
