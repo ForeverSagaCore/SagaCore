@@ -2,12 +2,22 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 5006001
+local VERSION = 5006002
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
     { cle = "s5.6", titre = "5.6 : GuildCore, la guilde dans la suite", periode = "09/12 au 09/12/2026", resume = "GuildCore rejoint la suite en bêta : un agenda de guilde, des bivouacs par niveau et une Maison mère pour les niveaux 60, un ordre par classe, chacun avec ses sorties et sa discussion, et tous les membres en une liste.", versions = {
+        { v = "5.6.2", date = "09/12/2026", titre = "5.6.2", blocs = {
+            { "h", "GuildCore (bêta)" },
+            { "li", "**Les ambassades** : un groupe par langue parlée (français, anglais, allemand, espagnol, italien, russe, chinois), jamais par nationalité. La langue du jeu est reconnue toute seule ; les autres se cochent dans les Paramètres, « Vos langues ». La fiche d'un membre dit les langues qu'il parle, la liste des membres se filtre par langue, et le suivi de la guilde gagne un quatrième onglet rond." },
+            { "li", "**Écrire à son groupe depuis le suivi de la guilde** : un champ en bas du suivi écrit à votre bivouac, votre ordre ou votre ambassade, selon l'onglet affiché. Le message apparaît dans la fenêtre de discussion, aux couleurs de la guilde : [Guilde - nom du groupe] [auteur] : message. Seuls les membres de ce groupe qui ont GuildCore le voient." },
+            { "li", "**Le suivi de la guilde est un peu plus haut**, replié comme déplié, pour faire place à ce champ." },
+            { "h", "Initiation pas à pas (QuestCore, bêta)" },
+            { "li", "**Une quête lancée par un objet introuvable n'est plus une étape** (ex. le Traité de l'entente) : elle revient d'elle-même si l'objet arrive dans vos sacs." },
+            { "li", "**« Monter au niveau N »** : quand toutes les quêtes de votre zone de départ que votre niveau permet sont faites, l'initiation le dit clairement, avec le niveau à atteindre pour la suite et le premier donjon, et la zone la plus proche et la plus rentable. « Guider » vous mène de quête en quête." },
+            { "p", "Un bug ? Signalez-le : github.com/ForeverSagaCore/SagaCore/issues" },
+        } },
         { v = "5.6.1", date = "09/12/2026", titre = "5.6.1", blocs = {
             { "h", "GuildCore (bêta)" },
             { "li", "**Le suivi de la guilde** : une petite fenêtre comme Mes quêtes et Mes fabrications, sur le côté gauche. Trois onglets ronds (Bivouacs, Ordres, Agenda), une ligne par groupe avec qui est en ligne ; au survol, les membres en ligne (nom, niveau, classe, zone) ; un clic ouvre le groupe dans GuildCore. Ses réglages sont dans les Paramètres de GuildCore, et « Piloter la guilde » rejoint le panneau des commandes." },

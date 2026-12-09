@@ -868,6 +868,13 @@ end
 local function EtatAction(p, action, id)
     local e = NS.parcours.EtatEtape(p, id)
     if e == "ecartee" then return nil end
+    -- Pas encore prise, et lancee par un objet qu'on ne sait pas trouver
+    -- (ex. le Traite de l'entente) : l'etape n'est pas proposee ; elle
+    -- revient d'elle-meme si l'objet arrive dans les sacs.
+    if (e == "prendre" or e == "attente") and NS.disponibles and NS.disponibles.Trouvable then
+        local ok, oui = pcall(NS.disponibles.Trouvable, p, id)
+        if ok and not oui then return nil end
+    end
     if action == "P" then return e ~= "prendre" and e ~= "attente", e == "prendre" end
     if action == "F" then return e == "rendre" or e == "faite", e == "cours" end
     return e == "faite", e == "rendre"
@@ -1049,7 +1056,17 @@ saga.AuFilDeLeau = AuFilDeLeau
 -- ni les quetes qui se font au fil de l'eau (un rang de metier a atteindre).
 -- Renvoie l'etape, son chapitre, et les quetes faisables qui la suivent
 -- dans le meme chapitre (pour un trajet groupe).
+local Pexer
 function saga.Courante(p, s, chapitres)
+    chapitres = chapitres or saga.Chapitres(p, s)
+    local e, c, suite = saga.CouranteDansLaSaga(p, s, chapitres)
+    if e then return e, c, suite end
+    -- Plus rien de faisable, mais pas tout fait : le niveau manque.
+    local ok, px = pcall(Pexer, p, s, chapitres)
+    if ok and px then return px, nil, {} end
+    return nil
+end
+function saga.CouranteDansLaSaga(p, s, chapitres)
     chapitres = chapitres or saga.Chapitres(p, s)
     -- Rien d'autre a faire : la premiere quete au fil de l'eau redevient
     -- l'etape du moment.
@@ -1074,6 +1091,53 @@ function saga.Courante(p, s, chapitres)
     end
     if enAttente then return enAttente, chAttente, {} end
     return nil
+end
+
+-- Le niveau qui ouvre une etape (quete : son niveau requis, ou son niveau
+-- moins l'ecart « plus tard » ; jalon, decouverte : son niveau).
+local function NiveauQuiOuvre(e)
+    if e.genre == "quete" then
+        local requis = tonumber(Lire("QuestDB", e.id, "requiredLevel")) or 0
+        local niveauQ = tonumber(Lire("QuestDB", e.id, "questLevel")) or 0
+        local ecart = NS.disponibles and NS.disponibles.ECART_PLUS_TARD or 3
+        return math.max(requis, niveauQ - ecart)
+    end
+    return tonumber(e.niveau) or 0
+end
+-- Toutes les quetes faisables de la zone de depart sont faites, mais il
+-- reste des etapes que seul le niveau ouvre (et le premier donjon) : une
+-- etape « Monter au niveau N », avec la zone la plus adaptee et la plus
+-- proche (meme classement que Prochain niveau). Le guidage la suit en
+-- quetes vers le niveau suivant.
+Pexer = function(p, s, chapitres)
+    local niveau = tonumber(p and p.niveau) or 0
+    local cible, reste = nil, false
+    for _, c in ipairs(chapitres) do
+        for _, e in ipairs(c.etapes) do
+            if not e.fait then
+                reste = true
+                if not e.faisable then
+                    local n = NiveauQuiOuvre(e)
+                    if n > niveau and (not cible or n < cible) then cible = n end
+                end
+            end
+        end
+        if c.donjon and c.debut and niveau < c.debut and (not cible or c.debut < cible) then cible = c.debut end
+    end
+    if not (reste and cible) then return nil end
+    local zone
+    local d = NS.disponibles
+    if d and d.PlanVers then
+        local ok, plan = pcall(d.PlanVers, p, cible)
+        local z = ok and type(plan) == "table" and plan[1] and plan[1].zones and plan[1].zones[1]
+        zone = z and z.nom or nil
+    end
+    local LL = L()
+    return { cle = "pexer", genre = "pexer", niveau = cible, estime = cible, zone = zone,
+        texte = string.format(LL.SAGA_LEVELUP_STEP, cible),
+        consigne = zone and string.format(LL.SAGA_HOW_LEVELUP, cible, zone)
+            or string.format(LL.SAGA_HOW_LEVELUP_ANY, cible),
+        fait = false, faisable = true }
 end
 
 -- Toutes les etapes rangees par niveau estime du personnage : un paquet par
@@ -1112,6 +1176,7 @@ function saga.Consigne(e)
             foyer = "SAGA_HOW_HEARTH" })[e.jalon.genre] or "SAGA_HOW_TRAINER"]
     end
     if e.genre == "decouverte" then return LL.SAGA_HOW_DISCOVER end
+    if e.genre == "pexer" then return e.consigne end
     return nil
 end
 
@@ -1640,7 +1705,7 @@ table.insert(RAPPELS, { cle = "itineraire", texte = "SAGA_REMIND_ROUTE",
     end,
     test = function(p, s, suivi)
         local e = saga.Courante(p, s)
-        if not e then suivi.etape = nil return false end
+        if not e or e.genre == "pexer" then suivi.etape = nil return false end
         local t = suivi.etape
         if not t or t.cle ~= e.cle then suivi.etape = { cle = e.cle, depuis = s.chrono or 0 } return false end
         -- Une seule fois par etape : on ne repete pas.

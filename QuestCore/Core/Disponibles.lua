@@ -91,6 +91,37 @@ local function DansLesSacs(objets)
     return false
 end
 
+-- Des positions vraies (la base met -1, -1 quand le lieu est inconnu).
+local function PositionsVraies(positions)
+    if type(positions) ~= "table" then return false end
+    for _, points in pairs(positions) do
+        for _, pt in ipairs(type(points) == "table" and points or {}) do
+            if type(pt) == "table" and (tonumber(pt[1]) or -1) >= 0 and (tonumber(pt[2]) or -1) >= 0 then return true end
+        end
+    end
+    return false
+end
+-- Une quete qu'on peut vraiment commencer : un PNJ ou un objet du monde la
+-- donne quelque part, ou l'objet qui la lance est dans les sacs, ou cet
+-- objet tombe d'un monstre ou d'un objet du monde dont on connait le lieu.
+-- Sinon (un objet introuvable), aucun guide ne doit la proposer.
+function dispo.Trouvable(p, id)
+    local debut = Lire("QuestDB", id, "startedBy")
+    if type(debut) ~= "table" then return true end
+    if Localisable(debut) or DansLesSacs(debut[3]) then return true end
+    local objets = type(debut[3]) == "table" and debut[3] or {}
+    if #objets == 0 then return true end
+    for _, objet in ipairs(objets) do
+        for _, pnj in ipairs(Lire("ItemDB", objet, "npcDrops") or {}) do
+            if PositionsVraies(Lire("NpcDB", pnj, "spawns")) then return true end
+        end
+        for _, o in ipairs(Lire("ItemDB", objet, "objectDrops") or {}) do
+            if PositionsVraies(Lire("ObjectDB", o, "spawns")) then return true end
+        end
+    end
+    return false
+end
+
 -- Liste { id, niveau, zone, gris } des quetes prenables, par zone puis niveau.
 function dispo.Liste(p)
     if not p then return {} end

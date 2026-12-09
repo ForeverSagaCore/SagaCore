@@ -256,6 +256,30 @@ local function Chuchoter(nom)
 end
 
 -- La fiche d'un membre : l'infobulle, a la place fixe de la fenetre.
+-- Les langues des ambassades : leur nom, et l'adjectif de l'ambassade.
+local LANGUES_NOMS = {
+    fr = { "Français", "French", "francophone", "French-speaking" },
+    en = { "Anglais", "English", "anglophone", "English-speaking" },
+    de = { "Allemand", "German", "germanophone", "German-speaking" },
+    es = { "Espagnol", "Spanish", "hispanophone", "Spanish-speaking" },
+    it = { "Italien", "Italian", "italophone", "Italian-speaking" },
+    ru = { "Russe", "Russian", "russophone", "Russian-speaking" },
+    zh = { "Chinois", "Chinese", "sinophone", "Chinese-speaking" },
+}
+local LANGUES_ORDRE = { "fr", "en", "de", "es", "it", "ru", "zh" }
+local function NomDeLangue(cle)
+    local x = LANGUES_NOMS[cle]
+    return x and T(x[1], x[2]) or tostring(cle or "")
+end
+local function NomsDeLangues(liste)
+    local t = {}
+    for _, c in ipairs(liste or {}) do table.insert(t, NomDeLangue(c)) end
+    return table.concat(t, ", ")
+end
+local function Parle(m, cle)
+    for _, c in ipairs(m.langues or {}) do if c == cle then return true end end
+    return false
+end
 local NomDeRace
 local function Fiche(m, ancre)
     GameTooltip:SetOwner(ancre, "ANCHOR_NONE")
@@ -265,6 +289,9 @@ local function Fiche(m, ancre)
     GameTooltip:SetText(m.court, CouleurClasse(m.classe))
     GameTooltip:AddLine(string.format(T("Niveau %d, %s", "Level %d, %s"), m.niveau, B.Nom(m.bivouac)), 1, 1, 1)
     GameTooltip:AddLine(m.race and NomDeRace(m.race) or T("Race inconnue : il n'a pas GuildCore.", "Unknown race : no GuildCore."), 0.8, 0.8, 0.8)
+    if m.langues and #m.langues > 0 then
+        GameTooltip:AddLine(string.format(T("Parle : %s", "Speaks : %s"), NomsDeLangues(m.langues)), 0.8, 0.8, 0.8)
+    end
     if m.grade ~= "" then GameTooltip:AddLine(string.format(T("Grade : %s", "Rank : %s"), m.grade), 0.8, 0.8, 0.8) end
     GameTooltip:AddLine(Passage(m), 0.8, 0.8, 0.8)
     local E0 = NS.espaces
@@ -476,7 +503,7 @@ end
 -- Membres : toute la guilde, avec recherche, filtres et tri ; tient a des
 -- centaines de membres (la page defile, rien n'est plafonne).
 -- ---------------------------------------------------------------------------
-F.filtres = { texte = "", statut = "tous", bivouac = "", classe = "", race = "" }
+F.filtres = { texte = "", statut = "tous", bivouac = "", classe = "", race = "", langue = "" }
 F.tri = { cle = "vu", descendant = false }
 local function Trier(liste)
     local cle, desc = F.tri.cle, F.tri.descendant
@@ -528,10 +555,17 @@ local function PageMembres()
                 table.insert(o, { "?", function() return T("Inconnue (sans GuildCore)", "Unknown (no GuildCore)") end })
                 return o
             end, function() return F.filtres.race or "" end, function(v) F.filtres.race = v end)
+            page.rLangue = O.Rangee()
+            O.Liste(page.rLangue, function()
+                local o = { { "", function() return T("Toutes", "All") end } }
+                for _, c in ipairs(LANGUES_ORDRE) do table.insert(o, { c, function() return NomDeLangue(c) end }) end
+                table.insert(o, { "?", function() return T("Inconnue (sans GuildCore)", "Unknown (no GuildCore)") end })
+                return o
+            end, function() return F.filtres.langue or "" end, function(v) F.filtres.langue = v end)
             page.yListe = page.y + 6
         end,
         rendre = function(page)
-            if F.pageVue ~= "membres" and not F.garderFiltres then F.filtres = { texte = "", statut = "tous", bivouac = "", classe = "", race = "" } end
+            if F.pageVue ~= "membres" and not F.garderFiltres then F.filtres = { texte = "", statut = "tous", bivouac = "", classe = "", race = "", langue = "" } end
             F.garderFiltres = nil
             F.pageVue = "membres"
             ViderPools(page)
@@ -542,6 +576,7 @@ local function PageMembres()
             page.rBivouac.nom:SetText(T("Bivouac", "Camp"))
             page.rClasse.nom:SetText(T("Classe", "Class"))
             page.rRace.nom:SetText(T("Race", "Race"))
+            page.rLangue.nom:SetText(T("Langue parlée", "Language spoken"))
             if not page.saisie:HasFocus() then page.saisie:SetText(F.filtres.texte or "") end
             local tous = B.Membres()
             local enLigne, avecSuite = 0, 0
@@ -562,6 +597,7 @@ local function PageMembres()
                     and (f.bivouac == "" or tostring(m.bivouac) == f.bivouac)
                     and (f.classe == "" or m.classe == f.classe)
                     and ((f.race or "") == "" or (f.race == "?" and not m.race) or m.race == f.race)
+                    and ((f.langue or "") == "" or (f.langue == "?" and not (m.langues and #m.langues > 0)) or Parle(m, f.langue))
                 if ok then table.insert(liste, m) end
             end
             Trier(liste)
@@ -631,6 +667,21 @@ local function PageReglages()
                 Appliquer()
             end)
             page.bCentrer:SetPoint("RIGHT", page.rCentrer, "RIGHT", -10, 0)
+            -- Les langues parlees : celle du jeu est cochee d'office ; les
+            -- autres s'ajoutent, et ouvrent les ambassades correspondantes.
+            page.tLangues = O.Section()
+            page.introLangues = O.Detail(28)
+            page.langues = {}
+            for _, cle in ipairs(LANGUES_ORDRE) do
+                local r = O.Rangee()
+                r.case = O.Case(r, function(oui)
+                    local E0 = NS.espaces
+                    if E0 and E0.PoserLangue then E0.PoserLangue(cle, oui and true or false) end
+                end)
+                r.case:SetPoint("RIGHT", r, "RIGHT", -10, 0)
+                r.cle = cle
+                table.insert(page.langues, r)
+            end
             -- Les referents : une rangee par ordre, trois listes.
             page.t2 = O.Section()
             page.intro2 = O.Detail(28)
@@ -686,6 +737,18 @@ local function PageReglages()
             end
             page.rCentrer.nom:SetText(T("Position du suivi", "Tracker position"))
             page.bCentrer:SetText(T("Centrer à l'écran", "Center on screen"))
+            page.tLangues:SetText(T("Vos langues", "Your languages"))
+            page.introLangues:SetText(T("La langue de votre jeu est cochée d'office. Cochez celles que vous parlez aussi : vous rejoignez leurs ambassades, et les autres membres le voient sur votre fiche.",
+                "Your game's language is ticked already. Tick the others you speak : you join their embassies, and other members see it on your sheet."))
+            do
+                local E0 = NS.espaces
+                local jeu = E0 and E0.LangueDuJeu and E0.LangueDuJeu()
+                for _, r in ipairs(page.langues) do
+                    r.nom:SetText(NomDeLangue(r.cle))
+                    r.case:SetChecked(E0 and E0.ParleLangue and E0.ParleLangue(r.cle) or false)
+                    r.case:SetEnabled(r.cle ~= jeu)
+                end
+            end
             local maitre = B.EstMaitre()
             page.t2:SetText(T("Les référents des ordres", "The orders' referents"))
             page.intro2:SetText(maitre and T("Trois référents par ordre, choisis parmi les membres de la classe : les décisions se prennent à plusieurs.",
@@ -1094,6 +1157,7 @@ local GROUPES = {
             return (n:gsub("^Bivouac des ", ""):gsub("^Bivouac du ", ""):gsub("' Camp$", "s"):gsub(" Camp$", ""))
         end,
         mien = function() return B.MonBivouac() end,
+        estMien = function(i) return i == B.MonBivouac() end,
         contient = function(i, m) return m.bivouac == i end,
         icone = function(tex, i) tex:SetTexture(B.LISTE[i].icone) end,
         info = function(i)
@@ -1133,6 +1197,7 @@ local GROUPES = {
             return (l and l[c]) or c
         end,
         mien = function() return MaClasse() end,
+        estMien = function(c) return c == MaClasse() end,
         contient = function(c, m) return m.classe == c end,
         icone = function(tex, c)
             local S = _G.CoreSuite
@@ -1145,6 +1210,30 @@ local GROUPES = {
         lecteurs = function() return T("Lue par les membres de votre ordre qui ont GuildCore, et reprise dans leur fenêtre de discussion.",
             "Read by your order's members who have GuildCore, and shown in their chat window.") end,
     },
+    -- Les ambassades : une par langue parlee, jamais par nationalite. On est
+    -- dans celle de la langue de son jeu, et dans celles des langues qu'on
+    -- ajoute dans les Parametres.
+    a = {
+        page = "ambassades",
+        titre = function() return T("Ambassades", "Embassies") end,
+        liste = function() return LANGUES_ORDRE end,
+        nom = function(c)
+            local x = LANGUES_NOMS[c]
+            return x and T("Ambassade " .. x[3], x[4] .. " Embassy") or tostring(c)
+        end,
+        court = function(c) return NomDeLangue(c) end,
+        mien = function() local E0 = NS.espaces return E0 and E0.LangueDuJeu and E0.LangueDuJeu() or "en" end,
+        estMien = function(c) local E0 = NS.espaces return E0 and E0.ParleLangue and E0.ParleLangue(c) or false end,
+        contient = function(c, m) return Parle(m, c) end,
+        icone = function(tex, c) tex:SetTexture("Interface\\Icons\\INV_Scroll_03") end,
+        info = function() return "" end,
+        votre = function() return T("Votre ambassade", "Your embassy") end,
+        tous = function() return T("Toutes les ambassades", "All the embassies") end,
+        reserve = function() return T("La discussion est réservée à ceux qui parlent cette langue. Ajoutez vos langues dans les Paramètres.",
+            "The chat is reserved to those who speak this language. Add your languages in Settings.") end,
+        lecteurs = function() return T("Lue par les membres de cette ambassade qui ont GuildCore, et reprise dans leur fenêtre de discussion.",
+            "Read by this embassy's members who have GuildCore, and shown in their chat window.") end,
+    },
 }
 F.onglets = {}
 F.horsLigne = {}
@@ -1152,6 +1241,7 @@ F.horsLigne = {}
 function F.NomEspace(cleTexte)
     local genre, cle = tostring(cleTexte):sub(1, 1), tostring(cleTexte):sub(2)
     if genre == "b" then return B.Nom(tonumber(cle)) end
+    if genre == "a" then return GROUPES.a.nom(cle) end
     return NomOrdre(cle)
 end
 -- Ouvrir un groupe (son onglet) depuis n'importe ou.
@@ -1249,7 +1339,7 @@ local function PoserOnglets(page, genre)
     local mien = g.mien()
     local actuel = F.onglets[genre]
     local items = { { id = nil, texte = T("Vue d'ensemble", "Overview") } }
-    for _, id in ipairs(ids) do table.insert(items, { id = id, texte = g.court(id), mien = id == mien }) end
+    for _, id in ipairs(ids) do table.insert(items, { id = id, texte = g.court(id), mien = g.estMien(id) }) end
     page.onglets = page.onglets or {}
     local mesure = page.mesure or page.cadre:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     page.mesure = mesure
@@ -1564,7 +1654,7 @@ local function TableauDeBord(page, genre, y)
             if enL > 0 then c.enLigne:SetTextColor(VERT[1], VERT[2], VERT[3]) else c.enLigne:SetTextColor(0.8, 0.8, 0.8) end
             c.icone:SetAlpha(1)
         end
-        c.actif = id == mien or nil
+        c.actif = g.estMien(id) or nil
         c.tuile = aVenir or nil
         Teinter(c)
         c.auClic = function() F.onglets[genre] = id end
@@ -1579,12 +1669,15 @@ end
 local function Detail(page, genre, cle, y)
     local g = GROUPES[genre]
     local cleE = CleEspace(genre, cle)
-    local chezMoi = cle == g.mien()
+    local chezMoi = g.estMien(cle)
     local enLigne, horsLigne = MembresDu(genre, cle)
     local droite = chezMoi and ("|cffffd100" .. g.votre(cle) .. "|r" .. (g.info(cle) ~= "" and ("  ·  " .. g.info(cle)) or "")) or g.info(cle)
     y = PoserTitre(page, y, g.nom(cle), droite, nil, nil,
         chezMoi and { T("Proposer une sortie", "Plan an outing"), function() ProposerSortie(genre, cle) end } or nil)
     local resume = string.format(T("%d membres, dont %d en ligne.", "%d members, %d of them online."), #enLigne + #horsLigne, #enLigne)
+    if genre == "a" then
+        resume = resume .. "  " .. T("Seuls ceux qui ont GuildCore y figurent.", "Only those who have GuildCore are listed.")
+    end
     if genre == "o" then
         local refs = E.Referents(cle)
         resume = resume .. "  " .. (#refs > 0 and (T("Référents : ", "Referents : ") .. table.concat(refs, ", "))
@@ -1686,6 +1779,7 @@ local function PageGroupes(genre, cle, icone)
 end
 local function PageBivouacs() return PageGroupes("b", "bivouacs", "Interface\\Icons\\Spell_Fire_Fire") end
 local function PageOrdres() return PageGroupes("o", "ordres", "Interface\\Icons\\INV_Misc_Book_11") end
+local function PageAmbassades() return PageGroupes("a", "ambassades", "Interface\\Icons\\INV_Scroll_03") end
 
 -- ---------------------------------------------------------------------------
 function F.Construire()
@@ -1694,7 +1788,7 @@ function F.Construire()
     F.w = S.FenetreAPages({
         nom = "GuildCoreFenetre", cle = "GuildCore", icone = "Interface\\Icons\\INV_Misc_TabardPVP_01",
         titre = function() return "GuildCore" end,
-        pages = { PageAgenda(), PageBivouacs(), PageOrdres(), PageMembres(), PageReglages() },
+        pages = { PageAgenda(), PageBivouacs(), PageOrdres(), PageAmbassades(), PageMembres(), PageReglages() },
         sansBande = true,
     })
     -- La fenetre rouverte : chaque page revient a son etat par defaut.
@@ -1732,10 +1826,12 @@ do
     local SV = {}
     F.suivi = SV
     -- Memes mesures que le suivi des quetes.
-    local LARGEUR, HAUTEUR = 300, 320
-    local HAUTEUR_MINI = 180
-    local HAUTEUR_REPLIE = 100
+    local LARGEUR, HAUTEUR = 300, 354
+    local HAUTEUR_MINI = 214
     local HAUT_ONGLETS = 38
+    -- En bas, sous un filet : la saisie d'un message au canal de guilde.
+    local ZONE_SAISIE = 34
+    local HAUTEUR_REPLIE = 100 + ZONE_SAISIE
     local ECART_TITRE_BLOC = 3
     local VERT_SUIVI = { 0.31, 0.82, 0.41 }
     local cadreS
@@ -1745,13 +1841,19 @@ do
         GuildCoreDB.suivi = type(GuildCoreDB.suivi) == "table" and GuildCoreDB.suivi or {}
         local s = GuildCoreDB.suivi
         if s.afficher == nil then s.afficher = true end
-        if s.vue ~= "o" and s.vue ~= "agenda" then s.vue = "b" end
+        if s.vue ~= "o" and s.vue ~= "a" and s.vue ~= "agenda" then s.vue = "b" end
         if type(s.alphaRepos) ~= "number" then s.alphaRepos = 1 end
         if type(s.alphaMouvement) ~= "number" then s.alphaMouvement = 0.15 end
         if type(s.alphaSurvol) ~= "number" then s.alphaSurvol = 1 end
         if s.modeRepos ~= "survol" then s.modeRepos = "visible" end
         if s.modeCombat ~= "estompe" and s.modeCombat ~= "cache" then s.modeCombat = "normal" end
         if type(s.hauteur) ~= "number" then s.hauteur = nil end
+        -- La saisie ajoutee en bas : une hauteur deja reglee grandit d'autant,
+        -- la liste garde sa place (une seule fois).
+        if not s.saisieV1 then
+            s.saisieV1 = true
+            if s.hauteur then s.hauteur = s.hauteur + ZONE_SAISIE end
+        end
         return s
     end
     local Reg = SV.Reglages
@@ -2049,6 +2151,7 @@ do
         local sorties = enGuilde and SortiesAVenir() or {}
         local nb = enGuilde and Comptes("b") or 0
         local no = enGuilde and Comptes("o") or 0
+        local na = enGuilde and Comptes("a") or 0
         cadreS.defilement:SetShown(not s.replie)
         cadreS.poignee:SetShown(not s.replie)
         cadreS.poigneeHaut:SetShown(cadreS.poignee:IsShown())
@@ -2056,14 +2159,32 @@ do
         for cle, b in pairs(cadreS.vues) do
             b:SetShown(not s.replie)
             b:Choisir(s.vue == cle)
-            b:Compter(cle == "agenda" and #sorties or (cle == "b" and nb or no))
+            b:Compter(cle == "agenda" and #sorties or (cle == "b" and nb) or (cle == "a" and na) or no)
         end
         cadreS.filetHaut:SetShown(not s.replie)
+        -- La saisie ecrit a votre groupe de l'onglet affiche (bivouac, ordre,
+        -- ambassade) ; sur l'agenda, elle est grisee.
+        do
+            local sa = cadreS.saisie
+            local gS = enGuilde and GROUPES[s.vue]
+            local mienS = gS and gS.mien()
+            if gS and mienS ~= nil then
+                sa.cle = CleEspace(s.vue, mienS)
+                sa.nomGroupe = F.NomEspace(sa.cle)
+                sa.invite:SetText(string.format(T("Écrire à %s, puis Entrée", "Write to %s, then Enter"), tostring(sa.nomGroupe)))
+                sa:Enable()
+            else
+                sa.cle, sa.nomGroupe = nil, nil
+                sa.invite:SetText(T("Choisissez un groupe pour écrire", "Pick a group to write"))
+                sa:ClearFocus()
+                sa:Disable()
+            end
+        end
         if s.replie then
             -- Replie : la fenetre garde sa bordure entiere, avec une ligne de
             -- resume ; jamais un cadre coupe.
             TailleSuivi(cadreS.resume)
-            cadreS.resume:SetText(string.format(T("Bivouac : %d   Ordre : %d   Sorties : %d", "Camp : %d   Order : %d   Outings : %d"), nb, no, #sorties))
+            cadreS.resume:SetText(string.format(T("Bivouac : %d   Ordre : %d   Ambassade : %d   Sorties : %d", "Camp : %d   Order : %d   Embassy : %d   Outings : %d"), nb, no, na, #sorties))
             cadreS:SetHeight(HAUTEUR_REPLIE)
             return
         end
@@ -2115,7 +2236,7 @@ do
                 end
                 -- Les bivouacs pas encore atteints : en gris.
                 local aVenir = genre == "b" and type(id) == "number" and type(mien) == "number" and id > mien
-                local couleur = (id == mien) and OR or (aVenir and GRIS or { 0.9, 0.9, 0.9 })
+                local couleur = g.estMien(id) and OR or (aVenir and GRIS or { 0.9, 0.9, 0.9 })
                 local idG = id
                 local o = { uneLigne = true, titre = true, police = TITRE, couleur = couleur, iconeGrise = aVenir,
                     droite = enL > 0 and string.format(T("%d en ligne", "%d online"), enL) or string.format(T("%d membres", "%d members"), n),
@@ -2125,7 +2246,9 @@ do
                         GameTooltip:Hide()
                         if F.Ouvrir and F.Ouvrir() then F.Entrer(genre, idG) end
                     end }
-                if genre == "o" then o.classe = id else o.iconeRonde = B.LISTE[id] and B.LISTE[id].icone end
+                if genre == "o" then o.classe = id
+                elseif genre == "a" then o.iconeRonde = "Interface\\Icons\\INV_Scroll_03"
+                else o.iconeRonde = B.LISTE[id] and B.LISTE[id].icone end
                 index = index + 1
                 y = Poser(index, y, g.court(id), o)
                 y = y + 6
@@ -2146,7 +2269,7 @@ do
             local parchemin = ch.HabillerSuivi(cadreS)
             cadreS.corps.sansEchelle = true
             ch.Encrer(cadreS.corps, parchemin, false)
-            ch.EncrerTextes({ cadreS.resume }, parchemin)
+            ch.EncrerTextes({ cadreS.resume, cadreS.saisie and cadreS.saisie.invite }, parchemin)
             local comptes = {}
             for _, b in pairs(cadreS.vues) do table.insert(comptes, b.compte) end
             ch.EncrerTextes(comptes, parchemin)
@@ -2188,7 +2311,8 @@ do
         if cumul < 0.05 then return end
         local pas = cumul
         cumul = 0
-        Fondre(self, Cible(self:IsMouseOver()), pas)
+        -- En train d'ecrire : le suivi reste net.
+        Fondre(self, Cible(self:IsMouseOver() or (self.saisie and self.saisie:HasFocus())), pas)
     end
 
     -- -----------------------------------------------------------------------
@@ -2264,9 +2388,13 @@ do
         cadreS.replier = replier
 
         -- Ligne de resume, montree quand le suivi est replie.
+        -- Le haut de la zone, au-dessus de la saisie.
+        local hautZone = CreateFrame("Frame", nil, cadreS)
+        hautZone:SetPoint("TOPLEFT", cadreS.zone, "TOPLEFT", 0, 0)
+        hautZone:SetPoint("BOTTOMRIGHT", cadreS.zone, "BOTTOMRIGHT", 0, ZONE_SAISIE)
         local resume = cadreS:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        resume:SetPoint("LEFT", cadreS.zone, "LEFT", 2, 0)
-        resume:SetPoint("RIGHT", cadreS.zone, "RIGHT", -2, 0)
+        resume:SetPoint("LEFT", hautZone, "LEFT", 2, 0)
+        resume:SetPoint("RIGHT", hautZone, "RIGHT", -2, 0)
         resume:SetJustifyH("LEFT")
         -- Une seule ligne, coupee au bord : jamais sur deux lignes.
         resume:SetWordWrap(false)
@@ -2277,7 +2405,7 @@ do
         -- garde sa hauteur, seule la liste defile.
         local defilement = CreateFrame("ScrollFrame", nil, cadreS)
         defilement:SetPoint("TOPLEFT", cadreS.zone, "TOPLEFT", 0, -HAUT_ONGLETS)
-        defilement:SetPoint("BOTTOMRIGHT", cadreS.zone, "BOTTOMRIGHT", 0, 0)
+        defilement:SetPoint("BOTTOMRIGHT", cadreS.zone, "BOTTOMRIGHT", 0, ZONE_SAISIE)
         defilement:EnableMouseWheel(true)
         defilement:SetScript("OnMouseWheel", function(self, sens)
             local maximum = math.max(0, (cadreS.corps:GetHeight() or 0) - (self:GetHeight() or 0))
@@ -2290,7 +2418,7 @@ do
         cadreS.defilement = defilement
         cadreS.corps = corps
 
-        -- Trois onglets en boutons ronds, comme ceux du suivi des quetes :
+        -- Quatre onglets en boutons ronds, comme ceux de Mes fabrications :
         -- l'icone du jeu et un compte a cote, le nom en infobulle. Celui qui
         -- est affiche est en couleur, les autres en gris.
         cadreS.vues = {}
@@ -2337,12 +2465,13 @@ do
             b:SetScript("OnLeave", function() GameTooltip:Hide() end)
             return b
         end
-        local PAGES = { b = "bivouacs", o = "ordres", agenda = "agenda" }
+        local PAGES = { b = "bivouacs", o = "ordres", a = "ambassades", agenda = "agenda" }
         for rang, v in ipairs({
             { "b", T("Bivouacs (en ligne dans le vôtre)", "Camps (online in yours)"), "Interface\\Icons\\Spell_Fire_Fire" },
             { "o", T("Ordres (en ligne dans le vôtre)", "Orders (online in yours)"), "Interface\\Icons\\INV_Misc_Book_11" },
+            { "a", T("Ambassades (en ligne dans la vôtre)", "Embassies (online in yours)"), "Interface\\Icons\\INV_Scroll_03" },
             { "agenda", T("Agenda (sorties des deux semaines à venir)", "Calendar (outings in the next two weeks)"), "Interface\\Icons\\Spell_Holy_BorrowedTime" } }) do
-            local b = OngletRond(rang, v, 3)
+            local b = OngletRond(rang, v, 4)
             local cle = v[1]
             b:SetScript("OnClick", function()
                 Reg().vue = cle
@@ -2361,6 +2490,53 @@ do
         filetHaut:SetPoint("TOPRIGHT", cadreS.zone, "TOPRIGHT", 0, -HAUT_ONGLETS + 6)
         filetHaut:SetColorTexture(0.8, 0.65, 0.35, 0.35)
         cadreS.filetHaut = filetHaut
+
+        -- En bas : un filet, puis la saisie d'un message envoye au canal de
+        -- guilde du jeu (comme /g), la meme que celle des discussions.
+        local filetBas = cadreS:CreateTexture(nil, "ARTWORK")
+        filetBas:SetHeight(1)
+        filetBas:SetPoint("BOTTOMLEFT", cadreS.zone, "BOTTOMLEFT", 0, ZONE_SAISIE - 6)
+        filetBas:SetPoint("BOTTOMRIGHT", cadreS.zone, "BOTTOMRIGHT", 0, ZONE_SAISIE - 6)
+        filetBas:SetColorTexture(0.8, 0.65, 0.35, 0.35)
+        cadreS.filetBas = filetBas
+        local saisie = CreateFrame("EditBox", nil, cadreS, "InputBoxTemplate")
+        saisie:SetHeight(20)
+        saisie:SetAutoFocus(false)
+        saisie:SetMaxLetters(255)
+        saisie:SetPoint("BOTTOMLEFT", cadreS.zone, "BOTTOMLEFT", 6, 2)
+        saisie:SetPoint("BOTTOMRIGHT", cadreS.zone, "BOTTOMRIGHT", -14, 2)
+        saisie.invite = saisie:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        saisie.invite:SetPoint("LEFT", saisie, "LEFT", 2, 0)
+        saisie.invite:SetPoint("RIGHT", saisie, "RIGHT", -2, 0)
+        saisie.invite:SetJustifyH("LEFT")
+        saisie.invite:SetWordWrap(false)
+        local function Invite() saisie.invite:SetShown((saisie:GetText() or "") == "" and not saisie:HasFocus()) end
+        saisie:SetScript("OnEditFocusGained", Invite)
+        saisie:SetScript("OnEditFocusLost", Invite)
+        saisie:SetScript("OnTextChanged", Invite)
+        saisie:SetScript("OnEnterPressed", function(self)
+            local t = (self:GetText() or ""):gsub("^%s+", ""):gsub("%s+$", "")
+            if t ~= "" and self.cle then
+                pcall(E.Dire, self.cle, t)
+                if E.MarquerLu then pcall(E.MarquerLu, self.cle) end
+            end
+            self:SetText("")
+            self:ClearFocus()
+        end)
+        saisie:SetScript("OnEscapePressed", function(self) self:SetText("") self:ClearFocus() end)
+        saisie:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(self.nomGroupe or T("Discussion", "Chat"), 1, 0.82, 0)
+            GameTooltip:AddLine(self.cle and T("Votre message part à votre groupe : seuls ses membres qui ont GuildCore le lisent, dans leur fenêtre de discussion.",
+                "Your message goes to your group : only its members who have GuildCore read it, in their chat window.")
+                or T("Choisissez Bivouacs, Ordres ou Ambassades pour écrire à votre groupe.",
+                "Pick Camps, Orders or Embassies to write to your group."), 1, 1, 1, true)
+            Signer(GameTooltip)
+            GameTooltip:Show()
+        end)
+        saisie:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        Invite()
+        cadreS.saisie = saisie
 
         -- Poignee du coin, celle des fenetres de discussion du jeu.
         local poignee = CreateFrame("Button", nil, cadreS)

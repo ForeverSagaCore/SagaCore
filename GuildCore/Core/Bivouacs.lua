@@ -122,6 +122,8 @@ function B.Membres()
     local E0 = NS.espaces
     local races = (E0 and E0.Races and E0.Races()) or {}
     local maRace = E0 and E0.MaRace and E0.MaRace()
+    local langues = (E0 and E0.ToutesLangues and E0.ToutesLangues()) or {}
+    local mesLangues = E0 and E0.MesLangues and E0.MesLangues()
     for i = 1, total do
         local nom, grade, rangIndex, niveau, _, zone, _, _, enLigne, _, classe = NS.Appeler(info, i)
         if type(nom) == "string" and nom ~= "" then
@@ -134,6 +136,7 @@ function B.Membres()
                 suite = (avecSuite[court] or avec[court] or (court == moi and {})) and true or false,
                 versionSuite = avecSuite[court] and avecSuite[court].version or nil,
                 race = (court == moi) and maRace or races[court],
+                langues = (court == moi) and mesLangues or langues[court],
             })
         end
     end
@@ -496,6 +499,7 @@ local function DB()
     t.discussions = type(t.discussions) == "table" and t.discussions or {}
     t.referents = type(t.referents) == "table" and t.referents or {}
     t.races = type(t.races) == "table" and t.races or {}
+    t.langues = type(t.langues) == "table" and t.langues or {}
     t.lus = type(t.lus) == "table" and t.lus or {}
     return t
 end
@@ -547,6 +551,49 @@ function E.Race(court)
     if court == Moi() then return E.MaRace() end
     return DB().races[court]
 end
+-- Les langues parlees (ambassades). La sienne : celle du jeu, plus celles
+-- que le joueur ajoute dans les Parametres (le choix vaut pour tout le
+-- compte). Celles des autres : envoyees avec la race (P2). Jamais de
+-- nationalite : seulement des langues.
+E.LANGUES = {
+    { cle = "fr", locales = { frFR = true } },
+    { cle = "en", locales = { enUS = true, enGB = true } },
+    { cle = "de", locales = { deDE = true } },
+    { cle = "es", locales = { esES = true, esMX = true } },
+    { cle = "it", locales = { itIT = true } },
+    { cle = "ru", locales = { ruRU = true } },
+    { cle = "zh", locales = { zhCN = true, zhTW = true } },
+}
+local LANGUE_CONNUE = {}
+for _, l in ipairs(E.LANGUES) do LANGUE_CONNUE[l.cle] = true end
+function E.LangueDuJeu()
+    local loc = NS.Appeler(GetLocale) or "enUS"
+    for _, l in ipairs(E.LANGUES) do if l.locales[loc] then return l.cle end end
+    return "en"
+end
+local function Compte()
+    GuildCoreDB = type(GuildCoreDB) == "table" and GuildCoreDB or {}
+    GuildCoreDB.mesLangues = type(GuildCoreDB.mesLangues) == "table" and GuildCoreDB.mesLangues or {}
+    return GuildCoreDB.mesLangues
+end
+-- Ses langues, dans l'ordre des ambassades ; celle du jeu toujours dedans.
+function E.MesLangues()
+    local choix = Compte()
+    local jeu = E.LangueDuJeu()
+    local r = {}
+    for _, l in ipairs(E.LANGUES) do
+        if l.cle == jeu or choix[l.cle] then table.insert(r, l.cle) end
+    end
+    return r
+end
+function E.ParleLangue(cle) return E.LangueDuJeu() == cle or Compte()[cle] == true end
+function E.PoserLangue(cle, oui)
+    if not LANGUE_CONNUE[cle] or cle == E.LangueDuJeu() then return end
+    Compte()[cle] = oui and true or nil
+    if E.EnvoyerFiche then pcall(E.EnvoyerFiche, nil, true) end
+end
+function E.ToutesLangues() return DB().langues end
+
 -- Les messages non lus d'un espace (depuis la derniere visite).
 function E.NonLus(cle)
     local lu = tonumber(DB().lus[cle]) or 0
@@ -561,10 +608,10 @@ function E.Fiche(court)
 end
 
 local dernierProfil = -1000
-function E.EnvoyerFiche(cible)
+function E.EnvoyerFiche(cible, force)
     if not B.EnGuilde() then return end
     local t = (GetTime and GetTime()) or 0
-    if not cible and t - dernierProfil < 120 then return end
+    if not cible and not force and t - dernierProfil < 120 then return end
     if not cible then dernierProfil = t end
     local f = E.MaFiche()
     local m = {}
@@ -572,7 +619,9 @@ function E.EnvoyerFiche(cible)
     local texte = "P1;" .. tostring(f.niveau) .. ";" .. tostring(f.gloire or "") .. ";" .. table.concat(m, ",")
     Envoyer(texte:sub(1, 250), cible and "WHISPER" or "GUILD", cible)
     local race = E.MaRace()
-    if race then Envoyer("P2;" .. tostring(race), cible and "WHISPER" or "GUILD", cible) end
+    -- La race, puis les langues parlees : « P2;Dwarf;fr,en ». Les anciennes
+    -- versions ne lisent que la race.
+    Envoyer("P2;" .. tostring(race or "") .. ";" .. table.concat(E.MesLangues(), ","), cible and "WHISPER" or "GUILD", cible)
 end
 
 -- ---------------------------------------------------------------------------
@@ -587,12 +636,26 @@ local function Noter(cle, auteur, texte, quand)
     while #d[cle] > GARDER_MSG do table.remove(d[cle], 1) end
 end
 function E.Messages(cle) return DB().discussions[cle] or {} end
+-- Un message d'un groupe dans la fenetre de discussion du jeu, comme ceux
+-- du canal de guilde : [Guilde - nom du groupe] [auteur] : message.
+function E.Afficher(cle, auteur, msg)
+    local nomEspace = cle:sub(1, 1) == "b" and B.Nom(tonumber(cle:sub(2)))
+        or (NS.fenetre and NS.fenetre.NomEspace and NS.fenetre.NomEspace(cle)) or cle
+    local cadre = _G.DEFAULT_CHAT_FRAME
+    if not cadre then return end
+    local guilde = (_G.GUILD ~= nil and tostring(_G.GUILD)) or "Guilde"
+    local qui = string.format("|Hplayer:%s|h[%s]|h", tostring(auteur), tostring(auteur))
+    local info = _G.ChatTypeInfo and _G.ChatTypeInfo.GUILD
+    cadre:AddMessage(string.format("[%s - %s] %s : %s", guilde, tostring(nomEspace), qui, msg),
+        info and info.r or 0.25, info and info.g or 1, info and info.b or 0.25)
+end
 function E.Dire(cle, texte)
     texte = Propre(texte)
     if texte == "" or not cle then return end
     texte = texte:sub(1, 200)
     Noter(cle, Moi(), texte)
     Envoyer("C1;" .. cle .. ";" .. texte, "GUILD")
+    pcall(E.Afficher, cle, Moi(), texte)
 end
 
 -- ---------------------------------------------------------------------------
@@ -688,6 +751,12 @@ f:SetScript("OnEvent", function(_, ev, prefixe, texte, canal, auteur)
     elseif texte:find("^P2;") then
         local race = texte:match("^P2;([%a]+)")
         if race then DB().races[court] = race maj = true end
+        local liste = texte:match("^P2;[%a]*;([%a,]*)")
+        if liste then
+            local l = {}
+            for cle in liste:gmatch("%a+") do if LANGUE_CONNUE[cle] then table.insert(l, cle) end end
+            if #l > 0 then DB().langues[court] = l maj = true end
+        end
     elseif texte:find("^C1;") then
         local cle, msg = texte:match("^C1;([^;]+);(.*)$")
         if cle and msg then
@@ -698,10 +767,9 @@ f:SetScript("OnEvent", function(_, ev, prefixe, texte, canal, auteur)
             -- aussi dans la fenetre de discussion du jeu.
             local _, maClasse = NS.Appeler(UnitClass, "player")
             local suivi = cle:sub(1, 1) == "b" and B.Perso().suivis[tonumber(cle:sub(2)) or 0]
-            if cle == "b" .. B.MonBivouac() or cle == "o" .. tostring(maClasse) or suivi then
-                local nomEspace = cle:sub(1, 1) == "b" and B.Nom(tonumber(cle:sub(2))) or (NS.fenetre and NS.fenetre.NomEspace and NS.fenetre.NomEspace(cle)) or cle
-                local cadre = _G.DEFAULT_CHAT_FRAME
-                if cadre then cadre:AddMessage(string.format("|cff5fc7b8[%s]|r [%s] : %s", nomEspace, court, msg), 0.75, 0.95, 0.9) end
+            local ambassade = cle:sub(1, 1) == "a" and E.ParleLangue(cle:sub(2))
+            if cle == "b" .. B.MonBivouac() or cle == "o" .. tostring(maClasse) or suivi or ambassade then
+                pcall(E.Afficher, cle, court, msg)
             end
         end
     elseif texte:find("^G1;") then

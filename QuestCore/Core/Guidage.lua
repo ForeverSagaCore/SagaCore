@@ -2115,6 +2115,19 @@ TYPES.saga = Commun({
             if t > 0 and f >= t then return nil, "atteint" end
             return nil, "loin"
         end
+        -- Le niveau manque : les quetes vers le niveau suivant (comme
+        -- Prochain niveau), recalculees a chaque niveau pris.
+        if e.genre == "pexer" then
+            local niv = tonumber(NS.Appeler(UnitLevel, "player")) or 0
+            if etat.pexerPour ~= niv or type(etat.pexerIds) ~= "table" then
+                local d = NS.disponibles
+                local ok, ids = pcall(function() return d and d.EtapesPourNiveau and d.EtapesPourNiveau(moi) end)
+                etat.pexerIds, etat.pexerPour = Copie(ok and ids or nil), niv
+            end
+            local reste = Reste(etat.pexerIds, moi, etat)
+            if #reste == 0 then etat.pexerPour = nil return nil, "inconnu", L.ROUTE_LEVEL_NONE end
+            return EtapesDeQuetes(reste, moi, etat, compte, true)
+        end
         if e.genre == "jalon" then
             local lieu = NS.saga.LieuDe(e.jalon)
             if not lieu then return nil, "loin" end

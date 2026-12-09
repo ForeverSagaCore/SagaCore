@@ -1621,7 +1621,7 @@ local function RendreVueSaga(moi, index, y)
     local TITRE = Police("ObjectiveTrackerHeaderFont", "GameFontNormal")
     local ICONE = { foyer = "Interface\\Icons\\INV_Misc_Rune_01", maitre = "Interface\\Icons\\INV_Misc_Book_11",
         apprendre = "Interface\\Icons\\INV_Misc_Note_01", outil = "Interface\\Icons\\INV_Misc_Bag_10",
-        decouverte = "Interface\\Icons\\INV_Misc_Spyglass_02" }
+        decouverte = "Interface\\Icons\\INV_Misc_Spyglass_02", pexer = "Interface\\Icons\\INV_Misc_Map_01" }
     local s = Reglages()
     s.sagaNiveaux = type(s.sagaNiveaux) == "table" and s.sagaNiveaux or {}
     s.depliees = type(s.depliees) == "table" and s.depliees or {}
@@ -1670,7 +1670,7 @@ local function RendreVueSaga(moi, index, y)
         y = Poser(index, y, e.texte, { uneLigne = e.genre ~= "decouverte", titre = true, police = TITRE,
             couleur = e.fait and VERT or ((actuelle or e.faisable) and OR or { 0.9, 0.9, 0.9 }),
             droite = droite, couleurDroite = cd,
-            iconeRonde = ICONE[e.genre == "jalon" and e.jalon.genre or "decouverte"],
+            iconeRonde = ICONE[e.genre == "jalon" and e.jalon.genre or (e.genre == "pexer" and "pexer") or "decouverte"],
             iconeGrise = not (e.fait or e.faisable or actuelle),
             auClic = function(_, bouton)
                 -- Clic droit sur un outil a acheter : « je l'ai deja » (achete
