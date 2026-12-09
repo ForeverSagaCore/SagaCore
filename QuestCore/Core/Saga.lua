@@ -381,12 +381,19 @@ local function NomDuPnj(lieu)
 end
 saga.NomDuPnj = NomDuPnj
 
+-- Des PNJ que la base range parmi les maitres mais qui n'enseignent aucun
+-- sort (Forever) : jamais proposes comme maitre de classe.
+local PAS_MAITRES = { [258785] = true } -- Grande pretresse Mims : oublier ses talents seulement
+saga.PAS_MAITRES = PAS_MAITRES
+
 -- Le maitre de classe le plus proche (meme continent), sinon le premier.
 local function MaitreProche(lieux)
     local Lx = S() and S().Lieux
     local ici = Lx and Lx.Ici and Lx.Ici()
-    local meilleur, choix
+    local meilleur, choix, premier
     for _, l in ipairs(lieux or {}) do
+        if not PAS_MAITRES[l.pnj or 0] then
+        premier = premier or l
         if ici and ici.wx and Lx.Monde then
             local wx, wy, c = Lx.Monde(l.carte, l.x / 100, l.y / 100)
             if wx and c == ici.continent then
@@ -394,8 +401,9 @@ local function MaitreProche(lieux)
                 if not meilleur or dist < meilleur then meilleur, choix = dist, l end
             end
         end
+        end
     end
-    return choix or (lieux and lieux[1])
+    return choix or premier or (lieux and lieux[1])
 end
 
 -- { { cle, genre, niveau, texte, lieu, prix, fait, visite } } dans l'ordre :

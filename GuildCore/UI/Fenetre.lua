@@ -578,13 +578,59 @@ local function PageMembres()
 end
 
 -- ---------------------------------------------------------------------------
--- Parametres : le grade de chaque bivouac, et les trois referents de chaque
--- ordre (designes par un officier).
+-- Parametres : le suivi de la guilde (les memes reglages que le suivi des
+-- quetes), puis les trois referents de chaque ordre (designes par un
+-- officier).
 -- ---------------------------------------------------------------------------
 local function PageReglages()
     return { cle = "reglages", icone = "Interface\\Icons\\INV_Misc_Gear_01",
         libelle = function() return T("Paramètres", "Settings") end,
         construire = function(page, O)
+            -- Le suivi de la guilde : les memes reglages que le suivi des
+            -- quetes de QuestCore (la taille du texte est celle du suivi des
+            -- quetes, comme Mes fabrications). Apres chaque changement, le
+            -- suivi est reapplique.
+            local function SVR() return F.suivi.Reglages() end
+            local function Appliquer() if F.suivi and F.suivi.Appliquer then pcall(F.suivi.Appliquer) end end
+            local function Pct(v) return string.format("%d %%", math.floor(v * 100 + 0.5)) end
+            page.t1 = O.Section()
+            page.rAfficher = O.Rangee()
+            page.cAfficher = O.Case(page.rAfficher, function(oui)
+                if F.suivi and F.suivi.Afficher then pcall(F.suivi.Afficher, oui and true or false) end
+                Appliquer()
+            end)
+            page.cAfficher:SetPoint("RIGHT", page.rAfficher, "RIGHT", -10, 0)
+            page.rRepos = O.Rangee()
+            O.Liste(page.rRepos, { { "visible", function() return T("Visible", "Visible") end },
+                { "survol", function() return T("Au survol seulement", "On hover only") end } },
+                function() return SVR().modeRepos end, function(v) SVR().modeRepos = v Appliquer() end)
+            page.rAlphaRepos = O.Rangee()
+            O.Curseur(page.rAlphaRepos, 0, 1, 0.05, function() return SVR().alphaRepos end,
+                function(v) SVR().alphaRepos = v Appliquer() end, Pct, nil, 0.25)
+            page.rAlphaMouvement = O.Rangee()
+            O.Curseur(page.rAlphaMouvement, 0, 1, 0.05, function() return SVR().alphaMouvement end,
+                function(v) SVR().alphaMouvement = v Appliquer() end, Pct, nil, 0.25)
+            page.rAlphaSurvol = O.Rangee()
+            O.Curseur(page.rAlphaSurvol, 0.1, 1, 0.05, function() return SVR().alphaSurvol end,
+                function(v) SVR().alphaSurvol = v Appliquer() end, Pct, nil, 0.25)
+            page.rCombat = O.Rangee()
+            O.Liste(page.rCombat, { { "normal", function() return T("Comme d'habitude", "As usual") end },
+                { "estompe", function() return T("Estompé", "Faded") end },
+                { "cache", function() return T("Caché", "Hidden") end } },
+                function() return SVR().modeCombat end, function(v) SVR().modeCombat = v Appliquer() end)
+            page.rAncrer = O.Rangee()
+            page.cAncrer = O.Case(page.rAncrer, function(oui)
+                local SI = NS.suite or _G.CoreSuite
+                if SI and SI.PoserAncre then SI.PoserAncre("GuildCoreSuivi", oui and true or false) end
+                Appliquer()
+            end)
+            page.cAncrer:SetPoint("RIGHT", page.rAncrer, "RIGHT", -10, 0)
+            page.rCentrer = O.Rangee()
+            page.bCentrer = O.Bouton(page.rCentrer, 90, function()
+                if F.suivi and F.suivi.Centrer then pcall(F.suivi.Centrer) end
+                Appliquer()
+            end)
+            page.bCentrer:SetPoint("RIGHT", page.rCentrer, "RIGHT", -10, 0)
             -- Les referents : une rangee par ordre, trois listes.
             page.t2 = O.Section()
             page.intro2 = O.Detail(28)
@@ -624,6 +670,22 @@ local function PageReglages()
         end,
         rendre = function(page)
             F.pageVue = "reglages"
+            local sv = F.suivi.Reglages()
+            page.t1:SetText(T("Le suivi de la guilde", "The guild tracker"))
+            page.rAfficher.nom:SetText(T("Afficher le suivi de la guilde", "Show the guild tracker"))
+            page.cAfficher:SetChecked(sv.afficher ~= false)
+            page.rRepos.nom:SetText(T("À l'arrêt", "When standing still"))
+            page.rAlphaRepos.nom:SetText(T("Visibilité à l'arrêt", "Visibility when standing still"))
+            page.rAlphaMouvement.nom:SetText(T("Visibilité en déplacement", "Visibility when moving"))
+            page.rAlphaSurvol.nom:SetText(T("Visibilité sous la souris", "Visibility under the mouse"))
+            page.rCombat.nom:SetText(T("En combat", "In combat"))
+            page.rAncrer.nom:SetText(T("Ancrer le suivi", "Lock the tracker"))
+            do
+                local SI = NS.suite or _G.CoreSuite
+                page.cAncrer:SetChecked(SI and SI.Ancree and SI.Ancree("GuildCoreSuivi") and true or false)
+            end
+            page.rCentrer.nom:SetText(T("Position du suivi", "Tracker position"))
+            page.bCentrer:SetText(T("Centrer à l'écran", "Center on screen"))
             local maitre = B.EstMaitre()
             page.t2:SetText(T("Les référents des ordres", "The orders' referents"))
             page.intro2:SetText(maitre and T("Trois référents par ordre, choisis parmi les membres de la classe : les décisions se prennent à plusieurs.",
@@ -1493,7 +1555,8 @@ local function TableauDeBord(page, genre, y)
         if aVenir then
             c.nom:SetTextColor(0.5, 0.5, 0.5)
             c.info:SetTextColor(0.5, 0.5, 0.5)
-            c.enLigne:SetTextColor(0.5, 0.5, 0.5)
+            -- Qui y joue reste toujours lisible, meme grise.
+            if enL > 0 then c.enLigne:SetTextColor(VERT[1], VERT[2], VERT[3]) else c.enLigne:SetTextColor(0.5, 0.5, 0.5) end
             c.icone:SetAlpha(0.6)
         else
             c.nom:SetTextColor(1, 0.82, 0)
@@ -1649,4 +1712,771 @@ function F.Ouvrir()
     local S = _G.CoreSuite
     if F.Construire() and S and S.Ouvrir then S.Ouvrir("GuildCore") return true end
     return false
+end
+
+
+-- ===========================================================================
+-- Le suivi de la guilde : une petite fenetre comme Mes quetes et Mes
+-- fabrications, construite exactement comme le suivi des quetes de QuestCore
+-- (UI/Suivi.lua) : meme cadre, memes boutons de titre (reglages a gauche ;
+-- replier et fermer a droite), memes onglets ronds, meme filet, memes lignes
+-- (Ligne / Poser), memes polices et memes tailles (la taille du suivi des
+-- quetes, comme Mes fabrications), meme hauteur fixe reglee aux poignees,
+-- meme resume replie, meme opacite (a l'arret, en deplacement, sous la
+-- souris, en combat).
+-- Trois onglets ronds : Bivouacs, Ordres, Agenda. Une ligne par groupe ; au
+-- survol, qui y est en ligne. Un clic ouvre le groupe dans la fenetre de
+-- GuildCore.
+-- ===========================================================================
+do
+    local SV = {}
+    F.suivi = SV
+    -- Memes mesures que le suivi des quetes.
+    local LARGEUR, HAUTEUR = 300, 320
+    local HAUTEUR_MINI = 180
+    local HAUTEUR_REPLIE = 100
+    local HAUT_ONGLETS = 38
+    local ECART_TITRE_BLOC = 3
+    local VERT_SUIVI = { 0.31, 0.82, 0.41 }
+    local cadreS
+
+    function SV.Reglages()
+        GuildCoreDB = type(GuildCoreDB) == "table" and GuildCoreDB or {}
+        GuildCoreDB.suivi = type(GuildCoreDB.suivi) == "table" and GuildCoreDB.suivi or {}
+        local s = GuildCoreDB.suivi
+        if s.afficher == nil then s.afficher = true end
+        if s.vue ~= "o" and s.vue ~= "agenda" then s.vue = "b" end
+        if type(s.alphaRepos) ~= "number" then s.alphaRepos = 1 end
+        if type(s.alphaMouvement) ~= "number" then s.alphaMouvement = 0.15 end
+        if type(s.alphaSurvol) ~= "number" then s.alphaSurvol = 1 end
+        if s.modeRepos ~= "survol" then s.modeRepos = "visible" end
+        if s.modeCombat ~= "estompe" and s.modeCombat ~= "cache" then s.modeCombat = "normal" end
+        if type(s.hauteur) ~= "number" then s.hauteur = nil end
+        return s
+    end
+    local Reg = SV.Reglages
+
+    -- La taille du suivi des quetes (reglage de QuestCore, 12 par defaut),
+    -- lue comme Mes fabrications : les suivis de la suite ont tous la meme.
+    -- Deux tailles seulement : le titre d'un bloc au reglage + 3, tout le
+    -- reste au reglage. La police de chaque texte reste la sienne.
+    local function TailleDesQuetes()
+        local d = _G.QuestCoreDB
+        local s = type(d) == "table" and type(d.reglages) == "table" and type(d.reglages.general) == "table"
+            and d.reglages.general.suivi
+        return tonumber(type(s) == "table" and s.taille) or 12
+    end
+    local function TailleSuivi(fs, titreBloc)
+        if not (fs and fs.GetFont and fs.SetFont) then return end
+        local fichier, _, drapeaux = fs:GetFont()
+        if not fichier then return end
+        fs:SetFont(NS.Police and NS.Police(fichier) or fichier, TailleDesQuetes() + (titreBloc and ECART_TITRE_BLOC or 0), drapeaux)
+    end
+    local function Police(nom, repli) return _G[nom] and nom or repli end
+    local TITRE = Police("ObjectiveTrackerHeaderFont", "GameFontNormal")
+
+    -- L'icone de classe du suivi des quetes (onglets des membres) : le rond
+    -- de classe du jeu, sur une texture jamais masquee.
+    local function IconeDeClasse(tex, classe)
+        local coords = classe and _G.CLASS_ICON_TCOORDS and _G.CLASS_ICON_TCOORDS[classe]
+        if coords then
+            tex:SetTexture("Interface\\TargetingFrame\\UI-Classes-Circles")
+            tex:SetTexCoord(unpack(coords))
+        else
+            tex:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
+            tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+        end
+    end
+
+    -- -----------------------------------------------------------------------
+    -- Lignes : celles du suivi des quetes (Ligne, Poser), sans ce qui n'a pas
+    -- de sens ici (etoile, petite carte, longue-vue, don, Guider).
+    -- -----------------------------------------------------------------------
+    local function Ligne(index)
+        local corps = cadreS.corps
+        corps.lignes = corps.lignes or {}
+        local l = corps.lignes[index]
+        if l then return l end
+        l = CreateFrame("Button", nil, corps)
+        pcall(l.RegisterForClicks, l, "LeftButtonUp", "RightButtonUp")
+        -- Surbrillance de la ligne : la barre du journal de quetes du jeu.
+        l:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+        l.droite = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        l.droite:SetPoint("TOPRIGHT", l, "TOPRIGHT", 0, 0)
+        l.droite:SetJustifyH("RIGHT")
+        -- Separateur fin, au-dessus d'un en-tete (pas le premier).
+        l.separateur = l:CreateTexture(nil, "ARTWORK")
+        l.separateur:SetHeight(1)
+        l.separateur:SetPoint("BOTTOMLEFT", l, "TOPLEFT", 0, 7)
+        l.separateur:SetPoint("BOTTOMRIGHT", l, "TOPRIGHT", 0, 7)
+        l.separateur:SetColorTexture(0.8, 0.65, 0.35, 0.35)
+        l.separateur:Hide()
+        l.texte = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        l.texte:SetPoint("TOPLEFT", l, "TOPLEFT", 0, 0)
+        l.texte:SetPoint("TOPRIGHT", l, "TOPRIGHT", 0, 0)
+        l.texte:SetJustifyH("LEFT")
+        l.texte:SetWordWrap(true)
+        corps.lignes[index] = l
+        return l
+    end
+
+    local function Poser(index, y, texte, options)
+        local corps = cadreS.corps
+        local l = Ligne(index)
+        local retrait = options.retrait or 0
+        if options.separateur then y = y + 14 end
+        l.separateur:SetShown(options.separateur == true)
+        l:ClearAllPoints()
+        l:SetPoint("TOPLEFT", corps, "TOPLEFT", retrait, -y)
+        l:SetPoint("RIGHT", corps, "RIGHT", -4, 0)
+        if l.rondIcone then l.rondIcone:Hide() end
+        l.texte:ClearAllPoints()
+        if options.iconeRonde or options.classe then
+            -- Le rond du jeu, comme les onglets du suivi : fond de mini-carte,
+            -- l'icone masquee en rond, l'anneau dore de pistage par-dessus.
+            -- Une classe : son rond du jeu, sur une autre texture, jamais
+            -- masquee (aucune coupe d'image sur une texture masquee).
+            if not l.rondIcone then
+                local f = CreateFrame("Frame", nil, l)
+                f:SetSize(18, 18)
+                f.fond = f:CreateTexture(nil, "BACKGROUND")
+                f.fond:SetSize(15, 15)
+                f.fond:SetPoint("CENTER")
+                f.fond:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
+                f.image = f:CreateTexture(nil, "ARTWORK", nil, 1)
+                f.image:SetSize(13, 13)
+                f.image:SetPoint("CENTER")
+                if f.image.SetMask then pcall(f.image.SetMask, f.image, "Interface\\CharacterFrame\\TempPortraitAlphaMask") end
+                f.classe = f:CreateTexture(nil, "ARTWORK", nil, 1)
+                f.classe:SetSize(13, 13)
+                f.classe:SetPoint("CENTER")
+                f.anneau = f:CreateTexture(nil, "OVERLAY")
+                f.anneau:SetSize(31, 31)
+                f.anneau:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+                f.anneau:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+                l.rondIcone = f
+            end
+            local f = l.rondIcone
+            f:ClearAllPoints()
+            f:SetPoint("TOPLEFT", l, "TOPLEFT", 1, 2)
+            local image
+            if options.classe then
+                f.image:Hide()
+                IconeDeClasse(f.classe, options.classe)
+                image = f.classe
+            else
+                f.classe:Hide()
+                f.image:SetTexture(options.iconeRonde)
+                image = f.image
+            end
+            image:SetDesaturated(options.iconeGrise == true)
+            image:SetAlpha(options.iconeGrise and 0.6 or 1)
+            image:Show()
+            f.anneau:SetDesaturated(options.iconeGrise == true)
+            f:Show()
+            l.texte:SetPoint("TOPLEFT", l, "TOPLEFT", 22, 0)
+        else
+            l.texte:SetPoint("TOPLEFT", l, "TOPLEFT", 0, 0)
+        end
+        l.droite:SetText(options.droite or "")
+        if options.droite then
+            local cd = options.couleurDroite or { 0.8, 0.8, 0.8 }
+            l.droite:SetTextColor(cd[1], cd[2], cd[3])
+        end
+        l.texte:SetPoint("TOPRIGHT", l, "TOPRIGHT", 0, 0)
+        l.texte:SetFontObject(options.police or Police("ObjectiveTrackerLineFont", "GameFontHighlightSmall"))
+        TailleSuivi(l.texte, options.zone)
+        TailleSuivi(l.droite)
+        -- Ce qui est a droite est centre sur la premiere ligne ; le texte
+        -- s'arrete avant, jamais dessous.
+        local _, tailleLigne = l.texte:GetFont()
+        local milieu = -math.floor((tonumber(tailleLigne) or 12) / 2 + 0.5)
+        l.droite:ClearAllPoints()
+        l.droite:SetPoint("RIGHT", l, "TOPRIGHT", 0, milieu)
+        if options.droite then
+            local large = (l.droite:GetStringWidth() or 0) + 8
+            l.texte:SetPoint("TOPRIGHT", l, "TOPRIGHT", -math.ceil(large), 0)
+        end
+        -- Titres sur une seule ligne, tronques.
+        l.texte:SetWordWrap(not options.uneLigne)
+        if l.texte.SetMaxLines then l.texte:SetMaxLines(options.uneLigne and 1 or 0) end
+        l.texte:SetText(texte)
+        local c = options.couleur or { 0.8, 0.8, 0.8 }
+        l.texte:SetTextColor(c[1], c[2], c[3])
+        local hauteur = math.max(12, (l.texte:GetStringHeight() or 12))
+        l:SetHeight(hauteur)
+        l:SetScript("OnClick", options.auClic)
+        l:EnableMouse(options.auClic ~= nil or options.survol ~= nil)
+        -- Manette : de ligne en ligne ; seules les lignes de groupe s'allument.
+        l.pasPilote = not (options.titre or options.zone)
+        local hl = l:GetHighlightTexture()
+        if hl then hl:SetAlpha(options.titre and 1 or 0) end
+        if options.auClic then
+            l:SetScript("OnEnter", function(self)
+                self.texte:SetTextColor(1, 1, 1)
+                if options.survol then
+                    -- Toujours au meme endroit, contre le suivi (la suite
+                    -- place l'infobulle).
+                    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                    pcall(options.survol, GameTooltip)
+                    GameTooltip:Show()
+                end
+            end)
+            l:SetScript("OnLeave", function(self)
+                self.texte:SetTextColor(c[1], c[2], c[3])
+                if options.survol then GameTooltip:Hide() end
+            end)
+        elseif options.survol then
+            l:SetScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                pcall(options.survol, GameTooltip)
+                GameTooltip:Show()
+            end)
+            l:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        else
+            l:SetScript("OnEnter", nil)
+            l:SetScript("OnLeave", nil)
+        end
+        l:Show()
+        return y + hauteur + (options.apres or 2)
+    end
+
+    -- L'infobulle signee GuildCore : le titre d'abord, puis le reste.
+    local function Signer(tt)
+        local S = _G.CoreSuite
+        if S and S.EnTete then pcall(S.EnTete, tt, "GuildCore") end
+    end
+    -- Nom d'un membre, a la couleur exacte de sa classe.
+    local function NomEnClasse(m)
+        local r, g, b = CouleurClasse(m.classe)
+        return string.format("|cff%02x%02x%02x%s|r", math.floor(r * 255), math.floor(g * 255), math.floor(b * 255), tostring(m.court or ""))
+    end
+    -- L'infobulle d'un groupe : comme la fenetre, en petit. Les membres en
+    -- ligne : nom (couleur de classe), niveau, classe ; leur zone a droite.
+    local function BulleGroupe(genre, id)
+        return function(tt)
+            local g = GROUPES[genre]
+            tt:SetText(g.nom(id), 1, 0.82, 0)
+            pcall(function()
+                local enLigne, horsLigne = MembresDu(genre, id)
+                local info = g.info(id)
+                if info ~= "" then tt:AddLine(info, 0.8, 0.8, 0.8) end
+                tt:AddLine(string.format(T("%d membres, dont %d en ligne", "%d members, %d of them online"), #enLigne + #horsLigne, #enLigne), 1, 1, 1)
+                if genre == "o" and E and E.Referents then
+                    local refs = E.Referents(id)
+                    if #refs > 0 then tt:AddLine(T("Référents : ", "Referents : ") .. table.concat(refs, ", "), 0.8, 0.8, 0.8) end
+                end
+                if #enLigne > 0 then tt:AddLine(" ") end
+                for _, m in ipairs(enLigne) do
+                    tt:AddDoubleLine(NomEnClasse(m) .. "  " .. tostring(m.niveau or "") .. "  " .. NomDeClasse(m.classe), m.zone or "",
+                        1, 1, 1, VERT[1], VERT[2], VERT[3])
+                end
+                if #horsLigne > 0 then tt:AddLine(string.format(T("%d hors ligne", "%d offline"), #horsLigne), 0.6, 0.6, 0.6) end
+                local sortie = ProchaineSortie(CleEspace(genre, id))
+                if sortie then tt:AddLine(string.format(T("Prochaine sortie : %s", "Next outing : %s"), TexteSortie(sortie)), 1, 0.82, 0) end
+                tt:AddLine(T("Clic : ouvrir dans GuildCore.", "Click : open in GuildCore."), 0.6, 0.6, 0.6)
+            end)
+            Signer(tt)
+        end
+    end
+    local function OuvrirPage(page)
+        if F.Ouvrir and F.Ouvrir() and F.w then F.pageVue = page F.w.page = page F.w.Rendre() end
+    end
+
+    local function Comptes(genre)
+        local g = GROUPES[genre]
+        local mien = g.mien()
+        local n = 0
+        for _, m in ipairs(B.Membres()) do if g.contient(mien, m) and m.enLigne and not m.moi then n = n + 1 end end
+        return n
+    end
+    local function SortiesAVenir()
+        local maintenant = NS.Appeler(time) or 0
+        return (AG and AG.Entre) and AG.Entre(maintenant - 3600, maintenant + 14 * 86400) or {}
+    end
+
+    -- -----------------------------------------------------------------------
+    -- Place et hauteur : tenu par son coin BAS gauche, comme les autres
+    -- suivis ; il s'ouvre vers le haut et son bas reste ou on l'a pose.
+    -- -----------------------------------------------------------------------
+    local function TenirParLeBas()
+        local gauche, bas = cadreS:GetLeft(), cadreS:GetBottom()
+        if not gauche or not bas then return end
+        local s = Reg()
+        cadreS:ClearAllPoints()
+        cadreS:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", gauche, bas)
+        s.point, s.relatif, s.x, s.y = "BOTTOMLEFT", "BOTTOMLEFT", gauche, bas
+    end
+    local function Enregistrer()
+        local s = Reg()
+        TenirParLeBas()
+        -- Une hauteur trop petite n'est jamais gardee.
+        if not s.replie and (cadreS:GetHeight() or 0) >= HAUTEUR_MINI then s.hauteur = cadreS:GetHeight() end
+    end
+    local function Placer()
+        local s = Reg()
+        cadreS:ClearAllPoints()
+        if s.point then
+            cadreS:SetPoint(s.point, UIParent, s.relatif or s.point, s.x or 0, s.y or 0)
+        else
+            cadreS:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 40, -260)
+        end
+        -- Ancienne position (haut, centre...) : convertie une fois par le bas.
+        if s.point ~= "BOTTOMLEFT" then pcall(TenirParLeBas) end
+    end
+    -- La place du bas du suivi jusqu'en haut de l'ecran.
+    local function HauteurMaxi()
+        local maxi = 900
+        if not cadreS then return maxi end
+        local bas = cadreS:GetBottom()
+        local hautEcran = UIParent:GetTop()
+        if not bas or not hautEcran then return maxi end
+        hautEcran = hautEcran * (UIParent:GetEffectiveScale() or 1) / (cadreS:GetEffectiveScale() or 1)
+        return math.max(HAUTEUR_MINI, math.min(maxi, math.floor(hautEcran - bas)))
+    end
+
+    -- -----------------------------------------------------------------------
+    -- Rendu
+    -- -----------------------------------------------------------------------
+    local function RendreSansFond()
+        local s = Reg()
+        local corps = cadreS.corps
+        for _, l in ipairs(corps.lignes or {}) do l:Hide() end
+        local enGuilde = B.EnGuilde()
+        if cadreS.titre then cadreS.titre:SetText(enGuilde and (B.NomDeGuilde() or "GuildCore") or "GuildCore") end
+        cadreS.replier:SetNormalTexture(s.replie and "Interface\\Buttons\\UI-PlusButton-Up"
+            or "Interface\\Buttons\\UI-MinusButton-Up")
+        local sorties = enGuilde and SortiesAVenir() or {}
+        local nb = enGuilde and Comptes("b") or 0
+        local no = enGuilde and Comptes("o") or 0
+        cadreS.defilement:SetShown(not s.replie)
+        cadreS.poignee:SetShown(not s.replie)
+        cadreS.poigneeHaut:SetShown(cadreS.poignee:IsShown())
+        cadreS.resume:SetShown(s.replie == true)
+        for cle, b in pairs(cadreS.vues) do
+            b:SetShown(not s.replie)
+            b:Choisir(s.vue == cle)
+            b:Compter(cle == "agenda" and #sorties or (cle == "b" and nb or no))
+        end
+        cadreS.filetHaut:SetShown(not s.replie)
+        if s.replie then
+            -- Replie : la fenetre garde sa bordure entiere, avec une ligne de
+            -- resume ; jamais un cadre coupe.
+            TailleSuivi(cadreS.resume)
+            cadreS.resume:SetText(string.format(T("Bivouac : %d   Ordre : %d   Sorties : %d", "Camp : %d   Order : %d   Outings : %d"), nb, no, #sorties))
+            cadreS:SetHeight(HAUTEUR_REPLIE)
+            return
+        end
+        cadreS:SetHeight(math.min(math.max(s.hauteur or HAUTEUR, HAUTEUR_MINI), HauteurMaxi()))
+
+        local index, y = 0, 0
+        if not enGuilde then
+            index = index + 1
+            y = Poser(index, y, T("Ce personnage n'est dans aucune guilde.", "This character is in no guild."), { couleur = GRIS })
+        elseif s.vue == "agenda" then
+            -- En-tete du bloc : comme une zone du suivi des quetes.
+            index = index + 1
+            y = Poser(index, y, T("Prochaines sorties", "Next outings"), { police = "GameFontNormal", zone = true,
+                uneLigne = true, couleur = OR, droite = tostring(#sorties), apres = 4 })
+            if #sorties == 0 then
+                index = index + 1
+                y = Poser(index, y, T("Rien de prévu dans les deux semaines.", "Nothing planned in the next two weeks."), { couleur = GRIS })
+            end
+            for _, e in ipairs(sorties) do
+                local groupe = e.espace and F.NomEspace(e.espace) or T("Guilde", "Guild")
+                index = index + 1
+                y = Poser(index, y, e.titre or "", { uneLigne = true, titre = true, police = TITRE,
+                    couleur = { 0.9, 0.9, 0.9 }, iconeRonde = "Interface\\Icons\\Spell_Holy_BorrowedTime",
+                    droite = date("%d/%m %H:%M", e.date or 0),
+                    survol = function(tt)
+                        tt:SetText(e.titre or "", 1, 0.82, 0)
+                        tt:AddLine(date("%d/%m/%Y  %H:%M", e.date or 0), 1, 1, 1)
+                        tt:AddLine(groupe, 0.8, 0.8, 0.8)
+                        if e.auteur then tt:AddLine(string.format(T("Proposée par %s", "Planned by %s"), e.auteur), 0.8, 0.8, 0.8) end
+                        tt:AddLine(T("Clic : ouvrir l'agenda.", "Click : open the calendar."), 0.6, 0.6, 0.6)
+                        Signer(tt)
+                    end,
+                    auClic = function() GameTooltip:Hide() OuvrirPage("agenda") end })
+                y = y + 6
+            end
+        else
+            local genre = s.vue
+            local g = GROUPES[genre]
+            local mien = g.mien()
+            local total = 0
+            for _, m in ipairs(B.Membres()) do if m.enLigne then total = total + 1 end end
+            index = index + 1
+            y = Poser(index, y, g.titre(), { police = "GameFontNormal", zone = true, uneLigne = true, couleur = OR,
+                droite = string.format(T("%d en ligne", "%d online"), total), couleurDroite = VERT_SUIVI, apres = 4 })
+            for _, id in ipairs(g.liste()) do
+                local n, enL = 0, 0
+                for _, m in ipairs(B.Membres()) do
+                    if g.contient(id, m) then n = n + 1 if m.enLigne then enL = enL + 1 end end
+                end
+                -- Les bivouacs pas encore atteints : en gris.
+                local aVenir = genre == "b" and type(id) == "number" and type(mien) == "number" and id > mien
+                local couleur = (id == mien) and OR or (aVenir and GRIS or { 0.9, 0.9, 0.9 })
+                local idG = id
+                local o = { uneLigne = true, titre = true, police = TITRE, couleur = couleur, iconeGrise = aVenir,
+                    droite = enL > 0 and string.format(T("%d en ligne", "%d online"), enL) or string.format(T("%d membres", "%d members"), n),
+                    couleurDroite = enL > 0 and VERT_SUIVI or nil,
+                    survol = BulleGroupe(genre, idG),
+                    auClic = function()
+                        GameTooltip:Hide()
+                        if F.Ouvrir and F.Ouvrir() then F.Entrer(genre, idG) end
+                    end }
+                if genre == "o" then o.classe = id else o.iconeRonde = B.LISTE[id] and B.LISTE[id].icone end
+                index = index + 1
+                y = Poser(index, y, g.court(id), o)
+                y = y + 6
+            end
+        end
+        corps:SetHeight(math.max(y, 1))
+    end
+
+    function SV.Rendre()
+        if not (cadreS and cadreS:IsShown()) then return end
+        local ok = pcall(RendreSansFond)
+        if not ok then return end
+        -- Fond des suivis (gris ou parchemin), commun a la suite : pose apres
+        -- chaque rendu ; sur parchemin, les textes passent a l'encre.
+        local ch = NS.charte
+        if not (ch and ch.HabillerSuivi) then return end
+        pcall(function()
+            local parchemin = ch.HabillerSuivi(cadreS)
+            cadreS.corps.sansEchelle = true
+            ch.Encrer(cadreS.corps, parchemin, false)
+            ch.EncrerTextes({ cadreS.resume }, parchemin)
+            local comptes = {}
+            for _, b in pairs(cadreS.vues) do table.insert(comptes, b.compte) end
+            ch.EncrerTextes(comptes, parchemin)
+        end)
+    end
+
+    -- -----------------------------------------------------------------------
+    -- Visibilite : selon qu'on se deplace, qu'on combat, qu'on survole le
+    -- suivi. Le passage d'une opacite a l'autre est progressif.
+    -- -----------------------------------------------------------------------
+    local function Cible(survole)
+        local s = Reg()
+        if survole then return s.alphaSurvol end
+        local enCombat = NS.Appeler(UnitAffectingCombat, "player")
+        if enCombat then
+            if s.modeCombat == "cache" then return 0 end
+            if s.modeCombat == "estompe" then return s.alphaMouvement end
+        end
+        local vitesse = NS.Appeler(GetUnitSpeed, "player") or 0
+        -- En combat, le jeu peut rendre une valeur secrete : on ne s'en sert pas.
+        if _G.issecretvalue and _G.issecretvalue(vitesse) then vitesse = 0 end
+        -- En vol (maitre de vol, monture volante) : le suivi reste lisible.
+        local enVol = (NS.Appeler(UnitOnTaxi, "player")) or (_G.IsFlying and NS.Appeler(_G.IsFlying))
+        if (tonumber(vitesse) or 0) > 0 and not enVol then return s.alphaMouvement end
+        if s.modeRepos == "survol" then return s.alphaMouvement end
+        return s.alphaRepos
+    end
+    -- Environ un tiers de seconde pour passer d'une opacite a l'autre.
+    local function Fondre(f, cible, pas)
+        local actuel = f:GetAlpha() or 1
+        if math.abs(actuel - cible) < 0.01 then return end
+        local vitesse = 3 * pas
+        if actuel < cible then actuel = math.min(cible, actuel + vitesse) else actuel = math.max(cible, actuel - vitesse) end
+        f:SetAlpha(actuel)
+    end
+    local cumul = 0
+    local function SurMiseAJour(self, ecoule)
+        cumul = cumul + (ecoule or 0)
+        if cumul < 0.05 then return end
+        local pas = cumul
+        cumul = 0
+        Fondre(self, Cible(self:IsMouseOver()), pas)
+    end
+
+    -- -----------------------------------------------------------------------
+    -- Construction : celle du suivi des quetes.
+    -- -----------------------------------------------------------------------
+    local function Construire()
+        if cadreS then return cadreS end
+        local ch = NS.charte
+        if not (ch and ch.Fenetre) then return nil end
+        local s = Reg()
+        cadreS = ch.Fenetre("GuildCoreSuivi", LARGEUR, s.hauteur or HAUTEUR, { portrait = false, strate = "MEDIUM", sansPied = true })
+        -- Reglages de l'add-on, en haut a gauche : un clic les ouvre.
+        local reglages = CreateFrame("Button", nil, cadreS)
+        reglages:SetSize(14, 14)
+        reglages:SetPoint("TOPLEFT", cadreS, "TOPLEFT", 19, -5)
+        -- Au niveau du bouton de fermeture, au-dessus du cadre du jeu.
+        local fermer = cadreS.fermer or cadreS.CloseButton
+        reglages:SetFrameLevel(math.max(cadreS:GetFrameLevel() + 20, (fermer and fermer:GetFrameLevel() or 0) + 2))
+        reglages:SetNormalTexture("Interface\\Buttons\\UI-OptionsButton")
+        reglages:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+        reglages:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(T("Ouvrir les paramètres", "Open the settings"), 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        reglages:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        reglages:SetScript("OnClick", function() OuvrirPage("reglages") end)
+        cadreS.boutonReglages = reglages
+        Placer()
+        cadreS:SetResizable(true)
+        if cadreS.SetResizeBounds then
+            cadreS:SetResizeBounds(LARGEUR, HAUTEUR_MINI, LARGEUR, 900)
+        elseif cadreS.SetMinResize then
+            cadreS:SetMinResize(LARGEUR, 90)
+            cadreS:SetMaxResize(LARGEUR, 900)
+        end
+        cadreS:SetScript("OnDragStart", function(self)
+            -- Ancre : ne bouge qu'en mode Edition du jeu.
+            local SI = NS.suite or _G.CoreSuite
+            if SI and SI.Libre and not SI.Libre("GuildCoreSuivi") then return end
+            self:StartMoving()
+        end)
+        cadreS:SetScript("OnDragStop", function(self)
+            self:StopMovingOrSizing()
+            Enregistrer()
+        end)
+        do
+            local SI = NS.suite or _G.CoreSuite
+            if SI and SI.Ancrable then
+                pcall(SI.Ancrable, "GuildCoreSuivi", cadreS, T("Suivi de la guilde", "Guild tracker"), function()
+                    if cadreS.replier then SV.Rendre() end
+                end)
+            end
+        end
+        cadreS.fermer:SetScript("OnClick", function()
+            Reg().afficher = false
+            cadreS:Hide()
+        end)
+
+        -- Dans la barre de titre, a gauche de la croix : replier.
+        local niveauTitre = (cadreS.fermer:GetFrameLevel() or cadreS:GetFrameLevel()) + 1
+        local replier = CreateFrame("Button", nil, cadreS)
+        replier:SetFrameLevel(niveauTitre)
+        replier:SetSize(16, 16)
+        replier:SetPoint("RIGHT", cadreS.fermer, "LEFT", -2, 0)
+        replier:SetHighlightTexture("Interface\\Buttons\\UI-PlusButton-Hilight", "ADD")
+        replier:SetScript("OnClick", function()
+            local r = Reg()
+            if not r.replie then Enregistrer() end
+            r.replie = not r.replie or nil
+            SV.Rendre()
+        end)
+        cadreS.replier = replier
+
+        -- Ligne de resume, montree quand le suivi est replie.
+        local resume = cadreS:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        resume:SetPoint("LEFT", cadreS.zone, "LEFT", 2, 0)
+        resume:SetPoint("RIGHT", cadreS.zone, "RIGHT", -2, 0)
+        resume:SetJustifyH("LEFT")
+        -- Une seule ligne, coupee au bord : jamais sur deux lignes.
+        resume:SetWordWrap(false)
+        resume:Hide()
+        cadreS.resume = resume
+
+        -- Corps defilant a la molette, sous la rangee d'onglets : la fenetre
+        -- garde sa hauteur, seule la liste defile.
+        local defilement = CreateFrame("ScrollFrame", nil, cadreS)
+        defilement:SetPoint("TOPLEFT", cadreS.zone, "TOPLEFT", 0, -HAUT_ONGLETS)
+        defilement:SetPoint("BOTTOMRIGHT", cadreS.zone, "BOTTOMRIGHT", 0, 0)
+        defilement:EnableMouseWheel(true)
+        defilement:SetScript("OnMouseWheel", function(self, sens)
+            local maximum = math.max(0, (cadreS.corps:GetHeight() or 0) - (self:GetHeight() or 0))
+            local cible = math.max(0, math.min(maximum, (self:GetVerticalScroll() or 0) - sens * 24))
+            self:SetVerticalScroll(cible)
+        end)
+        local corps = CreateFrame("Frame", nil, defilement)
+        corps:SetSize(LARGEUR - 2 * ch.MARGE - 10, 1)
+        defilement:SetScrollChild(corps)
+        cadreS.defilement = defilement
+        cadreS.corps = corps
+
+        -- Trois onglets en boutons ronds, comme ceux du suivi des quetes :
+        -- l'icone du jeu et un compte a cote, le nom en infobulle. Celui qui
+        -- est affiche est en couleur, les autres en gris.
+        cadreS.vues = {}
+        local largeurZone = LARGEUR - 2 * ch.MARGE - 10
+        local function OngletRond(rang, v, nombre)
+            local pas = math.floor(largeurZone / (nombre or 3))
+            local b = CreateFrame("Button", nil, cadreS)
+            b:SetSize(24, 24)
+            b:SetPoint("TOPLEFT", cadreS.zone, "TOPLEFT", (rang - 1) * pas + 2, 0)
+            b.fond = b:CreateTexture(nil, "BACKGROUND")
+            b.fond:SetSize(19, 19)
+            b.fond:SetPoint("CENTER")
+            b.fond:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
+            b.image = b:CreateTexture(nil, "ARTWORK")
+            b.image:SetPoint("CENTER")
+            b.image:SetSize(16, 16)
+            b.image:SetTexture(v[3])
+            if b.image.SetMask then pcall(b.image.SetMask, b.image, "Interface\\CharacterFrame\\TempPortraitAlphaMask") end
+            b.anneau = b:CreateTexture(nil, "OVERLAY")
+            b.anneau:SetSize(41, 41)
+            b.anneau:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
+            b.anneau:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+            b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight", "ADD")
+            b.compte = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+            b.compte:SetPoint("LEFT", b, "RIGHT", 4, 0)
+            b.nom = v[2]
+            function b.Compter(self, texte)
+                TailleSuivi(self.compte)
+                self.compte:SetText(tostring(texte or ""))
+            end
+            b.ongletPilote = 2
+            function b.Choisir(self, oui)
+                self.choisi = oui and true or nil
+                self.image:SetDesaturated(not oui)
+                self.image:SetAlpha(oui and 1 or 0.55)
+                self.anneau:SetDesaturated(not oui)
+                self.compte:SetTextColor(oui and 1 or 0.6, oui and 0.82 or 0.6, oui and 0 or 0.6)
+            end
+            b:SetScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_TOP")
+                GameTooltip:SetText(self.nom, 1, 0.82, 0)
+                GameTooltip:Show()
+            end)
+            b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            return b
+        end
+        local PAGES = { b = "bivouacs", o = "ordres", agenda = "agenda" }
+        for rang, v in ipairs({
+            { "b", T("Bivouacs (en ligne dans le vôtre)", "Camps (online in yours)"), "Interface\\Icons\\Spell_Fire_Fire" },
+            { "o", T("Ordres (en ligne dans le vôtre)", "Orders (online in yours)"), "Interface\\Icons\\INV_Misc_Book_11" },
+            { "agenda", T("Agenda (sorties des deux semaines à venir)", "Calendar (outings in the next two weeks)"), "Interface\\Icons\\Spell_Holy_BorrowedTime" } }) do
+            local b = OngletRond(rang, v, 3)
+            local cle = v[1]
+            b:SetScript("OnClick", function()
+                Reg().vue = cle
+                cadreS.defilement:SetVerticalScroll(0)
+                SV.Rendre()
+            end)
+            -- Double clic : l'onglet s'ouvre dans la fenetre de GuildCore.
+            b:SetScript("OnDoubleClick", function() OuvrirPage(PAGES[cle]) end)
+            b.vue = cle
+            cadreS.vues[cle] = b
+        end
+        -- Filet sous les onglets, puis de l'air avant la liste.
+        local filetHaut = cadreS:CreateTexture(nil, "ARTWORK")
+        filetHaut:SetHeight(1)
+        filetHaut:SetPoint("TOPLEFT", cadreS.zone, "TOPLEFT", 0, -HAUT_ONGLETS + 6)
+        filetHaut:SetPoint("TOPRIGHT", cadreS.zone, "TOPRIGHT", 0, -HAUT_ONGLETS + 6)
+        filetHaut:SetColorTexture(0.8, 0.65, 0.35, 0.35)
+        cadreS.filetHaut = filetHaut
+
+        -- Poignee du coin, celle des fenetres de discussion du jeu.
+        local poignee = CreateFrame("Button", nil, cadreS)
+        poignee:SetSize(14, 14)
+        poignee:SetPoint("BOTTOMRIGHT", cadreS, "BOTTOMRIGHT", -4, 4)
+        poignee:SetFrameLevel(cadreS:GetFrameLevel() + 10)
+        poignee:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+        poignee:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+        poignee:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+        -- La taille reste toujours reglable, meme ancre : l'ancrage fige la place.
+        poignee:SetScript("OnMouseDown", function()
+            -- Vers le bas : pas plus bas que le bas de l'ecran.
+            local haut = cadreS:GetTop() or 900
+            local maxi = math.max(HAUTEUR_MINI, math.min(900, math.floor(haut)))
+            if cadreS.SetResizeBounds then cadreS:SetResizeBounds(LARGEUR, HAUTEUR_MINI, LARGEUR, maxi)
+            elseif cadreS.SetMaxResize then cadreS:SetMaxResize(LARGEUR, maxi) end
+            cadreS:StartSizing("BOTTOMRIGHT")
+        end)
+        poignee:SetScript("OnMouseUp", function()
+            cadreS:StopMovingOrSizing()
+            Enregistrer()
+            SV.Rendre()
+        end)
+        cadreS.poignee = poignee
+
+        -- La meme poignee en haut a gauche : agrandit vers le haut (le bas du
+        -- suivi reste en place).
+        local poigneeHaut = CreateFrame("Button", nil, cadreS)
+        poigneeHaut:SetSize(14, 14)
+        poigneeHaut:SetPoint("TOPLEFT", cadreS, "TOPLEFT", 4, -4)
+        poigneeHaut:SetFrameLevel(cadreS:GetFrameLevel() + 10)
+        for _, etat in ipairs({ { "SetNormalTexture", "Up" }, { "SetHighlightTexture", "Highlight" },
+            { "SetPushedTexture", "Down" } }) do
+            poigneeHaut[etat[1]](poigneeHaut, "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-" .. etat[2])
+        end
+        -- Image retournee : la pointe vers le coin haut gauche.
+        for _, t in ipairs({ poigneeHaut:GetNormalTexture(), poigneeHaut:GetHighlightTexture(), poigneeHaut:GetPushedTexture() }) do
+            if t then t:SetTexCoord(1, 0, 1, 0) end
+        end
+        poigneeHaut:SetScript("OnMouseDown", function()
+            local maxi = HauteurMaxi()
+            if cadreS.SetResizeBounds then cadreS:SetResizeBounds(LARGEUR, HAUTEUR_MINI, LARGEUR, maxi)
+            elseif cadreS.SetMaxResize then cadreS:SetMaxResize(LARGEUR, maxi) end
+            cadreS:StartSizing("TOPLEFT")
+        end)
+        poigneeHaut:SetScript("OnMouseUp", poignee:GetScript("OnMouseUp"))
+        cadreS.poigneeHaut = poigneeHaut
+
+        cadreS:SetScript("OnUpdate", SurMiseAJour)
+        cadreS:HookScript("OnShow", function() SV.Rendre() end)
+        if ch.SurFondDesSuivis then ch.SurFondDesSuivis(function() SV.Rendre() end) end
+        cadreS:Hide()
+        return cadreS
+    end
+
+    function SV.Installer()
+        if not Construire() then return end
+        local montrer = Reg().afficher and B.EnGuilde()
+        cadreS:SetShown(montrer and true or false)
+        if montrer then SV.Rendre() end
+        local SI = NS.suite or _G.CoreSuite
+        if SI and SI.BrancherIconesSuivis then pcall(SI.BrancherIconesSuivis) end
+    end
+    function SV.Basculer()
+        if not Construire() then return end
+        local s = Reg()
+        s.afficher = not cadreS:IsShown()
+        cadreS:SetShown(s.afficher)
+        if s.afficher then SV.Rendre() end
+    end
+    function SV.Afficher(oui)
+        local s = Reg()
+        s.afficher = oui and true or false
+        if not Construire() then return end
+        cadreS:SetShown(s.afficher and B.EnGuilde() and true or false)
+        if cadreS:IsShown() then SV.Rendre() end
+    end
+    -- Reapplique l'opacite et le rendu apres un changement de reglage.
+    function SV.Appliquer()
+        if not cadreS then return end
+        cadreS:SetAlpha(Cible())
+        SV.Rendre()
+    end
+    -- Centre le suivi a l'ecran (bouton des Parametres).
+    function SV.Centrer()
+        if not Construire() then return end
+        cadreS:ClearAllPoints()
+        cadreS:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+        Enregistrer()
+    end
+
+    -- Chaque rendu de la fenetre (liste de guilde, messages) met aussi le
+    -- suivi a jour.
+    local RendreFenetre = F.Rendre
+    F.Rendre = function(...)
+        RendreFenetre(...)
+        if cadreS and cadreS:IsShown() then SV.Rendre() end
+    end
+
+    _G.GuildCoreAPI = _G.GuildCoreAPI or {}
+    _G.GuildCoreAPI.BasculerSuivi = function() SV.Basculer() end
+
+    local ev = CreateFrame("Frame")
+    ev:RegisterEvent("PLAYER_LOGIN")
+    ev:RegisterEvent("PLAYER_GUILD_UPDATE")
+    ev:SetScript("OnEvent", function(_, e)
+        if e == "PLAYER_LOGIN" then
+            if C_Timer and C_Timer.After then C_Timer.After(5, function() pcall(SV.Installer) end) else pcall(SV.Installer) end
+            -- Qui est en ligne change sans evenement : un coup d'oeil regulier.
+            if C_Timer and C_Timer.NewTicker then
+                C_Timer.NewTicker(15, function()
+                    if cadreS and cadreS:IsShown() then B.Actualiser() SV.Rendre() end
+                end)
+            end
+        elseif cadreS then
+            pcall(SV.Installer)
+        end
+    end)
 end

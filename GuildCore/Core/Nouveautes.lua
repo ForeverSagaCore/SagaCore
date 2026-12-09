@@ -2,12 +2,22 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 5006000
+local VERSION = 5006001
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
-    { cle = "s5.6", titre = "5.6 : GuildCore, la guilde dans la suite", periode = "09/12/2026", resume = "GuildCore rejoint la suite en bêta : un agenda de guilde, des bivouacs par niveau et une Maison mère pour les niveaux 60, un ordre par classe, chacun avec ses sorties et sa discussion, et tous les membres en une liste.", versions = {
+    { cle = "s5.6", titre = "5.6 : GuildCore, la guilde dans la suite", periode = "09/12 au 09/12/2026", resume = "GuildCore rejoint la suite en bêta : un agenda de guilde, des bivouacs par niveau et une Maison mère pour les niveaux 60, un ordre par classe, chacun avec ses sorties et sa discussion, et tous les membres en une liste.", versions = {
+        { v = "5.6.1", date = "09/12/2026", titre = "5.6.1", blocs = {
+            { "h", "GuildCore (bêta)" },
+            { "li", "**Le suivi de la guilde** : une petite fenêtre comme Mes quêtes et Mes fabrications, sur le côté gauche. Trois onglets ronds (Bivouacs, Ordres, Agenda), une ligne par groupe avec qui est en ligne ; au survol, les membres en ligne (nom, niveau, classe, zone) ; un clic ouvre le groupe dans GuildCore. Ses réglages sont dans les Paramètres de GuildCore, et « Piloter la guilde » rejoint le panneau des commandes." },
+            { "li", "**Les bivouacs pas encore atteints** sont grisés, mais leur nombre de joueurs en ligne reste lisible." },
+            { "h", "Initiation pas à pas (QuestCore, bêta)" },
+            { "li", "**La Grande prêtresse Mims n'est plus proposée comme maître des prêtres** : elle fait seulement oublier les talents. L'étape vous envoie au vrai maître le plus proche." },
+            { "h", "Toute la suite" },
+            { "li", "**Correctif** : une icône ronde de classe reposée au même endroit ne provoque plus d'erreur." },
+            { "p", "Un bug ? Signalez-le : github.com/ForeverSagaCore/SagaCore/issues" },
+        } },
         { v = "5.6.0", date = "09/12/2026", titre = "5.6.0", blocs = {
             { "h", "GuildCore rejoint la suite (bêta)" },
             { "p", "Votre guilde, dans la même fenêtre que le reste de la suite (/guildcore ou /bivouac). Il apparaît dès que votre personnage est dans une guilde." },

@@ -226,7 +226,7 @@ if not _G.SagaCoreUnifieur then
     end)
 end
 
-local VERSION = 180
+local VERSION = 182
 
 local Suite = _G.CoreSuite
 if Suite and (Suite.version or 0) >= VERSION then
@@ -1457,6 +1457,9 @@ function Suite.IconeRondeDeClasse(texture, classe)
     for _, nom in ipairs(noms) do
         local a = info and info(nom)
         if a and a.file and a.leftTexCoord then
+            -- Deja arrondie (icone reposee) : le jeu refuse de recadrer une
+            -- texture masquee ; le masque s'ote puis revient.
+            Suite.RetirerRond(texture)
             texture:SetTexture(a.file)
             texture:SetTexCoord(a.leftTexCoord, a.rightTexCoord, a.topTexCoord, a.bottomTexCoord)
             -- Le liseré sombre du bord ote par un masque rond un peu plus
@@ -5902,10 +5905,11 @@ end
 -- ---------------------------------------------------------------------------
 
 local function TR(fr, en) return _G.CoreSuiteT and _G.CoreSuiteT(fr, en, Suite.Langue()) or (Suite.Langue() == "frFR" and fr or en) end
-local SUIVIS = { "CraftCoreSuivi", "QuestCoreSuivi", "TradeCoreSuivi" }
+local SUIVIS = { "CraftCoreSuivi", "QuestCoreSuivi", "GuildCoreSuivi", "TradeCoreSuivi" }
 local OUVRIR_SUIVI = {
     CraftCoreSuivi = function() local a = _G.CraftCoreAPI if a and a.BasculerSuivi then pcall(a.BasculerSuivi) end end,
     QuestCoreSuivi = function() local a = _G.QuestCoreAPI if a and a.BasculerSuivi then pcall(a.BasculerSuivi) end end,
+    GuildCoreSuivi = function() local a = _G.GuildCoreAPI if a and a.BasculerSuivi then pcall(a.BasculerSuivi) end end,
 }
 
 local function Cliquables(cadre, liste)
@@ -6522,6 +6526,12 @@ Suite.RACCOURCIS = {
     { cle = "pilotequetes", desc = "Prend le contrôle à la manette du suivi des quêtes, en l'ouvrant s'il est fermé. La croix se déplace, A valide, B rend la main.", descEn = "Takes gamepad control of the quest tracker, opening it if needed. D-pad moves, A confirms, B releases.",
       fr = "Piloter les quêtes", en = "Drive the quests", icone = "INV_Letter_15",
       action = function() Suite.Piloter(nil, "QuestCoreSuivi") end, dispo = function() return _G.QuestCoreAPI ~= nil end },
+    { cle = "guilde", addon = "GuildCore", desc = "Affiche ou cache le suivi de la guilde (bivouacs, ordres, agenda).", descEn = "Shows or hides the guild tracker (camps, orders, calendar).",
+      fr = "Suivi de la guilde", en = "Guild tracker", icone = "Spell_Fire_Fire",
+      action = function() Api("GuildCoreAPI", "BasculerSuivi") end, dispo = function() return _G.GuildCoreAPI ~= nil end },
+    { cle = "piloteguilde", addon = "GuildCore", desc = "Prend le contrôle à la manette du suivi de la guilde, en l'ouvrant s'il est fermé. La croix se déplace, A valide, B rend la main.", descEn = "Takes gamepad control of the guild tracker, opening it if needed. D-pad moves, A confirms, B releases.",
+      fr = "Piloter la guilde", en = "Drive the guild", icone = "Spell_Fire_Fire",
+      action = function() Suite.Piloter(nil, "GuildCoreSuivi") end, dispo = function() return _G.GuildCoreAPI ~= nil end },
     { cle = "stop", desc = "Arrête le guidage en cours.", descEn = "Stops the current guidance.",
       fr = "Arrêter le guidage", en = "Stop guidance", icone = "Spell_Holy_Silence",
       action = function() Suite.Arreter("joueur") end },
@@ -6577,11 +6587,12 @@ local FAMILLE_DE = {
     fabrications = "fabrications", pilotefab = "fabrications", recolte = "fabrications", metier = "fabrications",
     oui = "groupe", non = "groupe", buffs = "groupe", messages = "groupe",
     reglages = "suite", stop = "suite", raccourcis = "suite",
+    guilde = "groupe", piloteguilde = "groupe",
 }
 -- Ce que fait un raccourci (pour MacroCore, qui se fige le temps qu'une
 -- fenetre s'ouvre ou qu'on la pilote) : piloter, ouvrir, guider, repondre.
 local GENRE_DE = {
-    pilotefab = "manette", pilotequetes = "manette",
+    pilotefab = "manette", pilotequetes = "manette", piloteguilde = "manette",
     rendus = "guider", recolte = "guider", stop = "guider",
     oui = "repondre", non = "repondre", buffs = "repondre",
 }
@@ -6639,7 +6650,7 @@ end
 -- s'affiche sur le bouton), l'icone du raccourci, et en premiere ligne une
 -- explication que le jeu n'execute pas (#), puis la commande.
 local COURTS = {
-    pilotefab = "PFa", pilotequetes = "PQu", ouvrir = "Sui", craftcore = "CrC", questcore = "QuC",
+    pilotefab = "PFa", pilotequetes = "PQu", piloteguilde = "PGu", guilde = "SGu", ouvrir = "Sui", craftcore = "CrC", questcore = "QuC",
     mapcore = "MaC", legacycore = "LeC", stuffcore = "StC", tradecore = "TrC", pvpcore = "PvP", glorycore = "GlC", calendarcore = "Agd", fabrications = "SFa", quetes = "SQu", suivis = "PSu",
     stop = "Stp", rendus = "Ren", recolte = "Rec", metier = "Met", oui = "Oui", non = "Non",
     messages = "Msg", reglages = "Rgl", improve = "IC", raccourcis = "Pan",
@@ -6816,7 +6827,7 @@ end
 
 -- Par defaut, seuls les deux pilotages sont dans le panneau. Les anciens
 -- reglages (ou tout etait coche pour essayer) repartent une fois de la.
-local ACTIFS_DEFAUT = { ["r:pilotefab"] = true, ["r:pilotequetes"] = true }
+local ACTIFS_DEFAUT = { ["r:pilotefab"] = true, ["r:pilotequetes"] = true, ["r:piloteguilde"] = true }
 local function MigrerRaccourcis()
     local r = Reglages()
     -- Remise a zero demandee (une fois) : gestionnaire de macros comme neuf.
@@ -8425,7 +8436,7 @@ end
 -- sa premiere icone, a sa place. Un clic dessus le rouvre.
 -- ---------------------------------------------------------------------------
 
-local OUVRIR_PAR_API = { CraftCoreSuivi = "CraftCoreAPI", QuestCoreSuivi = "QuestCoreAPI" }
+local OUVRIR_PAR_API = { CraftCoreSuivi = "CraftCoreAPI", QuestCoreSuivi = "QuestCoreAPI", GuildCoreSuivi = "GuildCoreAPI" }
 local icones = {}
 
 -- La premiere icone ronde de la ligne du haut (onglet affiche en premier).
@@ -8494,7 +8505,8 @@ local function HabillerIcone(b, info, nom)
     end
     if not atlasPose then
         -- Repli : l'icone connue du suivi.
-        local connue = nom == "QuestCoreSuivi" and "Interface\\GossipFrame\\AvailableQuestIcon" or "Interface\\Icons\\Trade_BlackSmithing"
+        local connue = (nom == "QuestCoreSuivi" and "Interface\\GossipFrame\\AvailableQuestIcon")
+            or (nom == "GuildCoreSuivi" and "Interface\\Icons\\Spell_Fire_Fire") or "Interface\\Icons\\Trade_BlackSmithing"
         b.image:SetTexture(info.texture or connue)
     end
     -- Toujours en pleine couleur, comme l'onglet choisi, meme si l'onglet
@@ -8539,6 +8551,8 @@ local function SuiviCache(nom)
                 else
                     info.atlas, info.texture, info.masque = "QuestNormal", "Interface\\GossipFrame\\AvailableQuestIcon", false
                 end
+            elseif nom == "GuildCoreSuivi" then
+                info.texture, info.masque = "Interface\\Icons\\Spell_Fire_Fire", true
             else
                 info.texture, info.masque = "Interface\\Icons\\Trade_BlackSmithing", true
             end
@@ -8582,7 +8596,7 @@ Suite.BrancherIconesSuivis = BrancherSuivis
 -- Toutes les fenetres de la suite : les fenetres principales des add-ons et
 -- les fenetres a pages du noyau (inscrites a leur creation) ont aussi leur
 -- infobulle a place fixe, jamais collee a l'element survole.
-local FENETRES_INFOBULLE = { CoreSuiteMacroCore = "droite", CraftCoreSuivi = "droite", QuestCoreSuivi = "gauche",
+local FENETRES_INFOBULLE = { CoreSuiteMacroCore = "droite", CraftCoreSuivi = "droite", QuestCoreSuivi = "gauche", GuildCoreSuivi = "droite",
     GloryCoreFenetre = "droite", CraftCoreWindow = "droite", QuestCoreFenetre = "droite", MapCoreFenetre = "droite",
     LegacyCoreFenetre = "droite", AuraCoreFenetre = "droite", CoreSuiteReglages = "droite", CoreSuiteMacros = "droite" }
 Suite.FENETRES_INFOBULLE = FENETRES_INFOBULLE
@@ -9971,7 +9985,7 @@ local function FenetreMacrosPages()
                   page.cCadre:SetPoint("RIGHT", page.rCadre, "RIGHT", -10, 0)
                   -- Cote des infobulles, par fenetre.
                   page.rCotes = {}
-                  for _, nom in ipairs({ "CoreSuiteMacroCore", "CraftCoreSuivi", "QuestCoreSuivi" }) do
+                  for _, nom in ipairs({ "CoreSuiteMacroCore", "CraftCoreSuivi", "QuestCoreSuivi", "GuildCoreSuivi" }) do
                       local rg = O.Rangee()
                       rg.cle = nom
                       O.Liste(rg, function() return { { "gauche", TR("À gauche", "On the left") }, { "droite", TR("À droite", "On the right") } } end,
@@ -10012,7 +10026,8 @@ local function FenetreMacrosPages()
                   page.cCadre:SetChecked(not r.macroCoreSansCadre)
                   local NOMS = { CoreSuiteMacroCore = TR("Infobulles de MacroCore", "MacroCore tooltips"),
                       CraftCoreSuivi = TR("Infobulles de Mes fabrications", "My crafts tooltips"),
-                      QuestCoreSuivi = TR("Infobulles des quêtes", "Quest tooltips") }
+                      QuestCoreSuivi = TR("Infobulles des quêtes", "Quest tooltips"),
+                      GuildCoreSuivi = TR("Infobulles de la guilde", "Guild tooltips") }
                   for _, rg in ipairs(page.rCotes or {}) do rg.nom:SetText(NOMS[rg.cle]) end
                   page.bReplacer:SetText(TR("Replacer", "Reset"))
                   page.rOuv.nom:SetText(TR("Les icônes s'ouvrent", "Icons open"))

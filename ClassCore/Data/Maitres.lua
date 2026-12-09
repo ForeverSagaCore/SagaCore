@@ -79,7 +79,6 @@ NS.MAITRES = {
         { "WARLOCK", 47.3, 53.7, "Gimrizz Shadowcog", "A" },
         { "SHAMAN", 28.8, 66.2, "Teo Martel-tempête", "A" },
         { "SHAMAN", 47.6, 52.0, "Ingrid Dunwald", "A" },
-        { "PRIEST", 55.0, 22.4, "Grande prêtresse Mims", "A" },
     },
     [1429] = {
         { "MAGE", 49.7, 39.4, "Khelden Bremen", "A" },
@@ -224,7 +223,6 @@ NS.MAITRES = {
         { "PET", 70.9, 85.8, "Belia Thundergranite", "A" },
         { "PRIEST", 24.7, 8.2, "Grandprêtre Rohan", "A" },
         { "SHAMAN", 47.1, 13.8, "Eldrun Brise-tempête", "A" },
-        { "PRIEST", 24.6, 10, "Grande prêtresse Mims", "A" },
     },
     [1456] = {
         { "SHAMAN", 22.8, 21.1, "Siln Skychaser", "H" },
