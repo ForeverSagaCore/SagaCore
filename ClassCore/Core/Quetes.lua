@@ -174,14 +174,67 @@ end
 -- Chaines et etats
 -- ---------------------------------------------------------------------------
 
+-- Le nom d'une quete dans la langue du jeu : le jeu le donne pour celles
+-- qu'il connait deja ; pour les autres, on le lui demande (une fois) et la
+-- page se refait a l'arrivee. En attendant, le nom de la base.
+local demandes, titres = {}, {}
+local rafraichir = false
 function Q.Nom(id)
+    if titres[id] then return titres[id] end
     local C = _G.C_QuestLog
     if C and C.GetTitleForQuestID then
         local ok, t = pcall(C.GetTitleForQuestID, id)
-        if ok and type(t) == "string" and t ~= "" then return t end
+        if ok and type(t) == "string" and t ~= "" then titres[id] = t return t end
+    end
+    if C and C.RequestLoadQuestByID and not demandes[id] then
+        demandes[id] = true
+        pcall(C.RequestLoadQuestByID, id)
     end
     local n = Lire("QuestDB", id, "name")
     return type(n) == "string" and n or ("#" .. id)
+end
+do
+    local f = CreateFrame("Frame")
+    pcall(f.RegisterEvent, f, "QUEST_DATA_LOAD_RESULT")
+    f:SetScript("OnEvent", function(_, _, id, ok)
+        id = tonumber(id)
+        if not (id and demandes[id] and ok) then return end
+        -- Plusieurs reponses arrivent ensemble : un seul rendu, un peu apres.
+        if rafraichir then return end
+        rafraichir = true
+        local function Refaire()
+            rafraichir = false
+            if NS.fenetre and NS.fenetre.Actualiser then pcall(NS.fenetre.Actualiser) end
+        end
+        if C_Timer and C_Timer.After then C_Timer.After(0.5, Refaire) else Refaire() end
+    end)
+end
+
+-- Une meme quete de classe existe en plusieurs exemplaires, un par maitre
+-- (Hurlevent, Forgefer...) : on n'en fait qu'un. Ils sont reunis en une
+-- seule ligne : celui deja fait ou dans le journal, sinon celui du maitre
+-- le plus proche (la zone ou l'on est, puis la capitale de sa race).
+local CAPITALE = { [1] = 1519, [2] = 1637, [3] = 1537, [4] = 1657, [5] = 1497, [6] = 1638, [7] = 1537, [8] = 1637 }
+local function ZonesDuDonneur(id)
+    local z = {}
+    local debut = Lire("QuestDB", id, "startedBy")
+    for _, pnj in ipairs(type(debut) == "table" and type(debut[1]) == "table" and debut[1] or {}) do
+        local spawns = Lire("NpcDB", pnj, "spawns")
+        for zone in pairs(type(spawns) == "table" and spawns or {}) do z[tonumber(zone) or 0] = true end
+    end
+    return z
+end
+local function Preference(id, p, ici)
+    local z = ZonesDuDonneur(id)
+    if not next(z) then return 3 end
+    if ici then
+        for zone in pairs(z) do
+            local nom = NS.Appeler(NS.Lecture("C_Map.GetAreaInfo"), zone)
+            if nom and nom == ici then return 0 end
+        end
+    end
+    if p.race and CAPITALE[p.race] and z[CAPITALE[p.race]] then return 1 end
+    return 2
 end
 
 local CAMPS = { Alliance = 1 + 4 + 8 + 64, Horde = 2 + 16 + 32 + 128 }
@@ -231,6 +284,49 @@ function Q.Chaines(p, connecte)
                 for _, x in ipairs(f.exclusives) do if faites[x] then remplacee = true end end
             end
             if not remplacee then miennes[id] = f end
+        end
+    end
+    -- Les exemplaires d'une meme quete (meme nom, meme niveau, sans suite) :
+    -- un seul garde.
+    local lies = {}
+    for id, f in pairs(miennes) do
+        for _, pre in ipairs(f.groupe) do lies[pre] = true end
+        for _, pre in ipairs(f.une) do lies[pre] = true end
+        if f.suivante then lies[id] = true lies[f.suivante] = true end
+        if #f.groupe > 0 or #f.une > 0 then lies[id] = true end
+    end
+    local paquets = {}
+    for id, f in pairs(miennes) do
+        if not lies[id] then
+            -- Les exemplaires se citent l'un l'autre (exclusiveTo) : le plus
+            -- petit numero du groupe ; sinon le nom de la quete.
+            local premier = id
+            for _, x in ipairs(f.exclusives) do if x < premier then premier = x end end
+            local nom = (premier ~= id or #f.exclusives > 0) and ("x" .. premier)
+                or Lire("QuestDB", id, "name") or Q.Nom(id)
+            local cle = tostring(nom or id) .. "|" .. f.niveau .. "|" .. f.requis
+            paquets[cle] = paquets[cle] or {}
+            table.insert(paquets[cle], id)
+        end
+    end
+    local ici = connecte and NS.Appeler(NS.Lecture("GetRealZoneText")) or nil
+    if type(ici) ~= "string" then ici = nil end
+    for _, ids in pairs(paquets) do
+        if #ids > 1 then
+            table.sort(ids)
+            local garde
+            for _, id in ipairs(ids) do if faites[id] then garde = id break end end
+            if not garde and connecte then
+                for _, id in ipairs(ids) do if DansLeJournal(id) then garde = id break end end
+            end
+            if not garde then
+                local mieux
+                for _, id in ipairs(ids) do
+                    local pr = Preference(id, p, ici)
+                    if not mieux or pr < mieux then mieux, garde = pr, id end
+                end
+            end
+            for _, id in ipairs(ids) do if id ~= garde then miennes[id] = nil end end
         end
     end
     -- Reunir : prerequis et suites (union des liens).

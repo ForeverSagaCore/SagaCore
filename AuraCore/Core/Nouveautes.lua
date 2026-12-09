@@ -2,12 +2,23 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 5006002
+local VERSION = 5006003
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
     { cle = "s5.6", titre = "5.6 : GuildCore, la guilde dans la suite", periode = "09/12 au 09/12/2026", resume = "GuildCore rejoint la suite en bêta : un agenda de guilde, des bivouacs par niveau et une Maison mère pour les niveaux 60, un ordre par classe, chacun avec ses sorties et sa discussion, et tous les membres en une liste.", versions = {
+        { v = "5.6.3", date = "09/12/2026", titre = "5.6.3", blocs = {
+            { "h", "Initiation pas à pas (QuestCore, bêta)" },
+            { "li", "**Terminer l'initiation** : le niveau du premier donjon atteint et ses quêtes à prendre dehors dans le journal, l'initiation propose de se terminer d'un clic. Les quêtes manquées plus tôt ne la retiennent plus : elles restent faisables." },
+            { "li", "**Initiation réussie** : toute la suite s'ouvre, et la page Initiation présente chaque outil installé avec sa page d'aide, à un clic." },
+            { "li", "**Le premier donjon** : son chapitre liste maintenant les quêtes du donjon à prendre dehors (et les suites qui y mènent), et l'étape nomme le donjon. Pour les nains et les gnomes, c'est désormais les Salles des Thanes, sous le vieux Forgefer." },
+            { "li", "**Le temps estimé** compte une heure de plus pour le premier donjon." },
+            { "h", "ClassCore (bêta)" },
+            { "li", "**Une seule ligne par quête de classe** : les exemplaires d'une même quête donnés par chaque maître sont réunis, et « Guider » mène au maître le plus proche (votre zone, puis votre capitale)." },
+            { "li", "**Les noms des quêtes dans la langue du jeu**, demandés au jeu quand il ne les connaît pas encore." },
+            { "p", "Un bug ? Signalez-le : github.com/ForeverSagaCore/SagaCore/issues" },
+        } },
         { v = "5.6.2", date = "09/12/2026", titre = "5.6.2", blocs = {
             { "h", "GuildCore (bêta)" },
             { "li", "**Les ambassades** : un groupe par langue parlée (français, anglais, allemand, espagnol, italien, russe, chinois), jamais par nationalité. La langue du jeu est reconnue toute seule ; les autres se cochent dans les Paramètres, « Vos langues ». La fiche d'un membre dit les langues qu'il parle, la liste des membres se filtre par langue, et le suivi de la guilde gagne un quatrième onglet rond." },

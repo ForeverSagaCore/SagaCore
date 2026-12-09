@@ -102,6 +102,11 @@ function saga.NomDeZone(carte)
 end
 
 function saga.NomDeDonjon(zone)
+    -- Les donjons propres a Forever n'ont pas de zone du jeu : leur nom vient
+    -- de la liste des donjons.
+    local D = NS.donjons
+    local okD, dj = pcall(function() return D and D.DeZone and D.DeZone(zone) end)
+    if okD and type(dj) == "table" and type(dj.nom) == "string" and dj.nom ~= "" then return dj.nom end
     local nom = NS.Appeler(NS.Lecture("C_Map.GetAreaInfo"), zone)
     return type(nom) == "string" and nom ~= "" and nom or tostring(zone)
 end
@@ -298,6 +303,28 @@ function saga.DemanderArret(cle)
         NS.suivi.Demander(L().SAGA_STOP_ASK, function() saga.Arreter(cle) end,
             { libOui = L().SAGA_STOP_YES, libNon = L().SAGA_STOP_NO, large = true })
     end
+end
+
+-- Terminer l'initiation, tous ses objectifs atteints : elle est reussie,
+-- toute la suite s'ouvre, et la page Initiation presente chaque outil avec
+-- sa page d'aide. Les quetes manquees restent faisables.
+function saga.Terminer(cle)
+    cle = cle or (NS.ClePersonnage and NS.ClePersonnage())
+    local s = cle and saga.De(cle)
+    if not s or s.terminee then return end
+    if saga.CompterChrono then pcall(saga.CompterChrono) end
+    s.terminee = true
+    s.reussie = true
+    if s.chrono then s.chronoFin = s.chrono end
+    if NS.guidage and NS.guidage.EstActif and NS.guidage.EstActif("saga", {}) then
+        pcall(S().Arreter, "joueur")
+    end
+    saga.Oublier()
+    if S() and S().RafraichirVerrous then pcall(S().RafraichirVerrous) end
+    if S() and S().RafraichirRaccourcis then pcall(S().RafraichirRaccourcis) end
+    saga.Rafraichir()
+    if NS.Dire then NS.Dire(L().SAGA_FINISHED) end
+    if NS.fenetre and NS.fenetre.OuvrirPage then pcall(NS.fenetre.OuvrirPage, "initiation") end
 end
 
 function saga.Parcours(cle)
@@ -781,6 +808,21 @@ local DEBLOCAGES = {
 saga.NoterSigne = NoterSigne
 saga.DEBLOCAGES = DEBLOCAGES
 
+-- Les outils de la suite installes, chacun avec sa page d'aide :
+-- { { addon, texte } }, QuestCore en premier.
+function saga.Bilan()
+    local t, vus = {}, {}
+    for _, dcv in ipairs(DEBLOCAGES) do
+        local a = dcv.addon
+        if a and not vus[a] and Installe(a) and not dcv.page then
+            vus[a] = true
+            table.insert(t, { addon = a, texte = L()[dcv.texte] or dcv.texte })
+        end
+    end
+    table.insert(t, 1, { addon = "QuestCore", texte = L().SAGA_DONE_QUESTCORE })
+    return t
+end
+
 -- Une fonction de la suite est-elle ouverte pour ce personnage ? Une fois
 -- ouverte, elle le reste (notee dans sa saga). Celles qui ont un
 -- declencheur (debloque) s'ouvrent quand elles servent vraiment ; les
@@ -1021,12 +1063,42 @@ Calculer = function(p, s)
     local donjon = d.donjon
     if donjon then
         local fini = faitesD["donjon"] == true
-        local c = { rang = #liste + 1, debut = 13, fin = 18, etapes = {}, donjon = donjon,
+        local c = { rang = #liste + 1, debut = 13, fin = 18, etapes = {}, donjon = donjon, minutes = saga.MINUTES_DONJON or 60,
             titre = string.format(LL.SAGA_CHAPTER_DUNGEON, saga.NomDeDonjon(donjon)), intro = LL.SAGA_DUNGEON_INTRO }
-        table.insert(c.etapes, { cle = "d:donjon", genre = "decouverte", niveau = 12, texte = LL.SAGA_DUNGEON_STEP,
+        table.insert(c.etapes, { cle = "d:donjon", genre = "decouverte", niveau = 12, texte = string.format(LL.SAGA_DUNGEON_STEP_N, saga.NomDeDonjon(donjon)),
             decouverte = { cle = "donjon", action = function() if Fen() and Fen().OuvrirDonjon then Fen().OuvrirDonjon(donjon) end end },
             fait = fini, faisable = (p.niveau or 1) >= 12 })
-        c.fait, c.total = fini and 1 or 0, 1
+        -- Les quetes du donjon a prendre dehors (et les suites qui y menent) :
+        -- l'initiation s'assure qu'elles sont dans le journal avant d'y aller.
+        local D = NS.donjons
+        if D and D.Liste and D.Preparation then
+            local okL, tous = pcall(D.Liste, p)
+            local okZ, ref = pcall(function() return D.DeZone and D.DeZone(donjon) end)
+            local zoneRef = okZ and type(ref) == "table" and ref.zone or donjon
+            for _, dj in ipairs(okL and tous or {}) do
+                if dj.zone == donjon or dj.zone == zoneRef then
+                    local okP, prep = pcall(D.Preparation, p, dj)
+                    if okP and prep then
+                        local function Ajouter(id, actions)
+                            for _, action in ipairs(actions) do
+                                local fait, faisable = EtatAction(p, action, id)
+                                if fait ~= nil then
+                                    table.insert(c.etapes, { cle = action .. id, genre = "quete", action = action, id = id,
+                                        niveau = tonumber(Lire("QuestDB", id, "questLevel")) or 13, estime = 13,
+                                        texte = string.format(LL[TEXTE_ACTION[action]], NS.ref.NomDeQuete(id, p) or ("#" .. id)),
+                                        fait = fait, faisable = faisable })
+                                end
+                            end
+                        end
+                        for _, q in ipairs(prep.suites or {}) do Ajouter(q.id, { "P", "F", "R" }) end
+                        for _, q in ipairs(prep.avant or {}) do Ajouter(q.id, { "P" }) end
+                    end
+                    break
+                end
+            end
+        end
+        c.fait, c.total = 0, #c.etapes
+        for _, e in ipairs(c.etapes) do if e.fait then c.fait = c.fait + 1 end end
         table.insert(liste, c)
     end
     return liste
@@ -1057,8 +1129,28 @@ saga.AuFilDeLeau = AuFilDeLeau
 -- Renvoie l'etape, son chapitre, et les quetes faisables qui la suivent
 -- dans le meme chapitre (pour un trajet groupe).
 local Pexer
+-- Tous les objectifs atteints : le niveau du premier donjon, et le chapitre
+-- du donjon fait (ses quetes prises). Les quetes manquees plus tot ne
+-- retiennent pas : elles restent faisables, l'initiation peut finir.
+function saga.ObjectifsAtteints(p, s, chapitres)
+    if not (p and s and s.mode == "depart") or s.terminee then return false end
+    chapitres = chapitres or saga.Chapitres(p, s)
+    local dernier = chapitres[#chapitres]
+    if not (dernier and dernier.donjon) then return false end
+    if (tonumber(p.niveau) or 0) < (dernier.debut or NIVEAU_DONJON) then return false end
+    for _, e in ipairs(dernier.etapes) do
+        if not e.fait and e.genre == "quete" then return false end
+    end
+    return true, dernier.debut
+end
 function saga.Courante(p, s, chapitres)
     chapitres = chapitres or saga.Chapitres(p, s)
+    local okF, fini, niveauD = pcall(saga.ObjectifsAtteints, p, s, chapitres)
+    if okF and fini then
+        local LL = L()
+        return { cle = "fin", genre = "fin", niveau = niveauD, texte = LL.SAGA_END_STEP,
+            consigne = string.format(LL.SAGA_HOW_END, niveauD or NIVEAU_DONJON), fait = false, faisable = true }, nil, {}
+    end
     local e, c, suite = saga.CouranteDansLaSaga(p, s, chapitres)
     if e then return e, c, suite end
     -- Plus rien de faisable, mais pas tout fait : le niveau manque.
@@ -1176,7 +1268,7 @@ function saga.Consigne(e)
             foyer = "SAGA_HOW_HEARTH" })[e.jalon.genre] or "SAGA_HOW_TRAINER"]
     end
     if e.genre == "decouverte" then return LL.SAGA_HOW_DISCOVER end
-    if e.genre == "pexer" then return e.consigne end
+    if e.genre == "pexer" or e.genre == "fin" then return e.consigne end
     return nil
 end
 
@@ -1258,13 +1350,17 @@ function saga.Retard(p, s, cle)
     local attendu = est * f / t
     return math.max(0, math.floor((tonumber(s.chrono) or 0) / 60 - attendu + 0.5))
 end
+-- Le premier donjon : au moins une heure (groupe, trajet, l'instance).
+local MINUTES_DONJON = 60
+saga.MINUTES_DONJON = MINUTES_DONJON
 function saga.MinutesRestantes(p, cle)
     local s = saga.De(cle)
     local d = s and s.zone and saga.Donnees(s.zone)
     if not d then return nil end
     local f, t = saga.Avancement(p, cle)
     local reste = t > 0 and (1 - f / t) or 1
-    return math.floor((d.minutes or 240) * MARGE * reste + 0.5)
+    local donjon = (d.donjon and not s.terminee) and MINUTES_DONJON or 0
+    return math.floor(((d.minutes or 240) * reste + donjon) * MARGE + 0.5)
 end
 
 -- ---------------------------------------------------------------------------
@@ -1309,7 +1405,7 @@ saga.DemarrerChrono = DemarrerChrono
 -- Le temps estime de toute l'initiation (minutes).
 function saga.ChronoEstime(p, s)
     local d = s and s.zone and saga.Donnees(s.zone)
-    return d and math.floor((d.minutes or 240) * MARGE + 0.5) or 0
+    return d and math.floor(((d.minutes or 240) + (d.donjon and MINUTES_DONJON or 0)) * MARGE + 0.5) or 0
 end
 
 -- Chapitre par chapitre : { rang, titre, estime (min), reel (s) ou nil,
@@ -1467,7 +1563,9 @@ end
 -- ou personnage sous le niveau 13 sans saga dans sa zone de depart.
 function saga.Visible(cle, p)
     if saga.EnCours(cle, p) then return true end
-    if saga.De(cle) then return false end
+    local s = saga.De(cle)
+    if s and s.reussie and not s.arretee then return true end
+    if s then return false end
     return p ~= nil and (p.niveau or 99) < NIVEAU_DONJON and saga.Possible(p)
 end
 
@@ -1590,6 +1688,7 @@ function saga.Verifier()
         if tout and not s.terminee then
             pcall(CompterChrono)
             s.terminee = true
+            s.reussie = true
             if s.chrono then
                 s.chronoFin = s.chrono
                 Annoncer(string.format(L().SAGA_CHRONO_DONE, saga.TexteChrono(s.chrono),
@@ -1705,7 +1804,7 @@ table.insert(RAPPELS, { cle = "itineraire", texte = "SAGA_REMIND_ROUTE",
     end,
     test = function(p, s, suivi)
         local e = saga.Courante(p, s)
-        if not e or e.genre == "pexer" then suivi.etape = nil return false end
+        if not e or e.genre == "pexer" or e.genre == "fin" then suivi.etape = nil return false end
         local t = suivi.etape
         if not t or t.cle ~= e.cle then suivi.etape = { cle = e.cle, depuis = s.chrono or 0 } return false end
         -- Une seule fois par etape : on ne repete pas.

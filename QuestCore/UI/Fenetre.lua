@@ -2316,20 +2316,35 @@ local function RendreSagaEnCours(contenu, p, index, y, s)
     local SG = NS.saga
     local connecte = p.cle == NS.ClePersonnage()
     local boutons = {}
-    if connecte and s.mode == "depart" and not s.arretee then
+    if connecte and s.mode == "depart" and not s.arretee and not s.reussie then
         local actif = NS.guidage.EstActif("saga", {})
         table.insert(boutons, { actif and L.GUIDE_STOP or L.GUIDE_START, function()
             NS.guidage.Basculer("saga", {})
             fen.Rendre()
         end })
     end
-    if not s.arretee then
+    if not s.arretee and not s.reussie then
         table.insert(boutons, { L.SAGA_STOP, function() SG.DemanderArret(p.cle) end })
     end
     index = index + 1
     y = Titre(contenu, index, y, L.SAGA_TITLE, boutons)
     if s.arretee then return Explication(contenu, index, y, L.SAGA_STOPPED) end
     if s.mode ~= "depart" then return index, y end
+    -- Initiation reussie : chaque outil de la suite et son aide.
+    if s.reussie then
+        index, y = Explication(contenu, index, y, L.SAGA_DONE_EXPLAIN)
+        local SU = NS.suite or _G.CoreSuite
+        for _, b in ipairs(SG.Bilan()) do
+            local a = b.addon
+            index = index + 1
+            y = Poser(contenu, index, y, { retrait = RETRAIT, texte = (SU and SU.NomAffiche and SU.NomAffiche(a) or a),
+                couleur = { 1, 0.82, 0 }, police = "GameFontNormal", boutonsADroite = true,
+                boutons = { { L.SAGA_HELP_BUTTON, function() if SU and SU.OuvrirInfo then pcall(SU.OuvrirInfo, "aide", a) end end } } })
+            index = index + 1
+            y = Poser(contenu, index, y, { retrait = RETRAIT * 2, couleur = GRIS, texte = b.texte })
+        end
+        return index, y
+    end
     local accueil = SG.Accueil(s.zone)
     if accueil then index, y = Explication(contenu, index, y, accueil) end
     local chapitres = SG.Chapitres(p, s)
@@ -2366,6 +2381,10 @@ local function RendreSagaEnCours(contenu, p, index, y, s)
         elseif e.genre == "decouverte" and connecte and not e.fait and e.faisable then
             local cleD = e.decouverte.cle
             opts.boutons = { { e.decouverte.action and L.SAGA_SHOW or L.SAGA_GOT_IT, function() SG.Decouvrir(p.cle, cleD) fen.Rendre() end } }
+            opts.boutonsADroite = true
+            opts.droite = nil
+        elseif e.genre == "fin" and connecte then
+            opts.boutons = { { L.SAGA_END_BUTTON, function() SG.Terminer(p.cle) end } }
             opts.boutonsADroite = true
             opts.droite = nil
         elseif e.genre == "jalon" and e.jalon.visite and not e.fait and connecte then
@@ -2486,7 +2505,7 @@ local function RendreAccueilSaga(contenu, p, index, y)
         index = index + 1
         y = Poser(contenu, index, y, { retrait = RETRAIT, couleur = BLANC,
             texte = string.format(L.SAGA_FIGURES, SG.NomDeZone(carte), n, math.floor(d.niveau + 0.5),
-                SG.TexteDuree(math.floor(d.minutes * 1.3 + 0.5))) })
+                SG.TexteDuree(math.floor((d.minutes + (d.donjon and (SG.MINUTES_DONJON or 60) or 0)) * 1.3 + 0.5))) })
         index = index + 1
         y = Poser(contenu, index, y, { retrait = RETRAIT, couleur = GRIS, texte = L.SAGA_PROFS_HINT })
         local plan = SG.PlanPour(p)

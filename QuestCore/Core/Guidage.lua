@@ -2117,6 +2117,7 @@ TYPES.saga = Commun({
         end
         -- Le niveau manque : les quetes vers le niveau suivant (comme
         -- Prochain niveau), recalculees a chaque niveau pris.
+        if e.genre == "fin" then return nil, "atteint" end
         if e.genre == "pexer" then
             local niv = tonumber(NS.Appeler(UnitLevel, "player")) or 0
             if etat.pexerPour ~= niv or type(etat.pexerIds) ~= "table" then

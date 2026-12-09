@@ -64,7 +64,7 @@ NS.SAGAS = {
         zone = 1,
         minutes = 201,
         niveau = 12.3,
-        donjon = 1581,
+        donjon = 16919,
         races = {3, 7},
         foyer = { pnj = 1247, nom = "Innkeeper Belm", carte = 1426, x = 47.38, y = 52.52, niveau = 5 },
         chapitres = {

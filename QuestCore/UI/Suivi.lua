@@ -1621,11 +1621,33 @@ local function RendreVueSaga(moi, index, y)
     local TITRE = Police("ObjectiveTrackerHeaderFont", "GameFontNormal")
     local ICONE = { foyer = "Interface\\Icons\\INV_Misc_Rune_01", maitre = "Interface\\Icons\\INV_Misc_Book_11",
         apprendre = "Interface\\Icons\\INV_Misc_Note_01", outil = "Interface\\Icons\\INV_Misc_Bag_10",
-        decouverte = "Interface\\Icons\\INV_Misc_Spyglass_02", pexer = "Interface\\Icons\\INV_Misc_Map_01" }
+        decouverte = "Interface\\Icons\\INV_Misc_Spyglass_02", pexer = "Interface\\Icons\\INV_Misc_Map_01",
+        fin = "Interface\\Icons\\INV_Misc_Book_09" }
     local s = Reglages()
     s.sagaNiveaux = type(s.sagaNiveaux) == "table" and s.sagaNiveaux or {}
     s.depliees = type(s.depliees) == "table" and s.depliees or {}
     local quetes = moi.quetes or {}
+    local SU = NS.suite or _G.CoreSuite
+    -- Initiation reussie : chaque outil de la suite, un clic ouvre son aide.
+    if sg.reussie then
+        index = index + 1
+        y = Poser(index, y, SG.NomDeZone(sg.zone), { police = "GameFontNormal", zone = true, uneLigne = true,
+            couleur = OR, droite = L.SAGA_DONE_TITLE, couleurDroite = VERT, apres = 4 })
+        index = index + 1
+        y = Poser(index, y, L.SAGA_DONE_EXPLAIN, { couleur = GRIS, police = "GameFontNormalSmall" }) + 6
+        for _, b in ipairs(SG.Bilan()) do
+            local a = b.addon
+            index = index + 1
+            y = Poser(index, y, SU and SU.NomAffiche and SU.NomAffiche(a) or a, { uneLigne = true, titre = true, police = TITRE,
+                couleur = OR, iconeRonde = SU and SU.IconeAddon and SU.IconeAddon(a) or ICONE.decouverte,
+                droite = L.SAGA_HELP_BUTTON, couleurDroite = { 0.8, 0.8, 0.8 },
+                survol = function(tt) tt:SetText(SU and SU.NomAffiche and SU.NomAffiche(a) or a, 1, 0.82, 0) tt:AddLine(b.texte, 1, 1, 1, true) end,
+                auClic = function() if SU and SU.OuvrirInfo then pcall(SU.OuvrirInfo, "aide", a) end end })
+            index = index + 1
+            y = Poser(index, y, b.texte, { retrait = 22, couleur = { 0.85, 0.85, 0.85 }, police = "GameFontNormalSmall" }) + 6
+        end
+        return index, y
+    end
     local f, t, pct = SG.Avancement(moi, cle)
     local chapitres = SG.Chapitres(moi, sg)
     local courante = SG.Courante(moi, sg, chapitres)
@@ -1670,7 +1692,7 @@ local function RendreVueSaga(moi, index, y)
         y = Poser(index, y, e.texte, { uneLigne = e.genre ~= "decouverte", titre = true, police = TITRE,
             couleur = e.fait and VERT or ((actuelle or e.faisable) and OR or { 0.9, 0.9, 0.9 }),
             droite = droite, couleurDroite = cd,
-            iconeRonde = ICONE[e.genre == "jalon" and e.jalon.genre or (e.genre == "pexer" and "pexer") or "decouverte"],
+            iconeRonde = ICONE[e.genre == "jalon" and e.jalon.genre or ((e.genre == "pexer" or e.genre == "fin") and e.genre) or "decouverte"],
             iconeGrise = not (e.fait or e.faisable or actuelle),
             auClic = function(_, bouton)
                 -- Clic droit sur un outil a acheter : « je l'ai deja » (achete
@@ -1678,6 +1700,10 @@ local function RendreVueSaga(moi, index, y)
                 if bouton == "RightButton" and e.genre == "jalon" and e.jalon.genre == "outil" and not e.fait then
                     SG.Visite(cle, e.jalon.cle)
                     suivi.Rendre()
+                    return
+                end
+                if e.genre == "fin" then
+                    SG.Terminer(cle)
                     return
                 end
                 if e.genre == "decouverte" and e.faisable and not e.fait then
