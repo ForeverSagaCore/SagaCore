@@ -287,7 +287,9 @@ function C.TitreDeColonne(parent)
     local f = CreateFrame("Frame", nil, parent)
     f:SetHeight(24)
     f.fs = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    f.fs:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+    -- La place des titres de la charte, la meme dans toute la suite.
+    local ch = NS.charte or {}
+    f.fs:SetPoint("TOPLEFT", f, "TOPLEFT", ch.TITRE_X or 2, -(ch.TITRE_Y or 4))
     f.fs:SetPoint("RIGHT", f, "RIGHT", 0, 0)
     f.fs:SetJustifyH("LEFT")
     f.fs:SetWordWrap(false)

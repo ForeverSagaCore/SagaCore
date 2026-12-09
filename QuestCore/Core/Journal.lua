@@ -14,8 +14,16 @@ local function Objectifs(id, index)
     local brut = lire and NS.Appeler(lire, id)
     if type(brut) == "table" then
         for _, o in ipairs(brut) do
-            table.insert(liste, { texte = o.text, type = o.type, fait = o.finished and true or false,
-                n = tonumber(o.numFulfilled) or 0, requis = tonumber(o.numRequired) or 0,
+            local n, requis = tonumber(o.numFulfilled) or 0, tonumber(o.numRequired) or 0
+            -- Le texte montre au joueur fait foi (« Bois : 12/20 ») : certaines
+            -- quetes de Forever (Camping 101...) donnent d'autres comptes.
+            local nT, rT = string.match(o.text or "", "(%d+)%s*/%s*(%d+)")
+            nT, rT = tonumber(nT), tonumber(rT)
+            if nT and rT and rT > 0 then n, requis = nT, rT end
+            local fait = o.finished and true or false
+            if requis > 0 and n < requis then fait = false end
+            table.insert(liste, { texte = o.text, type = o.type, fait = fait,
+                n = n, requis = requis,
                 objet = (o.type == "item") and tonumber(o.objectID) or nil })
         end
         return liste

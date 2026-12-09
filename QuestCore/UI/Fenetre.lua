@@ -686,7 +686,7 @@ local function RendreQuetes(contenu, p, index, y)
                 local retrait2 = RETRAIT * 2 + PAS_ICONE
                 for _, o in ipairs(q.objectifs or {}) do
                     index = index + 1
-                    y = Poser(contenu, index, y, { retrait = retrait2, texte = "- " .. tostring(o.texte or ""),
+                    y = Poser(contenu, index, y, { retrait = retrait2, texte = "- " .. ((NS.suivi and NS.suivi.TexteObjectif) and NS.suivi.TexteObjectif(o) or tostring(o.texte or "")),
                         couleur = o.fait and { 0.31, 0.82, 0.41 } or { 0.85, 0.85, 0.85 } })
                 end
                 -- Ce que rapporte la quete : argent et experience, puis les objets.
@@ -1033,7 +1033,7 @@ local function RendreCommunes(contenu, index, y)
                     for _, o in ipairs(e.q.objectifs or {}) do
                         index = index + 1
                         y = Poser(contenu, index, y, { retrait = RETRAIT * 3 + PAS_ICONE,
-                            texte = "- " .. tostring(o.texte or ""),
+                            texte = "- " .. ((NS.suivi and NS.suivi.TexteObjectif) and NS.suivi.TexteObjectif(o) or tostring(o.texte or "")),
                             couleur = o.fait and { 0.31, 0.82, 0.41 } or { 0.85, 0.85, 0.85 } })
                     end
                 end

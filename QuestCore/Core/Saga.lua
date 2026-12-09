@@ -760,6 +760,9 @@ local DEBLOCAGES = {
       debloque = function(_, s) return Signe(s, "champ") ~= nil end },
     { cle = "pvp_parties", niveau = 10, addon = "PvPCore", page = "parties", texte = "SAGA_D_PVP_BG",
       debloque = function(_, s) return Signe(s, "champ") ~= nil end },
+    -- GuildCore : des que le personnage est dans une guilde.
+    { cle = "guildcore", niveau = 5, addon = "GuildCore", texte = "SAGA_D_GUILD", action = OuvrirAddon("GuildCore"),
+      debloque = function() return Appel("IsInGuild") and true or false end },
     -- CalendarCore (l'agenda de l'app) et FriendsCore (le choix des add-ons de
     -- trajet) servent le compte, pas le debutant : apres l'initiation.
     { cle = "calendarcore", niveau = 25, addon = "CalendarCore", texte = "SAGA_D_CALENDAR", action = OuvrirAddon("CalendarCore") },
@@ -1014,16 +1017,40 @@ Calculer = function(p, s)
     return liste
 end
 
+-- Une quete qui se fait au fil de l'eau : prise, et dont chaque objectif est
+-- un rang a atteindre dans un metier (Camping 101 : « Atteindre une
+-- competence de 20 en minage »). Elle ne bloque pas la suite : on avance, elle
+-- reste dans son niveau avec son compte, et son rendu revient en temps voulu.
+local function AuFilDeLeau(p, e)
+    if not (e.genre == "quete" and e.action == "F") then return false end
+    local q = p and p.quetes and p.quetes[e.id]
+    local objs = type(q) == "table" and q.objectifs or nil
+    if type(objs) ~= "table" or #objs == 0 then return e.camping ~= nil end
+    local S = NS.suivi
+    if not (S and S.ObjectifDeMetier) then return e.camping ~= nil end
+    for _, o in ipairs(objs) do
+        local ok, rang = pcall(S.ObjectifDeMetier, o.texte)
+        if not (ok and rang) then return false end
+    end
+    return true
+end
+saga.AuFilDeLeau = AuFilDeLeau
+
 -- L'etape du moment : la premiere pas faite et faisable, dans l'ordre. Les
--- etapes de decouverte ne bloquent jamais la suite (on les fait d'un clic).
+-- etapes de decouverte ne bloquent jamais la suite (on les fait d'un clic),
+-- ni les quetes qui se font au fil de l'eau (un rang de metier a atteindre).
 -- Renvoie l'etape, son chapitre, et les quetes faisables qui la suivent
 -- dans le meme chapitre (pour un trajet groupe).
 function saga.Courante(p, s, chapitres)
     chapitres = chapitres or saga.Chapitres(p, s)
+    -- Rien d'autre a faire : la premiere quete au fil de l'eau redevient
+    -- l'etape du moment.
+    local enAttente, chAttente
     for _, c in ipairs(chapitres) do
         for k, e in ipairs(c.etapes) do
+            if not enAttente and not e.fait and e.faisable and AuFilDeLeau(p, e) then enAttente, chAttente = e, c end
             if not e.fait and e.faisable and e.genre ~= "decouverte"
-                and not (e.genre == "jalon" and e.jalon.visite) then
+                and not (e.genre == "jalon" and e.jalon.visite) and not AuFilDeLeau(p, e) then
                 local suite = {}
                 if e.genre == "quete" then
                     for k2 = k + 1, #c.etapes do
@@ -1037,6 +1064,7 @@ function saga.Courante(p, s, chapitres)
             end
         end
     end
+    if enAttente then return enAttente, chAttente, {} end
     return nil
 end
 
@@ -1146,6 +1174,17 @@ function saga.Avancement(p, cle)
 end
 
 local MARGE = 1.3
+-- Le retard sur le plan (minutes) : le temps de jeu passe, face au temps
+-- que l'estimation prevoyait pour les etapes deja faites. Ce qui depasse
+-- vient des detours : il s'ajoute a l'estimation (l'estime d'origine reste).
+function saga.Retard(p, s, cle)
+    if not (s and s.chrono) then return 0 end
+    local est = saga.ChronoEstime(p, s)
+    local f, t = saga.Avancement(p, cle)
+    if est <= 0 or t <= 0 then return 0 end
+    local attendu = est * f / t
+    return math.max(0, math.floor((tonumber(s.chrono) or 0) / 60 - attendu + 0.5))
+end
 function saga.MinutesRestantes(p, cle)
     local s = saga.De(cle)
     local d = s and s.zone and saga.Donnees(s.zone)
@@ -1235,6 +1274,7 @@ end
 
 -- Le temps passe, compte toutes les 5 secondes pour le personnage connecte.
 local dernierTop
+local INACTIF_MAX = 300
 local function CompterChrono()
     local maintenant = (GetTime and GetTime()) or 0
     local ecoule = dernierTop and (maintenant - dernierTop) or 0
@@ -1244,6 +1284,20 @@ local function CompterChrono()
     local s = cle and saga.De(cle)
     if not (p and s and s.mode == "depart" and not s.terminee) then return end
     DemarrerChrono(p, s)
+    -- Absent (AFK) : le chrono s'arrete. En passant absent, le temps sans
+    -- rien faire qui a precede (5 minutes au plus, le delai du jeu) est
+    -- retire ; il repart quand le joueur revient.
+    if NS.Appeler(UnitIsAFK, "player") then
+        if not s.chronoAFK then
+            s.chronoAFK = true
+            local inactif = s.chrono - (tonumber(s.chronoActif) or s.chrono)
+            s.chrono = math.max(0, s.chrono - math.min(INACTIF_MAX, math.max(0, inactif)))
+            s.chronoActif = s.chrono
+        end
+        return
+    end
+    if s.chronoAFK then s.chronoAFK = nil s.chronoActif = s.chrono end
+    if s.chronoActif == nil then s.chronoActif = s.chrono end
     -- Une pause de la machine ne compte pas.
     if ecoule > 0 and ecoule < 30 then s.chrono = s.chrono + ecoule end
     -- Les chapitres finis prennent leur temps.
@@ -1261,6 +1315,39 @@ local function CompterChrono()
     end
 end
 saga.CompterChrono = CompterChrono
+
+-- La derniere activite du joueur (bouger, lancer un sort, combattre,
+-- ramasser, parler a un PNJ, valider une ligne de discussion...) : notee
+-- sur le chrono, pour retirer le temps d'inactivite quand il passe absent.
+do
+    local function Actif()
+        local cle = NS.ClePersonnage and NS.ClePersonnage()
+        local s = cle and saga.De(cle)
+        if s and s.chrono and not s.chronoAFK then s.chronoActif = s.chrono end
+    end
+    local f = CreateFrame("Frame")
+    for _, ev in ipairs({ "PLAYER_STARTED_MOVING", "PLAYER_STOPPED_MOVING", "UNIT_SPELLCAST_SUCCEEDED", "PLAYER_REGEN_DISABLED",
+        "LOOT_OPENED", "QUEST_DETAIL", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "GOSSIP_SHOW", "MERCHANT_SHOW", "TRAINER_SHOW",
+        "PLAYER_TARGET_CHANGED", "BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD", "PLAYER_FLAGS_CHANGED" }) do
+        pcall(f.RegisterEvent, f, ev)
+    end
+    f:SetScript("OnEvent", function(_, ev, unite)
+        if ev == "UNIT_SPELLCAST_SUCCEEDED" and unite ~= "player" then return end
+        if ev == "PLAYER_FLAGS_CHANGED" then
+            -- Passer absent ou revenir : le chrono le voit tout de suite.
+            if unite == "player" then pcall(CompterChrono) end
+            return
+        end
+        if ev == "PLAYER_ENTERING_WORLD" then
+            -- Une nouvelle connexion : l'absence d'avant ne compte plus.
+            local cle = NS.ClePersonnage and NS.ClePersonnage()
+            local s = cle and saga.De(cle)
+            if s then s.chronoAFK = nil end
+        end
+        Actif()
+    end)
+    if hooksecurefunc and _G.ChatEdit_OnEnterPressed then pcall(hooksecurefunc, "ChatEdit_OnEnterPressed", Actif) end
+end
 
 -- Le chrono en texte (heures et minutes).
 function saga.TexteChrono(secondes)
@@ -1470,7 +1557,8 @@ end
 -- que la situation dure. Lecture seule, aucune action protegee.
 -- ---------------------------------------------------------------------------
 local RAPPEL_APRES = 600     -- secondes de jeu sans progres avant un rappel
-local RAPPEL_ENCORE = 600    -- puis au plus une fois toutes les dix minutes
+local RAPPEL_ENCORE = 1800   -- le meme rappel : au plus une fois par demi-heure
+local RAPPEL_ESPACE = 900    -- deux rappels : au moins 15 minutes d'ecart
 
 local function Rang(ligne)
     for _, m in ipairs(Metiers()) do if m.ligne == ligne then return m.rang or 0 end end
@@ -1534,6 +1622,26 @@ table.insert(RAPPELS, { cle = "talent", texte = "SAGA_REMIND_TALENT", test = fun
     suivi.talent = suivi.talent or { depuis = s.chrono or 0 }
     return (s.chrono or 0) - suivi.talent.depuis >= 120
 end })
+-- Hors de l'itineraire : l'etape du moment attend depuis bien plus que sa
+-- part du temps estime (au moins 15 minutes de jeu). On le dit gentiment :
+-- revenir au plan pour tenir le temps prevu.
+table.insert(RAPPELS, { cle = "itineraire", texte = "SAGA_REMIND_ROUTE",
+    texteFn = function(p, s)
+        local e = saga.Courante(p, s)
+        return string.format(L().SAGA_REMIND_ROUTE, e and e.texte or "")
+    end,
+    test = function(p, s, suivi)
+        local e = saga.Courante(p, s)
+        if not e then suivi.etape = nil return false end
+        local t = suivi.etape
+        if not t or t.cle ~= e.cle then suivi.etape = { cle = e.cle, depuis = s.chrono or 0 } return false end
+        -- Une seule fois par etape : on ne repete pas.
+        if t.dit then return false end
+        local _, total = saga.Avancement(p, NS.ClePersonnage())
+        local part = total > 0 and (saga.ChronoEstime(p, s) * 60 / total) or 300
+        if (s.chrono or 0) - t.depuis >= math.max(900, 3 * part) then t.dit = true return true end
+        return false
+    end })
 -- Equipement presque casse : reparer.
 table.insert(RAPPELS, { cle = "usure", texte = "SAGA_REMIND_REPAIR", test = function() return UsureBasse() end })
 saga.RAPPELS = RAPPELS
@@ -1546,8 +1654,12 @@ end
 
 -- La fenetre du rappel : la question de QuestCore (jamais la fenetre
 -- systeme du jeu), un bouton OK et la case « Ne plus afficher ce message ».
-local function MontrerRappel(r)
+local function MontrerRappel(r, p, s)
     local texte = L()[r.texte] or r.texte
+    if r.texteFn then
+        local ok, t = pcall(r.texteFn, p, s)
+        if ok and type(t) == "string" and t ~= "" then texte = t end
+    end
     if not (NS.suivi and NS.suivi.Informer) then return Annoncer(texte, 1, 0.5, 0.25) end
     NS.suivi.Informer(texte, L().SAGA_REMIND_NEVER, function(coche)
         if coche then RappelsCoupes()[r.cle] = true end
@@ -1563,6 +1675,11 @@ local function Rappeler()
     s.rappels = type(s.rappels) == "table" and s.rappels or {}
     local suivi = s.rappels
     suivi.vus = type(suivi.vus) == "table" and suivi.vus or {}
+    -- Jamais pendant qu'on ecrit dans la discussion, et jamais deux rappels
+    -- a moins de 15 minutes de jeu l'un de l'autre.
+    local saisie = NS.Lecture("ChatEdit_GetActiveWindow")
+    if saisie and saisie() then return end
+    if suivi.dernier and (s.chrono or 0) - suivi.dernier < RAPPEL_ESPACE then return end
     local coupes = RappelsCoupes()
     for _, r in ipairs(RAPPELS) do
         local ok, oui = pcall(r.test, p, s, suivi)
@@ -1570,7 +1687,8 @@ local function Rappeler()
             local vu = suivi.vus[r.cle]
             if not vu or (s.chrono or 0) - vu >= RAPPEL_ENCORE then
                 suivi.vus[r.cle] = s.chrono or 0
-                MontrerRappel(r)
+                suivi.dernier = s.chrono or 0
+                MontrerRappel(r, p, s)
                 return
             end
         end

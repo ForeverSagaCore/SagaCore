@@ -14,6 +14,7 @@
 | **FriendsCore** | Une petite aide : les add-ons d'autres auteurs qui complètent la suite, et les passerelles qui leur confient une tâche (itinéraires détaillés). |
 | **ClassCore** *(bêta)* | Votre classe : quêtes de classe faites ou à faire, sorts du maître (niveau, coût), arbres de talents, objets de classe, et pour le chasseur le catalogue complet des familiers. |
 | **GloryCore** *(bêta)* | Finir le jeu : des points pour chaque haut fait (zones, quêtes, donjons avec tous leurs boss et leurs rares, objets, métiers, races et classes, réputations, JcJ, héritage), des objectifs à votre rythme réel, l'avancement de chaque personnage, de chaque camp et des deux. |
+| **GuildCore** *(bêta)* | Votre guilde : un agenda de guilde, des bivouacs par niveau et une Maison mère pour les niveaux 60, un ordre par classe avec trois référents, les sorties et la discussion de chaque groupe, et tous les membres en une liste (recherche, filtres, chuchoter, inviter). |
 | **AuraCore** *(bêta)* | Un anneau discret autour du personnage : améliorations, procs, nourriture, flacon, potion, buffs de groupe, et les effets nuisibles sur leur propre cercle. Aussi publié seul. |
 
 Chaque add-on s'installe aussi seul (StuffCore demande CraftCore). Installés ensemble, ils partagent la même interface (barre des personnages, menus, paramètres), le même personnage choisi et le même guidage, toujours annulable. Tout se joue aussi à la manette, en 7 langues.
@@ -54,7 +55,7 @@ Si vous aviez déjà installé un des add-ons seul, retirez-le de WowUp avant : 
 ### À la main
 
 1. Téléchargez `ForeverSagaCore-X.Y.Z-forever.zip` depuis la [dernière version](https://github.com/ForeverSagaCore/SagaCore/releases/latest).
-2. Décompressez-le dans `World of Warcraft/_forever_/Interface/AddOns/` : vous obtenez les dossiers `CraftCore`, `QuestCore`, `MapCore`, `LegacyCore`, `StuffCore`, `FriendsCore`, `AuraCore`, `ClassCore` et `GloryCore`.
+2. Décompressez-le dans `World of Warcraft/_forever_/Interface/AddOns/` : vous obtenez les dossiers `CraftCore`, `QuestCore`, `MapCore`, `LegacyCore`, `StuffCore`, `FriendsCore`, `AuraCore`, `ClassCore`, `GloryCore`, `CalendarCore` et `GuildCore`.
 
 ## Signaler un problème
 

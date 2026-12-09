@@ -814,17 +814,37 @@ function charte.Filet(tex, parent)
     if _G.PixelUtil and _G.PixelUtil.SetHeight then _G.PixelUtil.SetHeight(tex, 1, 1) else tex:SetHeight(1) end
 end
 
+-- La place d'un titre de page ou de rubrique, la meme dans toutes les
+-- fenetres : son texte a 2 points du bord du contenu et 4 points sous le haut
+-- de sa ligne, son filet 22 points sous le haut du texte.
+charte.TITRE_X = 2
+charte.TITRE_Y = 4
+charte.TITRE_FILET = 22
+
+-- La police d'un titre : celle de l'objet du jeu, posee explicitement. Un
+-- texte dont la police a deja ete posee a la main (la classe du corps de
+-- page) ne suit plus SetFontObject : sans cela, il garde la police du corps.
+local function PoserPoliceTitre(fs, nomObjet, tailleMax)
+    fs:SetFontObject(nomObjet)
+    local objet = _G[nomObjet]
+    local fichier, taille, options
+    if objet and objet.GetFont then fichier, taille, options = objet:GetFont() end
+    if not fichier then fichier, taille, options = fs:GetFont() end
+    if fichier and taille then
+        if tailleMax and taille > tailleMax then taille = tailleMax end
+        fs:SetFont(NS.Police(fichier), taille, options)
+    end
+end
+
 -- Rend true sur parchemin (le titre y prend 6 points de plus en hauteur).
 function charte.TitreDeSection(fs, filet)
     local parchemin = charte.Fond() == "parchemin"
     if parchemin then
-        fs:SetFontObject(_G.QuestTitleFont and "QuestTitleFont" or "GameFontNormalLarge")
-        local fichier, taille, options = fs:GetFont()
-        if fichier and taille and taille > charte.TAILLE_TITRE then fs:SetFont(NS.Police(fichier), charte.TAILLE_TITRE, options) end
+        PoserPoliceTitre(fs, _G.QuestTitleFont and "QuestTitleFont" or "GameFontNormalLarge", charte.TAILLE_TITRE)
         fs:SetTextColor(0.14, 0.08, 0.03)
         if filet then filet:SetColorTexture(0.14, 0.08, 0.03, 0.45) end
     else
-        fs:SetFontObject("GameFontNormal")
+        PoserPoliceTitre(fs, "GameFontNormal")
         fs:SetTextColor(1, 0.82, 0)
         if filet then filet:SetColorTexture(1, 0.82, 0, 0.25) end
     end

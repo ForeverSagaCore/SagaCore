@@ -1180,7 +1180,9 @@ local function TitreDeSection(contenu, index, y, texte, droite)
     titre.icone:Hide()
     -- Le titre et son filet commencent au meme endroit (X_TITRE), la ou
     -- commencent les icones, les explications et les cases de la page.
-    local gaucheTitre = X_TITRE + retraitCourant
+    -- Le titre a la place de la charte (charte.TITRE_X), comme dans toute
+    -- la suite ; le contenu de la page reste a X_TITRE.
+    local gaucheTitre = (NS.charte.TITRE_X or 2) + retraitCourant
     titre.gaucheNom = gaucheTitre
     AncrerLibelle(titre, titre.sacs)
     titre.filet:ClearAllPoints()

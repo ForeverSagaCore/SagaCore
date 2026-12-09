@@ -2,11 +2,34 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 5005006
+local VERSION = 5006000
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
+    { cle = "s5.6", titre = "5.6 : GuildCore, la guilde dans la suite", periode = "09/12/2026", resume = "GuildCore rejoint la suite en bêta : un agenda de guilde, des bivouacs par niveau et une Maison mère pour les niveaux 60, un ordre par classe, chacun avec ses sorties et sa discussion, et tous les membres en une liste.", versions = {
+        { v = "5.6.0", date = "09/12/2026", titre = "5.6.0", blocs = {
+            { "h", "GuildCore rejoint la suite (bêta)" },
+            { "p", "Votre guilde, dans la même fenêtre que le reste de la suite (/guildcore ou /bivouac). Il apparaît dès que votre personnage est dans une guilde." },
+            { "li", "**Agenda de guilde** : le calendrier du mois et ses événements, partagés avec les membres qui ont GuildCore. « Ajouter un événement » ouvre un petit formulaire." },
+            { "li", "**Bivouacs** : un groupe par tranche de niveaux (Novices, Éclaireurs, Pisteurs, Aventuriers, Vétérans, Champions, Légendes), et la **Maison mère** pour tous les niveaux 60. Vous changez de bivouac en montant de niveau ; ceux qui restent à atteindre sont grisés." },
+            { "li", "**Ordres** : un ordre par classe, avec trois référents désignés par le maître de guilde." },
+            { "li", "**Vue d'ensemble** : votre groupe en quatre cases (près de vous, pour un groupe, prochaine sortie, discussion), puis tous les groupes. Des onglets en haut pour passer de l'un à l'autre ; à la manette, LT et RT." },
+            { "li", "**Le détail d'un groupe** : ses sorties (« Proposer une sortie » la met aussi dans l'agenda), sa discussion (reprise dans votre fenêtre de discussion), ses membres en ligne du plus proche au plus loin (même zone, même continent de départ, niveau), puis hors ligne." },
+            { "li", "**Membres** : toute la guilde en une liste, avec recherche, filtres (statut, bivouac, classe, race) et tri. Un clic sur un membre : chuchoter, inviter dans votre groupe, voir sa fiche (métiers, hauts faits, race)." },
+            { "li", "Le symbole du livre doré devant un membre : il a Forever SagaCore." },
+            { "h", "Initiation pas à pas (QuestCore, bêta)" },
+            { "li", "**Un cadenas sur le suivi** : verrouillé, le suivi reste sur l'initiation, même quand vous prenez une quête." },
+            { "li", "**Les objectifs de métier comptent votre vrai rang** (par exemple 16/20), et chaque point gagné s'annonce à l'écran." },
+            { "li", "**Une étape n'apparaît plus deux fois**, et une quête de rang de métier ne bloque plus l'étape en cours." },
+            { "li", "**Chrono ajusté** : sous le temps estimé, le temps ajouté par vos détours, avec une explication au survol." },
+            { "li", "**Le chrono s'arrête quand vous êtes absent (AFK)**, et le temps d'inactivité qui précède est retiré." },
+            { "li", "**Moins de rappels** : un rappel d'itinéraire par étape, un quart d'heure au moins entre deux rappels, et rien pendant que vous écrivez." },
+            { "h", "Toute la suite" },
+            { "li", "Les titres des pages ont la même police et la même place dans toutes les fenêtres." },
+            { "p", "Un bug ? Signalez-le : github.com/ForeverSagaCore/SagaCore/issues" },
+        } },
+    } },
     { cle = "s5.5", titre = "5.5 : l'initiation pas à pas", periode = "07/12 au 08/12/2026", resume = "Un nouveau personnage monte du niveau 1 au niveau 13 guidé étape par étape dans toute sa zone de départ, métiers compris, avec un chrono face au temps estimé. La suite s'ouvre au fil du jeu, quand elle sert.", versions = {
         { v = "5.5.6", date = "08/12/2026", titre = "Un outil déjà en main ne bloque plus l'initiation", blocs = {
             { "h", "Initiation pas à pas (QuestCore, bêta)" },

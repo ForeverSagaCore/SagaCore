@@ -226,7 +226,7 @@ if not _G.SagaCoreUnifieur then
     end)
 end
 
-local VERSION = 179
+local VERSION = 180
 
 local Suite = _G.CoreSuite
 if Suite and (Suite.version or 0) >= VERSION then
@@ -333,7 +333,7 @@ Suite.COULEURS = {
     GloryCore = { "a98ae0", "7c55b8" }, LegacyCore = { "a98ae0", "7c55b8" }, StuffCore = { "6aa6e8", "2f6fb4" },
     AuraCore = { "e06a63", "b23b35" }, ClassCore = { "e06a63", "b23b35" }, PvPCore = { "e06a63", "b23b35" },
     FriendsCore = { "9aa4b3", "6e7887" }, MacroCore = { "9aa4b3", "6e7887" }, SagaCore = { "9aa4b3", "6e7887" },
-    CalendarCore = { "9aa4b3", "6e7887" },
+    CalendarCore = { "9aa4b3", "6e7887" }, GuildCore = { "5fc7b8", "2f8a7e" },
 }
 -- Le nom d'un add-on a sa couleur : qui donne l'information.
 function Suite.Signe(addon, parchemin)
@@ -437,6 +437,9 @@ Suite.ORDRE = {
     { cle = "GloryCore", icone = "Interface\\Icons\\INV_Misc_Ribbon_01", discret = true },
     -- Mon equipement et les caisses : un add-on a part (servi par CraftCore).
     { cle = "StuffCore", icone = "Interface\\Icons\\INV_Chest_Chain" },
+    -- La guilde (bivouacs par niveau, membres, entraide) : discret, montre
+    -- seulement s'il est installe.
+    { cle = "GuildCore", icone = "Interface\\Icons\\INV_Misc_TabardPVP_01", discret = true },
     -- Une petite aide : les add-ons amis (itineraires detailles...).
     { cle = "FriendsCore", icone = "Interface\\Icons\\Spell_Nature_FarSight", discret = true, complement = true },
     -- Discret : montre seulement s'il est installe (pas dans la premiere
@@ -2740,6 +2743,7 @@ do
         CraftCore = { { "/cc", { "Ouvre CraftCore (ou /craftcore)", "Opens CraftCore (or /craftcore)" } },
             { "/cc trouver ...", { "Cherche une recette ou un objet", "Finds a recipe or an item" } } },
         StuffCore = { { "/stuff", { "Ouvre Mon équipement (ou /stuffcore)", "Opens My gear (or /stuffcore)" } } },
+        GuildCore = { { "/bivouac", { "Ouvre GuildCore, les bivouacs de la guilde (ou /guildcore)", "Opens GuildCore, the guild camps (or /guildcore)" } } },
         QuestCore = { { "/qc", { "Ouvre QuestCore (ou /questcore)", "Opens QuestCore (or /questcore)" } } },
         MapCore = { { "/mc", { "Ouvre MapCore (ou /mapcore)", "Opens MapCore (or /mapcore)" } } },
         LegacyCore = { { "/lc", { "Ouvre LegacyCore (ou /legacycore)", "Opens LegacyCore (or /legacycore)" } } },
@@ -5870,9 +5874,16 @@ if not Suite.cadreVersion then
                 local texte = string.format(fr and "une nouvelle version (%s) est disponible sur CurseForge."
                     or "a new version (%s) is available on CurseForge.", message)
                 if _G.DEFAULT_CHAT_FRAME then _G.DEFAULT_CHAT_FRAME:AddMessage("|cffffd100Forever SagaCore|r : " .. texte) end
-            elseif PlusRecente(mienne, message) and type(auteur) == "string" and auteur ~= "" then
-                -- Il a une version plus ancienne : on lui dit la notre, en prive.
-                Envoyer("WHISPER", auteur)
+            elseif type(auteur) == "string" and auteur ~= "" then
+                -- Il a une version plus ancienne : on lui dit la notre, en
+                -- prive. Et a chaque annonce d'un membre de la guilde qui se
+                -- connecte, on lui repond aussi (meme version) : il sait qui
+                -- dans la guilde a la suite (GuildCore le montre).
+                local moi = _G.UnitName and _G.UnitName("player")
+                local nomSeul = auteur:match("^([^%-]+)") or auteur
+                if nomSeul ~= moi and (PlusRecente(mienne, message) or canal == "GUILD") then
+                    Envoyer("WHISPER", auteur)
+                end
             end
         end
     end)
@@ -6388,7 +6399,7 @@ end
 do
     local NOTRES = { QuestCore = "ffd100", CraftCore = "ff9a2e", ClassCore = "c79c6e", AuraCore = "a335ee",
         GloryCore = "ff4040", LegacyCore = "e6cc80", MapCore = "40c040", PvPCore = "c41f3b",
-        FriendsCore = "4fa3ff", StuffCore = "ff9a2e", SagaCore = "ffd100", CalendarCore = "9aa4b3" }
+        FriendsCore = "4fa3ff", StuffCore = "ff9a2e", SagaCore = "ffd100", CalendarCore = "9aa4b3", GuildCore = "5fc7b8" }
     local vues, nombre = {}, 0
     local function Source(texte)
         local addon = tostring(texte or ""):match("AddOns[/\\]([%w_]+)[/\\]")
@@ -9349,13 +9360,16 @@ function Suite.FenetreAPages(o)
         -- rubrique (police des titres de la suite), son filet 22 points plus
         -- bas, 34 points en tout, 8 de plus entre deux rubriques.
         function O.Section()
+            -- La place des titres de la charte (charte.TITRE_X / TITRE_Y) :
+            -- la meme que dans QuestCore, CraftCore et MapCore.
+            local tx, ty = charte.TITRE_X or 2, charte.TITRE_Y or 4
             local t = page.cadre:CreateFontString(nil, "OVERLAY", "GameFontNormal")
             t:SetJustifyH("LEFT")
             local filet = page.cadre:CreateTexture(nil, "ARTWORK")
-            O.Placer(t, 34, page.y > 0 and 8 or 0)
+            O.Placer(t, 34 - ty, (page.y > 0 and 8 or 0) + ty, tx)
             filet:ClearAllPoints()
-            filet:SetPoint("TOPLEFT", t, "TOPLEFT", 0, -22)
-            filet:SetSize(LARGEUR_C - 10, 1)
+            filet:SetPoint("TOPLEFT", t, "TOPLEFT", 0, -(charte.TITRE_FILET or 22))
+            filet:SetSize(LARGEUR_C - 10 - tx, 1)
             table.insert(page.sections, { t, filet })
             return t
         end
@@ -10957,7 +10971,7 @@ end }
 -- ---------------------------------------------------------------------------
 
 Suite.FENETRES_FONDU = { "CraftCoreWindow", "QuestCoreFenetre", "MapCoreFenetre", "LegacyCoreFenetre",
-    "TradeCoreFenetre", "AuraCoreFenetre", "GloryCoreFenetre", "CoreSuiteReglages", "CoreSuiteMacros", "SagaCoreMessagesFenetre" }
+    "TradeCoreFenetre", "AuraCoreFenetre", "GloryCoreFenetre", "CoreSuiteReglages", "CoreSuiteMacros", "SagaCoreMessagesFenetre", "GuildCoreFenetre" }
 local ALPHA_MARCHE = 0.1
 
 -- En vol : trajet de maitre de vol ou monture volante.

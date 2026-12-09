@@ -75,6 +75,21 @@ end
 -- Quetes cochees (petite carte sur leur ligne), propres au personnage et a
 -- l'onglet : "quetes" ou "favoris". Le bouton Guider de l'onglet guide
 -- exactement celles-la.
+-- L'initiation verrouillee (cadenas du titre, ferme par defaut) : le suivi
+-- reste sur elle quoi qu'il arrive ; seul le cadenas la libere.
+local function SagaVerrouillee()
+    local s = Reglages()
+    if s.sagaVerrou == false then return false end
+    local sg = NS.saga and NS.saga.De and NS.saga.De(NS.ClePersonnage())
+    return sg ~= nil and sg.mode == "depart" and not sg.arretee
+end
+local function RefusVerrou()
+    if not SagaVerrouillee() then return false end
+    local ui = _G.UIErrorsFrame
+    if ui and ui.AddMessage then pcall(ui.AddMessage, ui, L.SAGA_LOCKED_MSG, 1, 0.82, 0) end
+    return true
+end
+
 local function Selection(onglet)
     local cle = NS.ClePersonnage()
     local d = QuestCoreDB
@@ -647,6 +662,15 @@ local function Poser(index, y, texte, options)
             self.texte:SetTextColor(c[1], c[2], c[3])
             if options.survol then GameTooltip:Hide() end
         end)
+    elseif options.survol then
+        -- Une ligne qui explique au survol (sans clic).
+        l:EnableMouse(true)
+        l:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            pcall(options.survol, GameTooltip)
+            GameTooltip:Show()
+        end)
+        l:SetScript("OnLeave", function() GameTooltip:Hide() end)
     else
         l:SetScript("OnEnter", nil)
         l:SetScript("OnLeave", nil)
@@ -702,12 +726,117 @@ end
 
 -- Avancement d'une quete en cours : la part des objectifs remplie (objets,
 -- creatures...), en pourcentage. nil si la quete n'a rien a compter.
+-- Les metiers du personnage (nom en minuscules, rang), relus au plus une
+-- fois par seconde : un objectif « Atteindre une competence de 20 en
+-- herboristerie » se lit sur le vrai rang du metier.
+local metiersLus, metiersQuand = {}, -10
+local function RangsDeMetiers()
+    local t = (GetTime and GetTime()) or 0
+    if t - metiersQuand < 1 then return metiersLus end
+    metiersQuand, metiersLus = t, {}
+    -- D'abord la fenetre des competences du jeu : le rang exact (16 / 75).
+    local nb, info = NS.Lecture("GetNumSkillLines"), NS.Lecture("GetSkillLineInfo")
+    if nb and info then
+        local okN, n = pcall(nb)
+        for i = 1, (okN and tonumber(n) or 0) do
+            local okI, nom, entete, _, rang = pcall(info, i)
+            if okI and not entete and type(nom) == "string" and nom ~= "" and tonumber(rang) then
+                table.insert(metiersLus, { nom = nom:lower(), rang = tonumber(rang) })
+            end
+        end
+    end
+    local dejaLus = {}
+    for _, m in ipairs(metiersLus) do dejaLus[m.nom] = true end
+    local CM = NS.classeMetiers
+    local ok, liste = pcall(CM and CM.Metiers or function() return {} end)
+    for _, m in ipairs(ok and type(liste) == "table" and liste or {}) do
+        if type(m.nom) == "string" and m.nom ~= "" and not m.nom:find("^#") and not dejaLus[m.nom:lower()] then
+            table.insert(metiersLus, { nom = m.nom:lower(), rang = tonumber(m.rang) or 0 })
+        end
+    end
+    return metiersLus
+end
+local function ObjectifDeMetier(texte)
+    if type(texte) ~= "string" or texte == "" then return nil end
+    local bas = texte:lower()
+    for _, m in ipairs(RangsDeMetiers()) do
+        if bas:find(m.nom, 1, true) then
+            local but
+            for chiffre in string.gmatch(bas, "%d+") do
+                local x = tonumber(chiffre)
+                if x and x > 1 then but = x end
+            end
+            if but then return math.min(m.rang, but), but end
+        end
+    end
+    return nil
+end
+
+-- Le texte d'un objectif tel qu'affiche : un objectif de metier (que le jeu
+-- donne sans compte) porte son rang, « ... herboristerie : 16/20 ».
+local function TexteObjectif(o)
+    local texte = tostring(o and o.texte or "")
+    if texte:find("%d+%s*/%s*%d+") then return texte end
+    local rang, but = ObjectifDeMetier(texte)
+    if rang then return texte .. " : " .. rang .. "/" .. but end
+    return texte
+end
+suivi.TexteObjectif = TexteObjectif
+suivi.ObjectifDeMetier = ObjectifDeMetier
+
+-- Un point gagne dans un metier : comme pour un objectif de quete, le jeu
+-- dit au centre de l'ecran ou on en est (« ... herboristerie : 17/20 »).
+do
+    local avantRangs
+    local f = CreateFrame("Frame")
+    pcall(f.RegisterEvent, f, "SKILL_LINES_CHANGED")
+    pcall(f.RegisterEvent, f, "PLAYER_ENTERING_WORLD")
+    f:SetScript("OnEvent", function()
+        metiersQuand = -10
+        local rangs = {}
+        for _, m in ipairs(RangsDeMetiers()) do rangs[m.nom] = m.rang end
+        local precedents = avantRangs
+        avantRangs = rangs
+        if not precedents then return end
+        local cle = NS.ClePersonnage()
+        local moi = cle and NS.base and NS.base.Perso and NS.base.Perso(cle)
+        for _, q in pairs(moi and moi.quetes or {}) do
+            if type(q) == "table" and q.complete ~= true then
+                for _, o in ipairs(q.objectifs or {}) do
+                    local bas = type(o.texte) == "string" and o.texte:lower() or ""
+                    for nom, rang in pairs(rangs) do
+                        if precedents[nom] and rang > precedents[nom] and bas:find(nom, 1, true) then
+                            local texte = TexteObjectif(o)
+                            local ui = _G.UIErrorsFrame
+                            if texte ~= "" and ui and ui.AddMessage then pcall(ui.AddMessage, ui, texte, 1, 0.82, 0) end
+                        end
+                    end
+                end
+            end
+        end
+    end)
+end
+
 local function Avancement(q)
     local fait, total = 0, 0
     for _, o in ipairs(q.objectifs or {}) do
-        if (o.requis or 0) > 0 then
-            fait = fait + math.min(o.n or 0, o.requis)
-            total = total + o.requis
+        local n, requis = tonumber(o.n) or 0, tonumber(o.requis) or 0
+        local rangM, butM = ObjectifDeMetier(o.texte)
+        if rangM then n, requis = rangM, butM end
+        -- Un objectif pas fini dont le compte se dit plein (le jeu donne
+        -- parfois le rang atteint contre 1, ex. Camping 101 : « Atteindre 20
+        -- en minage » a 13/1) : le vrai but est le nombre du texte.
+        if not rangM and requis > 0 and n >= requis and not o.fait then
+            local but
+            for chiffre in string.gmatch(o.texte or "", "%d+") do
+                local x = tonumber(chiffre)
+                if x and x > n then but = x break end
+            end
+            if but then requis = but else n = 0 end
+        end
+        if requis > 0 then
+            fait = fait + math.min(n, requis)
+            total = total + requis
         else
             total = total + 1
             if o.fait then fait = fait + 1 end
@@ -1047,7 +1176,7 @@ local function RendreQuete(moi, quetes, id, index, y, prefixe)
             for rang, o in ipairs(q.objectifs or {}) do
                 index = index + 1
                 local premiere = rang == 1 and pionQ ~= nil
-                y = Poser(index, y, "- " .. tostring(o.texte or ""), { retrait = 22,
+                y = Poser(index, y, "- " .. TexteObjectif(o), { retrait = 22,
                     couleur = o.fait and { 0.5, 0.5, 0.5 } or { 0.85, 0.85, 0.85 },
                     margeDroite = premiere and 42 or nil,
                     pion = premiere and pionQ or nil, voir = premiere and voirQ or nil })
@@ -1589,6 +1718,18 @@ local function RendreVueSaga(moi, index, y)
         y = Poser(index, y, string.format(L.SAGA_CHRONO, SG.TexteChrono(sg.chrono)), { uneLigne = true,
             couleur = { 1, 1, 1 }, police = "GameFontNormalSmall",
             droite = string.format(L.SAGA_CHRONO_EST, SG.TexteDuree(SG.ChronoEstime(moi, sg))), couleurDroite = GRIS })
+        -- Les detours : l'estime ajuste (l'estime d'origine reste au-dessus).
+        local retard = SG.Retard and SG.Retard(moi, sg, cle) or 0
+        if retard >= 5 then
+            local total = SG.ChronoEstime(moi, sg) + retard
+            index = index + 1
+            y = Poser(index, y, "", { uneLigne = true, police = "GameFontNormalSmall",
+                droite = string.format(L.SAGA_CHRONO_ADJ, SG.TexteDuree(retard)), couleurDroite = { 1, 0.5, 0.25 },
+                survol = function(tt)
+                    tt:SetText(L.SAGA_CHRONO_ADJ_TIP_T, 1, 0.82, 0)
+                    tt:AddLine(string.format(L.SAGA_CHRONO_ADJ_TIP, SG.TexteDuree(retard), SG.TexteDuree(total)), 1, 1, 1, true)
+                end })
+        end
         local _, bilan = SG.ChronoBilan(moi, sg, chapitres)
         local ecart = math.floor(math.abs(bilan.ecart) / 60)
         if bilan.compare and ecart >= 1 then
@@ -1638,8 +1779,14 @@ local function RendreVueSaga(moi, index, y)
         if ouvert then
             local precedent
             local vues = {}
+            -- L'etape du moment est deja en haut (Maintenant) : pas deux fois.
+            if courante then
+                if courante.genre == "quete" and courante.id then vues[courante.id] = true end
+            end
             for _, e in ipairs(g.etapes) do
-                if e.genre == "quete" then
+                if courante and e.cle == courante.cle then
+                    precedent = nil
+                elseif e.genre == "quete" then
                     -- Une quete une seule fois (prendre, faire, rendre se lisent sur sa ligne).
                     if not vues[e.id] then
                         vues[e.id] = true
@@ -1654,7 +1801,7 @@ local function RendreVueSaga(moi, index, y)
                     end
                 else
                     precedent = nil
-                    Etape(e, courante and e.cle == courante.cle)
+                    Etape(e, false)
                 end
             end
         end
@@ -1686,6 +1833,7 @@ local function OngletMembre(rang)
     local halo = b:GetCheckedTexture()
     if halo then halo:SetBlendMode("ADD") end
     b:SetScript("OnClick", function(self)
+        if RefusVerrou() then return end
         Reglages().vuePerso = self.nom
         suivi.Rendre()
     end)
@@ -1739,6 +1887,7 @@ local function OngletVue(cle, icone, nom, aide)
     if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
     b.cle, b.nom, b.aide = cle, nom, aide
     b:SetScript("OnClick", function(self)
+        if RefusVerrou() then return end
         local s = Reglages()
         s.vuePerso = nil
         if self.cle == "itineraire" or self.cle == "suites" then
@@ -1751,7 +1900,12 @@ local function OngletVue(cle, icone, nom, aide)
             if s.vue ~= "parcours" and s.vue ~= "pvp" then s.vueAvantItineraire = s.vue end
             s.vue = "pvp"
         else
-            s.vue = (s.vueAvantItineraire == "favoris") and "favoris" or "quetes"
+            -- Deja dans le suivi des quetes (quetes, initiation) : on y reste,
+            -- l'onglet rond choisi ne change pas.
+            if s.vue ~= "quetes" and s.vue ~= "favoris" and s.vue ~= "saga" then
+                local avant = s.vueAvantItineraire
+                s.vue = (avant == "favoris" or avant == "saga") and avant or "quetes"
+            end
         end
         suivi.Rendre()
     end)
@@ -2211,7 +2365,7 @@ local function RendrePlan(moi, pc, index, y)
                 for _, o in ipairs(q.objectifs or {}) do
                     if not o.fait and o.texte and o.texte ~= "" then
                         index = index + 1
-                        y = Poser(index, y, tostring(o.texte), { retrait = 30, uneLigne = true, couleur = { 0.8, 0.8, 0.8 },
+                        y = Poser(index, y, TexteObjectif(o), { retrait = 30, uneLigne = true, couleur = { 0.8, 0.8, 0.8 },
                             police = "GameFontNormalSmall" })
                     end
                 end
@@ -2885,6 +3039,21 @@ function suivi.Rendre()
         -- Plus de saga : l'onglet revient aux quetes.
         local sagaIci = NS.saga and NS.saga.De(NS.ClePersonnage())
         local avecSaga = sagaIci ~= nil and sagaIci.mode == "depart" and not sagaIci.arretee
+        -- L'initiation choisie reste choisie : seul un clic du joueur sur un
+        -- autre onglet la quitte. Revenue d'un detour (une vue posee sans
+        -- clic), elle reprend sa place ; finie ou arretee, elle s'oublie.
+        if not avecSaga and (sagaIci == nil or sagaIci.arretee or sagaIci.mode ~= "depart") and NS.ClePersonnage() then
+            s.vueSaga = nil
+        end
+        if avecSaga and s.sagaVerrou ~= false then s.vue, s.vuePerso, s.vueSaga = "saga", nil, true end
+        if cadre.cadenas then
+            cadre.cadenas:SetShown(avecSaga)
+            local ferme = avecSaga and s.sagaVerrou ~= false
+            cadre.cadenas:SetNormalTexture(ferme and "Interface\\Buttons\\LockButton-Locked-Up" or "Interface\\Buttons\\LockButton-Unlocked-Up")
+            cadre.cadenas:SetPushedTexture(ferme and "Interface\\Buttons\\LockButton-Locked-Down" or "Interface\\Buttons\\LockButton-Unlocked-Down")
+        end
+        if avecSaga and s.vue == "saga" then s.vueSaga = true end
+        if avecSaga and s.vueSaga and s.vue == "quetes" and not s.vuePerso then s.vue = "saga" end
         if s.vue == "saga" and not avecSaga then s.vue = "quetes" end
         local vueEffective = (s.vue == "parcours" or s.vue == "favoris" or s.vue == "saga") and s.vue or (filtre and "rendre" or "quetes")
         if s.vuePerso then vueEffective = nil end
@@ -3825,6 +3994,27 @@ local function Construire()
     end)
     cadre.replier = replier
 
+    -- Le cadenas de l'initiation : ferme, le suivi reste sur elle.
+    local cadenas = CreateFrame("Button", nil, cadre)
+    cadenas:SetFrameLevel(niveauTitre)
+    cadenas:SetSize(22, 22)
+    cadenas:SetPoint("RIGHT", replier, "LEFT", -2, 0)
+    cadenas:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    cadenas:SetScript("OnClick", function(self)
+        local r = Reglages()
+        r.sagaVerrou = (r.sagaVerrou == false) and true or false
+        suivi.Rendre()
+        if self:IsMouseOver() and self:GetScript("OnEnter") then self:GetScript("OnEnter")(self) end
+    end)
+    cadenas:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:SetText(Reglages().sagaVerrou == false and L.SAGA_LOCK_OFF or L.SAGA_LOCK_ON, 1, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    cadenas:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    cadenas:Hide()
+    cadre.cadenas = cadenas
+
     local ouvrir = CreateFrame("Button", nil, cadre)
     ouvrir:SetFrameLevel(niveauTitre)
     ouvrir:SetSize(16, 16)
@@ -4050,9 +4240,11 @@ local function Construire()
         local b = OngletRond(rang, v, 3)
         local cle = v[1]
         b:SetScript("OnClick", function()
+            if cle ~= "saga" and RefusVerrou() then return end
             -- "A rendre" est le filtre partage avec la fenetre et la carte.
             -- Un onglet du haut ramene toujours a ses propres quetes.
             Reglages().vuePerso = nil
+            Reglages().vueSaga = (cle == "saga") or nil
             if cle == "parcours" or cle == "favoris" or cle == "saga" then
                 Reglages().vue = cle
                 suivi.Rendre()
@@ -4344,6 +4536,7 @@ function suivi.MontrerSaga()
     local s = Reglages()
     s.vuePerso = nil
     s.vue = "saga"
+    s.vueSaga = true
     s.replie = nil
     s.afficher = true
     cadre:Show()

@@ -12,11 +12,15 @@ import re
 import subprocess
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PORTEURS = ["CraftCore", "QuestCore", "MapCore", "LegacyCore", "AuraCore", "PvPCore", "GloryCore", "ClassCore", "CalendarCore"]
+PORTEURS = ["CraftCore", "QuestCore", "MapCore", "LegacyCore", "AuraCore", "PvPCore", "GloryCore", "ClassCore", "CalendarCore", "GuildCore"]
 
 # Les series, de la plus recente a la plus ancienne : un titre, un resume qui
 # explique la serie apres coup, et les versions qui en font partie.
 SERIES = [
+    ("5.6", "5.6 : GuildCore, la guilde dans la suite",
+     "GuildCore rejoint la suite en bêta : un agenda de guilde, des bivouacs par niveau et une Maison mère pour les "
+     "niveaux 60, un ordre par classe, chacun avec ses sorties et sa discussion, et tous les membres en une liste.",
+     lambda v: v.startswith("5.6.")),
     ("5.5", "5.5 : l'initiation pas à pas",
      "Un nouveau personnage monte du niveau 1 au niveau 13 guidé étape par étape dans toute sa zone de départ, "
      "métiers compris, avec un chrono face au temps estimé. La suite s'ouvre au fil du jeu, quand elle sert.",

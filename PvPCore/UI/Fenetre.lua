@@ -32,7 +32,8 @@ function F.TitreDeZone(page, n, y, texte)
     end
     if y > 0 then y = y + F.ENTRE_SECTIONS end
     t.fs:ClearAllPoints()
-    t.fs:SetPoint("TOPLEFT", page.zone, "TOPLEFT", 0, -y)
+    local ch = NS.charte or {}
+    t.fs:SetPoint("TOPLEFT", page.zone, "TOPLEFT", ch.TITRE_X or 2, -(y + (ch.TITRE_Y or 4)))
     t.fs:SetText(texte)
     t.filet:ClearAllPoints()
     t.filet:SetPoint("TOPLEFT", t.fs, "TOPLEFT", 0, -22)

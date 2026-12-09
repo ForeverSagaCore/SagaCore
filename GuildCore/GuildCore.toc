@@ -1,0 +1,22 @@
+## Interface: 16001
+## Title: GuildCore
+## Notes: Your guild in the suite : a guild calendar, camps by level, one order per class, their outings and chats, and every member in one list.
+## Notes-frFR: Votre guilde dans la suite : un agenda de guilde, des bivouacs par niveau, un ordre par classe, leurs sorties et leurs discussions, et tous les membres en une liste.
+## Author: ForeverSagaCore
+## Version: 0.1.0
+## IconTexture: Interface\Icons\INV_Misc_TabardPVP_01
+## X-Category: Miscellaneous
+## X-Website: https://github.com/ForeverSagaCore/SagaCore
+## OptionalDeps: QuestCore, CraftCore, CalendarCore
+## SavedVariables: GuildCoreDB, CoreSuiteDB
+
+Core\Traductions.lua
+Core\Socle.lua
+Core\Langue.lua
+Core\Suite.lua
+Core\Aides.lua
+Core\Nouveautes.lua
+UI\Charte.lua
+Core\Bivouacs.lua
+UI\Fenetre.lua
+GuildCore.lua
