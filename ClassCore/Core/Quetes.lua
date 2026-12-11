@@ -64,6 +64,35 @@ local function Liste(v)
     return r
 end
 
+-- Les races des quetes de sorts raciaux que la base donne fausses pour
+-- Forever (elle garde des masques d'avant : Grace divine ouverte aux nains,
+-- Eclair deconcertant aux nains...). Par nom anglais de la quete, tous ses
+-- exemplaires : les sorts raciaux de pretre de Forever (humain : Grace
+-- divine, Retour de flamme ; gnome : Eclair deconcertant, Plan d'urgence ;
+-- nain : Priere du desespoir, Chatiment). Masques : humain 1, nain 4, gnome 64,
+-- troll 128.
+local RACES_CORRIGEES = {
+    ["Divine Grace"] = 1, ["Arcane Feedback"] = 1,
+    ["Confounding Flash"] = 64, ["Contingency Plan"] = 64,
+    ["Desperate Prayer"] = 4,
+    -- La lettre de depart du troll, ouverte a toutes les races dans la base.
+    ["The Troll Scroll"] = 128,
+}
+-- Le nom anglais de la base (le nom lu en jeu est traduit) : la cle des
+-- corrections et de la marque <NYI>.
+local function NomAnglais(id)
+    local e = Base("QuestDB")
+    if e and type(e.GetRaw) == "function" then
+        local ok, v = pcall(e.GetRaw, id, "name")
+        if ok and type(v) == "string" then return v end
+    end
+    return Lire("QuestDB", id, "name")
+end
+-- Une quete marquee <NYI> (pas encore dans le jeu) n'est pas proposee.
+local function PasEncoreEnJeu(nom)
+    return type(nom) == "string" and nom:find("<NYI>", 1, true) ~= nil
+end
+
 -- L'index, construit a la premiere demande (300 quetes par image).
 function Q.Indexer()
     if enCours or pret then return end
@@ -83,15 +112,18 @@ function Q.Indexer()
                 local debut = Lire("QuestDB", id, "startedBy")
                 -- Les quetes a repeter d'une classe (par exemple une cargaison a
                 -- reprendre) en font partie : seule cette classe peut les faire.
-                if not Retiree(debut) then
+                local nomBase = NomAnglais(id)
+                if not Retiree(debut) and not PasEncoreEnJeu(nomBase) then
                     index[id] = {
                         id = id, classes = classes,
-                        races = tonumber(Lire("QuestDB", id, "requiredRaces")) or 0,
+                        races = RACES_CORRIGEES[nomBase] or tonumber(Lire("QuestDB", id, "requiredRaces")) or 0,
                         niveau = tonumber(Lire("QuestDB", id, "questLevel")) or 0,
                         requis = tonumber(Lire("QuestDB", id, "requiredLevel")) or 0,
                         groupe = Liste(Lire("QuestDB", id, "preQuestGroup")),
                         une = Liste(Lire("QuestDB", id, "preQuestSingle")),
-                        suivante = tonumber(Lire("QuestDB", id, "nextQuestInChain")),
+                        -- La base lit 0 pour « pas de suite » : ce n'est pas une suite.
+                        suivante = (tonumber(Lire("QuestDB", id, "nextQuestInChain")) or 0) > 0
+                            and tonumber(Lire("QuestDB", id, "nextQuestInChain")) or nil,
                         exclusives = Liste(Lire("QuestDB", id, "exclusiveTo")),
                     }
                 end
@@ -295,19 +327,33 @@ function Q.Chaines(p, connecte)
         if f.suivante then lies[id] = true lies[f.suivante] = true end
         if #f.groupe > 0 or #f.une > 0 then lies[id] = true end
     end
-    local paquets = {}
+    -- Les exemplaires : ceux qui se citent l'un l'autre (exclusiveTo, sans
+    -- regarder le niveau, que les corrections de la base font varier), et
+    -- ceux de meme nom et meme niveau requis.
+    local chef = {}
+    local function Chef(x) while chef[x] ~= x do x = chef[x] end return x end
+    local function Joindre(a, b)
+        if not (chef[a] and chef[b]) then return end
+        local ra, rb = Chef(a), Chef(b)
+        if ra ~= rb then if ra < rb then chef[rb] = ra else chef[ra] = rb end end
+    end
+    for id in pairs(miennes) do if not lies[id] then chef[id] = id end end
+    local parNom = {}
     for id, f in pairs(miennes) do
-        if not lies[id] then
-            -- Les exemplaires se citent l'un l'autre (exclusiveTo) : le plus
-            -- petit numero du groupe ; sinon le nom de la quete.
-            local premier = id
-            for _, x in ipairs(f.exclusives) do if x < premier then premier = x end end
-            local nom = (premier ~= id or #f.exclusives > 0) and ("x" .. premier)
-                or Lire("QuestDB", id, "name") or Q.Nom(id)
-            local cle = tostring(nom or id) .. "|" .. f.niveau .. "|" .. f.requis
-            paquets[cle] = paquets[cle] or {}
-            table.insert(paquets[cle], id)
+        if chef[id] then
+            for _, x in ipairs(f.exclusives) do Joindre(id, x) end
+            local nom = Lire("QuestDB", id, "name")
+            if type(nom) == "string" then
+                local cle = nom .. "|" .. f.requis
+                if parNom[cle] then Joindre(id, parNom[cle]) else parNom[cle] = id end
+            end
         end
+    end
+    local paquets = {}
+    for id in pairs(chef) do
+        local r = Chef(id)
+        paquets[r] = paquets[r] or {}
+        table.insert(paquets[r], id)
     end
     local ici = connecte and NS.Appeler(NS.Lecture("GetRealZoneText")) or nil
     if type(ici) ~= "string" then ici = nil end

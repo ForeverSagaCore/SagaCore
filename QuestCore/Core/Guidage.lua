@@ -1505,8 +1505,12 @@ end
 
 local function Reste(ids, moi, etat)
     local reste, fait = {}, 0
+    local d = NS.disponibles
     for _, id in ipairs(ids) do
-        if Finie(id, moi, etat) then fait = fait + 1 else table.insert(reste, id) end
+        if Finie(id, moi, etat) then fait = fait + 1
+        -- Une quete de la chance (et ses suites) ne retient pas le guidage :
+        -- elle reprend sa place quand l'objet est dans les sacs.
+        elseif not (d and d.AttendLaChance and d.AttendLaChance(moi, id)) then table.insert(reste, id) end
     end
     return reste, fait
 end

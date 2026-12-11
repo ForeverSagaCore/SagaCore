@@ -13,7 +13,7 @@ local B = NS.bivouacs
 
 local VERT = { 0.35, 0.85, 0.35 }
 local GRIS = { 0.6, 0.6, 0.6 }
-local HAUT_LIGNE, ECART_LIGNE = 24, 4
+local HAUT_LIGNE, ECART_LIGNE = 20, 2
 
 local function SurParchemin() return NS.charte and NS.charte.Fond and NS.charte.Fond() == "parchemin" end
 
@@ -503,7 +503,7 @@ end
 -- Membres : toute la guilde, avec recherche, filtres et tri ; tient a des
 -- centaines de membres (la page defile, rien n'est plafonne).
 -- ---------------------------------------------------------------------------
-F.filtres = { texte = "", statut = "tous", bivouac = "", classe = "", race = "", langue = "" }
+F.filtres = { texte = "", statut = "", bivouac = "", classe = "", race = "", langue = "" }
 F.tri = { cle = "vu", descendant = false }
 local function Trier(liste)
     local cle, desc = F.tri.cle, F.tri.descendant
@@ -512,11 +512,16 @@ local function Trier(liste)
         if cle == "niveau" then return m.niveau end
         if cle == "race" then return m.race and NomDeRace(m.race) or "~" end
         if cle == "grade" then return m.rang end
-        return m.enLigne and -1 or (m.heures or 0)
+        -- Le passage tel qu'il est affiche : en ligne, puis par jour ; le
+        -- meme jour, par nom (l'ordre se voit).
+        if m.enLigne then return -1 end
+        local h = tonumber(m.heures)
+        if not h then return 99999 end
+        return h < 24 and 0 or math.floor(h / 24)
     end
     table.sort(liste, function(a, b)
         local x, y = v(a), v(b)
-        if x == y then return a.court < b.court end
+        if x == y then return a.court:lower() < b.court:lower() end
         if desc then return x > y end
         return x < y
     end)
@@ -527,57 +532,79 @@ local function PageMembres()
         construire = function(page, O)
             page.t1 = O.Section()
             page.resume = O.Detail(18)
-            page.rTexte = O.Rangee()
-            page.saisie = O.Saisie(page.rTexte, 200, function(v) F.filtres.texte = v or "" end)
-            page.saisie:SetPoint("RIGHT", page.rTexte, "RIGHT", -10, 0)
-            page.saisie:SetScript("OnTextChanged", function(self, user) if user then F.filtres.texte = self:GetText() or "" F.Rendre() end end)
-            page.rStatut = O.Rangee()
-            O.Liste(page.rStatut, { { "tous", function() return T("Tous", "All") end }, { "enligne", function() return T("En ligne", "Online") end } },
-                function() return F.filtres.statut end, function(v) F.filtres.statut = v end)
-            page.rBivouac = O.Rangee()
-            O.Liste(page.rBivouac, function()
-                local o = { { "", function() return T("Tous", "All") end } }
-                for i = 1, #B.LISTE do table.insert(o, { tostring(i), function() return B.Nom(i) end }) end
-                return o
-            end, function() return F.filtres.bivouac end, function(v) F.filtres.bivouac = v end)
-            page.rClasse = O.Rangee()
-            O.Liste(page.rClasse, function()
-                local o = { { "", function() return T("Toutes", "All") end } }
+            -- Une seule ligne de filtres : la recherche, puis une liste par
+            -- critere ; chaque liste dit son critere quand elle montre tout.
+            page.rFiltres = O.Rangee(26)
+            local S = _G.CoreSuite
+            local gauche = O.RETRAIT
+            local dispo = O.LARGEUR - 10 - gauche - 10
+            local ecart = 8
+            local lSaisie = math.floor(dispo * 0.16)
+            local lListe = math.floor((dispo - lSaisie - 5 * ecart) / 5)
+            page.saisie = O.Saisie(page.rFiltres, lSaisie, function(v) F.filtres.texte = v or "" end)
+            page.saisie:ClearAllPoints()
+            page.saisie:SetPoint("LEFT", page.rFiltres, "LEFT", gauche + 6, 0)
+            page.saisie:SetScript("OnTextChanged", function(self, user)
+                page.invite:SetShown((self:GetText() or "") == "" and not self:HasFocus())
+                if user then F.filtres.texte = self:GetText() or "" F.garderFiltres = true F.Rendre() end
+            end)
+            page.invite = page.saisie:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            page.invite:SetPoint("LEFT", page.saisie, "LEFT", 2, 0)
+            page.saisie:HookScript("OnEditFocusGained", function() page.invite:Hide() end)
+            page.saisie:HookScript("OnEditFocusLost", function(self) page.invite:SetShown((self:GetText() or "") == "") end)
+            local x = gauche + 6 + lSaisie + ecart
+            local function Filtre(options, cle)
+                local li = S.ListeDeroulante(page.rFiltres, options, function() return F.filtres[cle] or "" end,
+                    function(v) F.filtres[cle] = v end,
+                    function() F.garderFiltres = true F.Rendre() end,
+                    function(o) table.insert(page.focus, o) return o end)
+                li:SetWidth(lListe)
+                if li.bouton then li.bouton:SetWidth(lListe) end
+                li:ClearAllPoints()
+                li:SetPoint("LEFT", page.rFiltres, "LEFT", x, 0)
+                x = x + lListe + ecart
+                table.insert(page.controles, li)
+                return li
+            end
+            Filtre({ { "", function() return T("Tous les membres", "All members") end },
+                { "enligne", function() return T("En ligne", "Online") end } }, "statut")
+            Filtre(function()
+                local o = { { "", function() return T("Toutes les classes", "All classes") end } }
                 for _, c in ipairs(ORDRE_CLASSES) do table.insert(o, { c, function() return NomDeClasse(c) end }) end
                 return o
-            end, function() return F.filtres.classe end, function(v) F.filtres.classe = v end)
-            page.rRace = O.Rangee()
-            O.Liste(page.rRace, function()
-                local o = { { "", function() return T("Toutes", "All") end } }
+            end, "classe")
+            Filtre(function()
+                local o = { { "", function() return T("Toutes les races", "All races") end } }
                 for _, r in ipairs({ "Human", "Dwarf", "Gnome", "NightElf", "Orc", "Troll", "Tauren", "Scourge" }) do
                     table.insert(o, { r, function() return NomDeRace(r) end })
                 end
-                table.insert(o, { "?", function() return T("Inconnue (sans GuildCore)", "Unknown (no GuildCore)") end })
+                table.insert(o, { "?", function() return T("Race inconnue", "Unknown race") end })
                 return o
-            end, function() return F.filtres.race or "" end, function(v) F.filtres.race = v end)
-            page.rLangue = O.Rangee()
-            O.Liste(page.rLangue, function()
-                local o = { { "", function() return T("Toutes", "All") end } }
+            end, "race")
+            Filtre(function()
+                local o = { { "", function() return T("Tous les bivouacs", "All camps") end } }
+                for i = 1, #B.LISTE do table.insert(o, { tostring(i), function() return B.Nom(i) end }) end
+                return o
+            end, "bivouac")
+            Filtre(function()
+                local o = { { "", function() return T("Toutes les langues", "All languages") end } }
                 for _, c in ipairs(LANGUES_ORDRE) do table.insert(o, { c, function() return NomDeLangue(c) end }) end
-                table.insert(o, { "?", function() return T("Inconnue (sans GuildCore)", "Unknown (no GuildCore)") end })
+                table.insert(o, { "?", function() return T("Langue inconnue", "Unknown language") end })
                 return o
-            end, function() return F.filtres.langue or "" end, function(v) F.filtres.langue = v end)
+            end, "langue")
             page.yListe = page.y + 6
         end,
         rendre = function(page)
-            if F.pageVue ~= "membres" and not F.garderFiltres then F.filtres = { texte = "", statut = "tous", bivouac = "", classe = "", race = "", langue = "" } end
+            if F.pageVue ~= "membres" and not F.garderFiltres then F.filtres = { texte = "", statut = "", bivouac = "", classe = "", race = "", langue = "" } end
             F.garderFiltres = nil
             F.pageVue = "membres"
             ViderPools(page)
             B.Actualiser()
             page.t1:SetText(T("Les membres", "The members"))
-            page.rTexte.nom:SetText(T("Rechercher un nom", "Search a name"))
-            page.rStatut.nom:SetText(T("Statut", "Status"))
-            page.rBivouac.nom:SetText(T("Bivouac", "Camp"))
-            page.rClasse.nom:SetText(T("Classe", "Class"))
-            page.rRace.nom:SetText(T("Race", "Race"))
-            page.rLangue.nom:SetText(T("Langue parlée", "Language spoken"))
+            page.rFiltres.nom:SetText("")
+            page.invite:SetText(T("Nom", "Name"))
             if not page.saisie:HasFocus() then page.saisie:SetText(F.filtres.texte or "") end
+            page.invite:SetShown((page.saisie:GetText() or "") == "" and not page.saisie:HasFocus())
             local tous = B.Membres()
             local enLigne, avecSuite = 0, 0
             for _, m in ipairs(tous) do
@@ -2449,7 +2476,8 @@ do
                 TailleSuivi(self.compte)
                 self.compte:SetText(tostring(texte or ""))
             end
-            b.ongletPilote = 2
+            -- Onglet pour la manette, comme Mes fabrications.
+            b.ongletPilote = true
             function b.Choisir(self, oui)
                 self.choisi = oui and true or nil
                 self.image:SetDesaturated(not oui)

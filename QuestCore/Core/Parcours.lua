@@ -407,6 +407,9 @@ function parcours.CreerZone(cle, p, zone, nomZone, ids)
     for _, id in ipairs(ids) do
         if (not (NS.histoire and NS.histoire.Retiree and NS.histoire.Retiree(id)) or (p.quetes and p.quetes[id]))
             and not parcours.Fermee(p, id)
+            -- Une quete de la chance (carte au tresor lachee au hasard) et ses
+            -- suites n'entrent pas : on ne tue pas des monstres pour un butin rare.
+            and not (NS.disponibles and NS.disponibles.AttendLaChance and NS.disponibles.AttendLaChance(p, id))
             and not (NS.classeMetiers and NS.classeMetiers.PasPourMoi and NS.classeMetiers.PasPourMoi(id) and not (p.quetes and p.quetes[id])) then
             -- Une quete de metier (peche, cuisine...) passe en dernier : elle ne
             -- bloque jamais le reste de la zone.

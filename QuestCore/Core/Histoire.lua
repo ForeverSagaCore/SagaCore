@@ -205,8 +205,14 @@ function histoire.Bilan(p, toutes)
             if p.faites and p.faites[id] then
                 faites, total = faites + 1, total + 1
             elseif avecRetirees or (p.quetes and p.quetes[id]) or not histoire.Retiree(id) then
-                total = total + 1
-                table.insert(restantes, id)
+                -- Une quete de la chance (objet lache au hasard) et ses suites
+                -- sont un bonus : faites, elles comptent ; sinon elles ne
+                -- manquent pas a la zone.
+                local d = NS.disponibles
+                if not (d and d.AttendLaChance and d.AttendLaChance(p, id)) then
+                    total = total + 1
+                    table.insert(restantes, id)
+                end
             end
         end
         if (faites > 0 or toutes) and total > 0 then

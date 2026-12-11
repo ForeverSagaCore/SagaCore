@@ -2,12 +2,24 @@
 -- Fenetre Derniere mise a jour de la suite. Copie identique dans chaque add-on qui
 -- porte Suite.lua : la copie la plus recente l'emporte.
 
-local VERSION = 5006003
+local VERSION = 5006004
 if type(_G.CoreSuiteNouveautesVersion) == "number" and _G.CoreSuiteNouveautesVersion >= VERSION then return end
 _G.CoreSuiteNouveautesVersion = VERSION
 
 _G.CoreSuiteNouveautes = {
-    { cle = "s5.6", titre = "5.6 : GuildCore, la guilde dans la suite", periode = "09/12 au 09/12/2026", resume = "GuildCore rejoint la suite en bêta : un agenda de guilde, des bivouacs par niveau et une Maison mère pour les niveaux 60, un ordre par classe, chacun avec ses sorties et sa discussion, et tous les membres en une liste.", versions = {
+    { cle = "s5.6", titre = "5.6 : GuildCore, la guilde dans la suite", periode = "09/12 au 12/12/2026", resume = "GuildCore rejoint la suite en bêta : un agenda de guilde, des bivouacs par niveau et une Maison mère pour les niveaux 60, un ordre par classe, chacun avec ses sorties et sa discussion, et tous les membres en une liste.", versions = {
+        { v = "5.6.4", date = "12/12/2026", titre = "5.6.4", blocs = {
+            { "h", "QuestCore" },
+            { "li", "**Les quêtes de la chance** : une quête lancée par un objet lâché au hasard (la carte au trésor du capitaine Sanders, par exemple) n'entre plus dans le parcours d'une zone, ni ses suites. Le guidage ne vous fait plus tuer des monstres pour un butin rare, et l'avancement de la zone ne les compte pas comme manquantes. Dès que l'objet est dans vos sacs, la quête reprend sa place." },
+            { "h", "ClassCore" },
+            { "li", "**Une seule ligne par quête de classe** : les exemplaires d'une même quête donnés par chaque maître sont enfin réunis, celui du maître le plus proche gardé." },
+            { "li", "**Les bons sorts raciaux de prêtre** : Grâce divine et Retour de flamme pour les humains, Éclair déconcertant et Plan d'urgence pour les gnomes, Prière du désespoir pour les nains. La base les proposait à tort à d'autres races." },
+            { "li", "**Les quêtes pas encore dans le jeu** (marquées « NYI ») ne s'affichent plus." },
+            { "h", "GuildCore (bêta)" },
+            { "li", "**La liste des membres** : une ligne de filtres (nom, statut, classe, race, bivouac, langue), des lignes plus serrées, et un tri qui se voit (en ligne d'abord, puis par jour de passage, puis par nom)." },
+            { "li", "**Le suivi de la guilde** : ses onglets ronds sont réglés comme ceux de Mes fabrications." },
+            { "p", "Un bug ? Signalez-le : github.com/ForeverSagaCore/SagaCore/issues" },
+        } },
         { v = "5.6.3", date = "09/12/2026", titre = "5.6.3", blocs = {
             { "h", "Initiation pas à pas (QuestCore, bêta)" },
             { "li", "**Terminer l'initiation** : le niveau du premier donjon atteint et ses quêtes à prendre dehors dans le journal, l'initiation propose de se terminer d'un clic. Les quêtes manquées plus tôt ne la retiennent plus : elles restent faisables." },
@@ -222,7 +234,7 @@ _G.CoreSuiteNouveautes = {
             { "p", "Un bug ? Signalez-le : github.com/ForeverSagaCore/SagaCore/issues" },
         } },
     } },
-    { cle = "s4.0", titre = "4.0 : AuraCore 2 et le centre à la manette", periode = "03/12 au 05/12/2026", resume = "AuraCore devient un compagnon de combat : cycle de sorts en bêta, recharges défensives, consommables autour du portrait, pastille de la cible, tout réglable. Dans toute la suite, la manette contrôle le centre de la fenêtre et rien d'autre.", versions = {
+    { cle = "s4.0", titre = "4.0 : AuraCore 2 et le centre à la manette", periode = "12/12 au 05/12/2026", resume = "AuraCore devient un compagnon de combat : cycle de sorts en bêta, recharges défensives, consommables autour du portrait, pastille de la cible, tout réglable. Dans toute la suite, la manette contrôle le centre de la fenêtre et rien d'autre.", versions = {
         { v = "4.0.13", date = "05/12/2026", titre = "Fin des actions interdites en boucle, prix et zones des matières", blocs = {
             { "p", "Un correctif important : la suite ne se fait plus accuser d'une « action interdite » quand un add-on, quel qu'il soit, fait une erreur. Et CraftCore aide à choisir entre récolter et acheter." },
             { "h", "Correctif" },
@@ -234,7 +246,7 @@ _G.CoreSuiteNouveautes = {
             { "li", "**Le suivi Mes fabrications** montre les recettes à apprendre avec l'icône ronde de leur origine, comme dans Mes recettes." },
             { "p", "Un bug ? Signalez-le : github.com/ForeverSagaCore/SagaCore/issues" },
         } },
-        { v = "4.0.12", date = "05/12/2026", titre = "Mes recettes refondue, fenêtres propres dans toute la suite", blocs = {
+        { v = "4.0.12", date = "12/12/2026", titre = "Mes recettes refondue, fenêtres propres dans toute la suite", blocs = {
             { "p", "Mes recettes refondue dans CraftCore, et des fenêtres propres dans toute la suite : plus rien d'une page ne reste affiché sur une autre." },
             { "h", "Fabrications (CraftCore)" },
             { "li", "**Mes recettes** en deux tableaux : les recettes connues, puis celles à apprendre (maintenant ou plus tard). Filtres Connues, Apprenables et Non apprises." },
@@ -253,7 +265,7 @@ _G.CoreSuiteNouveautes = {
             { "li", "**FriendsCore** : Auctionator rejoint la liste des add-ons amis." },
             { "p", "Un bug ? Signalez-le : github.com/ForeverSagaCore/SagaCore/issues" },
         } },
-        { v = "4.0.11", date = "04/12/2026", titre = "Recettes apprises suivies, hôtel des ventes sans blocage", blocs = {
+        { v = "4.0.11", date = "12/12/2026", titre = "Recettes apprises suivies, hôtel des ventes sans blocage", blocs = {
             { "p", "Des corrections : CraftCore suit enfin vos recettes apprises, ne bloque plus l'hôtel des ventes, et LegacyCore arrête de répéter son message de bienvenue." },
             { "h", "Fabrications (CraftCore)" },
             { "li", "**Créer** ne s'active qu'à 100 %, recettes obligatoires apprises comprises (la 4.0.10 l'activait trop tôt)." },
@@ -265,7 +277,7 @@ _G.CoreSuiteNouveautes = {
             { "li", "**« Première fois que tu joues… »** ne s'affiche qu'une fois par classe, à la création du personnage." },
             { "p", "Un bug ? Signalez-le : github.com/ForeverSagaCore/SagaCore/issues" },
         } },
-        { v = "4.0.10", date = "03/12/2026", titre = "Des guides clairs, des suivis courts", blocs = {
+        { v = "4.0.10", date = "12/12/2026", titre = "Des guides clairs, des suivis courts", blocs = {
             { "p", "Des guides qui disent clairement quoi faire, et des suivis courts : le détail s'ouvre dans l'add-on." },
             { "h", "Quêtes (QuestCore)" },
             { "li", "**Une quête lancée par un objet** (une carte au trésor, une lettre…) dit lequel, quels monstres le laissent et qu'il faut l'ouvrir. Le guide écrit « Tuez : … » au lieu de vous envoyer vers un nom qui ressemble à une zone." },
@@ -285,7 +297,7 @@ _G.CoreSuiteNouveautes = {
             { "li", "**Les remarques sur les données** ne s'affichent plus comme des erreurs." },
             { "p", "Un bug ? Signalez-le : github.com/ForeverSagaCore/SagaCore/issues" },
         } },
-        { v = "4.0.9", date = "03/12/2026", titre = "Plus rien d'interdit, plus de panne silencieuse", blocs = {
+        { v = "4.0.9", date = "12/12/2026", titre = "Plus rien d'interdit, plus de panne silencieuse", blocs = {
             { "p", "Une version de fiabilité : plus rien d'interdit par le jeu, plus aucune fenêtre du jeu touchée, et plus aucune panne silencieuse. Et deux nouveautés : les quêtes hors de portée à votre niveau, et MacroCore rangé par domaine." },
             { "h", "Plus rien d'interdit" },
             { "li", "**GloryCore ne lit plus le journal de combat**, interdit aux add-ons sur WoW Forever (c'était l'erreur « action bloquée par GloryCore »). Les rares et les boss tués se comptent autrement : un monstre vu mort dont le butin est pour vous ou votre groupe, ou un corps que vous fouillez. En donjon, quand le jeu cache l'identité des monstres, rien n'est compté plutôt qu'inventé." },
@@ -311,7 +323,7 @@ _G.CoreSuiteNouveautes = {
             { "li", "**Plus de doublons** dans la rangée du haut." },
             { "li", "**Nouveau réglage** « Cadre autour de MacroCore » : décoché, seulement les titres et les icônes." },
         } },
-        { v = "4.0.8", date = "03/12/2026", titre = "Vider une zone comme un guide", blocs = {
+        { v = "4.0.8", date = "12/12/2026", titre = "Vider une zone comme un guide", blocs = {
             { "p", "QuestCore vide une zone comme un guide de montée : un endroit à la fois, tout ce qui s'y fait." },
             { "h", "QuestCore" },
             { "li", "**Vider une zone, comme un guide.** Les donneurs proches forment un hub, les objectifs proches (les mêmes monstres pour plusieurs quêtes) forment un terrain. À chaque arrêt, tout ce qui s'y fait : prendre, faire, rendre. Puis l'arrêt le plus proche où il reste quelque chose. Le plan se refait quand le journal change, jamais quand on bouge." },
@@ -322,7 +334,7 @@ _G.CoreSuiteNouveautes = {
             { "h", "À savoir" },
             { "p", "Le guidage n'est pas une science exacte. Il s'appuie sur plusieurs bases : celle de QuestieDB (donneurs, objectifs, lieux), ce que le jeu dit à l'instant, et ce que nos add-ons ont relevé. Ces bases peuvent ne pas être à jour pour WoW Forever, et certaines quêtes ont des conditions propres au serveur. Un affichage bizarre, une quête impossible proposée, un ordre incohérent : dites-le-nous, avec la quête et la zone, sur GitHub (github.com/ForeverSagaCore/SagaCore/issues). Chaque retour améliore le guide pour tout le monde." },
         } },
-        { v = "4.0.7", date = "03/12/2026", titre = "Guider chaque partie, vider une zone", blocs = {
+        { v = "4.0.7", date = "12/12/2026", titre = "Guider chaque partie, vider une zone", blocs = {
             { "p", "QuestCore guide chaque partie à part et vide une zone entière ; AuraCore calcule un vrai cycle de combat ; ClassCore conseille vos talents." },
             { "h", "QuestCore" },
             { "li", "**Un bouton Guider par partie.** Chaque itinéraire, chaque zone, chaque rubrique d'un donjon (avant d'entrer, dedans, au retour), chaque partie de Classe et métiers et chaque suite remarquable a son propre Guider, qui ne guide que ce qu'elle contient, dans l'ordre le plus court." },
@@ -338,43 +350,43 @@ _G.CoreSuiteNouveautes = {
             { "li", "**Des modèles de talents complets** pour le paladin, le guerrier et le prêtre, et le modèle suivi est gardé." },
             { "li", "**Le talent conseillé brille** dans la fenêtre de talents du jeu dès qu'un point attend." },
         } },
-        { v = "4.0.6", date = "03/12/2026", titre = "Un cycle de combat, lisible", blocs = {
+        { v = "4.0.6", date = "12/12/2026", titre = "Un cycle de combat, lisible", blocs = {
             { "p", "AuraCore : le cycle de sorts ne garde que le combat, et devient lisible." },
             { "h", "AuraCore" },
             { "li", "**Un cycle de combat, rien d'autre.** Bénédictions, auras, Fureur vertueuse, armures, cris et aspects quittent le cycle : ils restent dans l'anneau d'AuraCore, comme avant. Seul le sceau du paladin reste dans le cycle, parce qu'il fait partie du combat. Votre propre cycle garde tout ce que vous y mettez." },
             { "li", "**Un sort lancé s'éteint tout de suite**, même quand le jeu cache le sort lancé en combat : AuraCore le reconnaît au bouton d'action pressé. Il reste gris avec son temps restant, puis se rallume quand il est de nouveau prêt." },
             { "li", "**Plus lisible** : le prochain sort est plus grand, cerclé d'or ; ce qui attend est plus petit et gris." },
         } },
-        { v = "4.0.5", date = "03/12/2026", titre = "Le cycle devient une liste de priorités", blocs = {
+        { v = "4.0.5", date = "12/12/2026", titre = "Le cycle devient une liste de priorités", blocs = {
             { "p", "AuraCore : le cycle de sorts devient une liste de priorités." },
             { "h", "AuraCore" },
             { "li", "**Le prochain sort, toujours le bon.** Plus de boucle ni de « puis 1 » : le prochain sort est le premier prêt dans l'ordre de priorité. Un sort lancé passe en recharge et s'éteint ; dès qu'il est de nouveau prêt, il redevient le prochain. Ce que vous gardez sur vous (aura, sceau) ne revient que s'il manque." },
             { "li", "**Chaque sort une seule fois** dans la liste, avec sa recharge." },
         } },
-        { v = "4.0.4", date = "03/12/2026", titre = "Le cycle du paladin complet", blocs = {
+        { v = "4.0.4", date = "12/12/2026", titre = "Le cycle du paladin complet", blocs = {
             { "p", "AuraCore : le cycle du paladin complet." },
             { "h", "AuraCore" },
             { "li", "**Le cycle du paladin retrouve tous ses sorts** : Consécration en dégâts comme en tank, et les sorts de talent dès que vous les avez (Inquisition, Horion sacré, Bouclier du vengeur). Un sort que vous ne connaissez pas encore n'apparaît pas : le cycle grandit avec vous." },
         } },
-        { v = "4.0.3", date = "03/12/2026", titre = "Le cycle de sorts plus juste", blocs = {
+        { v = "4.0.3", date = "12/12/2026", titre = "Le cycle de sorts plus juste", blocs = {
             { "p", "AuraCore : le cycle de sorts plus juste." },
             { "h", "AuraCore" },
             { "li", "**Un buff déjà sur vous ne vous est plus demandé**, même sous une autre forme (Bénédiction de puissance supérieure pour Bénédiction de puissance)." },
             { "li", "**Contre un mort-vivant ou un démon**, les sorts faits pour eux (Exorcisme, Colère divine) entrent bien dans le cycle, en tank aussi." },
             { "li", "**À la fin du combat**, le cycle repart de zéro pour le prochain." },
         } },
-        { v = "4.0.2", date = "03/12/2026", titre = "Votre propre cycle, à partager", blocs = {
+        { v = "4.0.2", date = "12/12/2026", titre = "Votre propre cycle, à partager", blocs = {
             { "p", "AuraCore : votre propre cycle de sorts, à faire dans le jeu et à partager." },
             { "h", "AuraCore" },
             { "li", "**Mon cycle.** Une nouvelle page dans Le combat : pour chaque mode (dégâts ou tank, une cible ou plusieurs), Enregistrer, lancez vos sorts dans l'ordre voulu, puis Terminer. Ou partez du cycle conseillé et retouchez-le. Une case choisit votre cycle à la place du conseillé." },
             { "li", "**Partager.** Votre cycle tient dans un code d'une ligne, à copier. Collez celui d'un autre joueur, puis Importer. Les cycles proposés sur GitHub sont publiés sur le site." },
         } },
-        { v = "4.0.1", date = "03/12/2026", titre = "Le cycle selon la créature en face", blocs = {
+        { v = "4.0.1", date = "12/12/2026", titre = "Le cycle selon la créature en face", blocs = {
             { "p", "AuraCore : le cycle de sorts tient compte de la créature en face." },
             { "h", "AuraCore" },
             { "li", "**Des sorts faits pour la cible.** Contre un mort-vivant ou un démon, les sorts de dégâts de votre grimoire faits pour eux (Exorcisme, Colère divine...) entrent dans le cycle, juste après ce que vous gardez sur vous. Contre une autre créature, ils en sortent. Toujours en bêta : un ordre conseillé, jamais une règle." },
         } },
-        { v = "4.0.0", date = "03/12/2026", titre = "AuraCore 2 et le centre à la manette", blocs = {
+        { v = "4.0.0", date = "12/12/2026", titre = "AuraCore 2 et le centre à la manette", blocs = {
             { "p", "AuraCore 2 : l'anneau devient un vrai compagnon de combat. Et dans toute la suite, la manette contrôle le centre sans rien d'autre." },
             { "h", "AuraCore 2" },
             { "li", "**Le cycle de sorts (bêta).** Vos sorts dans l'ordre conseillé selon votre classe, votre rôle (dégâts ou tank) et le nombre d'ennemis. Un sort lancé se coche, le cycle recommence après le dernier. Ce que vous devez garder sur vous (aura, sceau, armure) se grise tant qu'il est actif. Les sorts qui ne touchent qu'un type de créature (morts-vivants, démons) n'apparaissent que contre lui. Bêta : des estimations, jamais une règle. AuraCore ne lance aucun sort à votre place, rien n'est automatique, rien que ce que Blizzard autorise." },
@@ -390,8 +402,8 @@ _G.CoreSuiteNouveautes = {
             { "li", "**LegacyCore.** « Mes défis » défile à la croix." },
         } },
     } },
-    { cle = "s3.0", titre = "3.0 : GloryCore et l'itinéraire qui choisit", periode = "28/11 au 03/12/2026", resume = "GloryCore rejoint la suite (des points pour chaque haut fait, des objectifs à votre rythme réel). L'itinéraire de QuestCore pèse les visites, les sacs et les rendus pour choisir le meilleur ordre. Toutes les fenêtres partagent le même pied : Commandes, Aide, Dernière mise à jour, Réglages, Fermer.", versions = {
-        { v = "3.0.7", date = "03/12/2026", titre = "Le jeu fait foi, les plans en main comptent", blocs = {
+    { cle = "s3.0", titre = "3.0 : GloryCore et l'itinéraire qui choisit", periode = "12/12 au 12/12/2026", resume = "GloryCore rejoint la suite (des points pour chaque haut fait, des objectifs à votre rythme réel). L'itinéraire de QuestCore pèse les visites, les sacs et les rendus pour choisir le meilleur ordre. Toutes les fenêtres partagent le même pied : Commandes, Aide, Dernière mise à jour, Réglages, Fermer.", versions = {
+        { v = "3.0.7", date = "12/12/2026", titre = "Le jeu fait foi, les plans en main comptent", blocs = {
             { "p", "QuestCore se fie au jeu avant la base de quêtes, et CraftCore compte les plans que vous avez déjà." },
             { "h", "QuestCore" },
             { "li", "**Le jeu fait foi.** Chaque suite de quêtes venue de QuestieDB est confrontée au jeu avant d'être montrée (suivi, fenêtre, Disponibles, guidage) : une quête que le jeu dit rendue est faite, une quête du journal se lit dans le journal, et une quête que la base place avant une quête déjà prise ou rendue sort de la suite. L'écart est noté dans le journal d'incidents." },
@@ -400,13 +412,13 @@ _G.CoreSuiteNouveautes = {
             { "li", "**En temps réel.** Un plan qui arrive ou qui disparaît fait proposer un autre plan (garder ou changer) ; le plan en cours ne change jamais tout seul." },
             { "li", "**Plan vendu ou jeté par erreur.** Le suivi le signale en rouge, « Plan plus en main », et dit comment le récupérer : le racheter chez le marchand, onglet Rachat, ou l'obtenir de nouveau." },
         } },
-        { v = "3.0.6", date = "03/12/2026", titre = "Le suivi des quêtes montre de nouveau tout", blocs = {
+        { v = "3.0.6", date = "12/12/2026", titre = "Le suivi des quêtes montre de nouveau tout", blocs = {
             { "p", "Correctif urgent de QuestCore : le suivi des quêtes montre de nouveau toutes vos quêtes." },
             { "h", "QuestCore" },
             { "li", "**Le suivi ne s'arrête plus à la première suite.** Une suite d'une seule quête, pas encore prise, faisait s'arrêter le suivi : seules les premières lignes s'affichaient. Elle se montre maintenant comme une étape à prendre." },
             { "li", "**Verrouillé pour la suite.** Chaque quête et chaque suite se dessine à part : si l'une pose un souci, elle seule est sautée (et notée dans le journal d'incidents), toutes les autres restent affichées." },
         } },
-        { v = "3.0.5", date = "03/12/2026", titre = "CraftCore compte juste ce qu'il reste à faire", blocs = {
+        { v = "3.0.5", date = "12/12/2026", titre = "CraftCore compte juste ce qu'il reste à faire", blocs = {
             { "p", "CraftCore compte juste ce qu'il reste à faire, et se fait plus discret." },
             { "h", "CraftCore" },
             { "li", "**Les fabrications en route, d'un seul tenant.** Barres, bobines, silex : une seule étape pour tout ce que demandent les fabrications qui suivent, au lieu d'une étape par fabrication. Le minerai à récolter et les barres à fondre se répondent enfin." },
@@ -414,7 +426,7 @@ _G.CoreSuiteNouveautes = {
             { "li", "**À l'hôtel des ventes, l'un ou l'autre.** Un objet qui se fabrique d'une seule matière (barre de cuivre, bobine de lin...) est montré au total, puis « ou » sa matière à fabriquer en dessous, chacun avec son prix et Chercher." },
             { "li", "**La consigne de connexion** ne s'ouvre qu'à la connexion du personnage, plus après un /reload." },
         } },
-        { v = "3.0.4", date = "02/12/2026", titre = "Qui donne l'information, comment faire les quêtes de classe", blocs = {
+        { v = "3.0.4", date = "12/12/2026", titre = "Qui donne l'information, comment faire les quêtes de classe", blocs = {
             { "p", "Chaque information dit quel add-on la donne, les quêtes de classe s'expliquent, et les projets de CraftCore se suivent juste." },
             { "h", "Toute la suite" },
             { "li", "**Qui le dit.** Chaque information ajoutée par la suite porte le nom de l'add-on qui la donne, à la couleur de sa famille : QuestCore en jaune, CraftCore en orange, MapCore en vert, GloryCore et LegacyCore en violet, StuffCore en bleu, AuraCore, ClassCore et PvPCore en rouge. Dans les infobulles des objets de vos sacs, du courrier, des adversaires, et dans toutes les fenêtres de la suite." },
@@ -428,7 +440,7 @@ _G.CoreSuiteNouveautes = {
             { "li", "**Matières à jour.** Les matières d'un projet diminuent à chaque fabrication et disparaissent quand il n'en faut plus : plus de minerai réclamé une fois changé en barres." },
             { "li", "**Nom juste.** Un projet nommé d'après une fabrication qu'il ne contient plus prend le nom de ce qu'il contient ; une commande dit « Commande de » et le nom du personnage." },
         } },
-        { v = "3.0.3", date = "02/12/2026", titre = "Tournée de récolte et page Itinéraires refaites", blocs = {
+        { v = "3.0.3", date = "12/12/2026", titre = "Tournée de récolte et page Itinéraires refaites", blocs = {
             { "p", "La tournée de récolte de MapCore refaite, une page Itinéraires claire, et QuestCore qui montre mieux les quêtes de classe, de métiers et les suites remarquables." },
             { "h", "MapCore" },
             { "li", "**Tournée de récolte refaite.** Les matières se cochent dans le menu de gauche, seules les principales (minerais, plantes) par défaut. Clic droit sur un lieu : l'ajouter à la tournée, ou l'en retirer. Guider et Effacer sont sur la ligne du titre." },
@@ -445,7 +457,7 @@ _G.CoreSuiteNouveautes = {
             { "h", "FriendsCore" },
             { "li", "**Shortest Path Forever** reçoit les trajets par son interface officielle : plus de « aucun trajet ne peut être planifié »." },
         } },
-        { v = "3.0.2", date = "30/11/2026", titre = "Vider une zone, quêtes de classe et de métiers", blocs = {
+        { v = "3.0.2", date = "12/12/2026", titre = "Vider une zone, quêtes de classe et de métiers", blocs = {
             { "p", "Vider une zone la finit vraiment, les quêtes de classe et de métiers ont leur suivi, et les quêtes se lisent mieux." },
             { "h", "QuestCore" },
             { "li", "**Vider une zone, refait.** Chaque quête restante est rangée : à faire ici, à faire ailleurs pour débloquer la suite de la zone, à faire ailleurs, ou bloquée. Tant qu'il reste quelque chose à faire dans la zone, la flèche ne quitte pas la zone. Le suivi dit en une ligne pourquoi une quête est bloquée (« Niveau 40 requis », « Après : … »), et « Rien à faire pour l'instant dans la zone » quand c'est le cas." },
@@ -463,7 +475,7 @@ _G.CoreSuiteNouveautes = {
             { "li", "**MapCore** montre les objectifs que le jeu pose sur la carte (bases, tours, cimetières), avec leur nom en infobulle." },
             { "d", "Contenu : CraftCore, QuestCore, MapCore, LegacyCore, StuffCore, FriendsCore 3.0.2 ; AuraCore, ClassCore et GloryCore 3.0.2 (bêta)." },
         } },
-        { v = "3.0.1", date = "28/11/2026", titre = "Itinéraire de zone et GloryCore plus justes", blocs = {
+        { v = "3.0.1", date = "12/12/2026", titre = "Itinéraire de zone et GloryCore plus justes", blocs = {
             { "p", "Correctif : l'itinéraire de zone reste dans sa zone, et GloryCore compte plus juste." },
             { "h", "QuestCore" },
             { "li", "**Itinéraire de zone.** Une quête finie qui se rend hors de la zone (en ville, par exemple) se fait en quittant la zone, plus au milieu du parcours. Elle passe dans un groupe à part du suivi, « À rendre en quittant la zone », avec le lieu, et la mention « ouvre une suite » quand son rendu en débloque une." },
@@ -480,7 +492,7 @@ _G.CoreSuiteNouveautes = {
             { "li", "Le point d'exclamation des quêtes est plus petit dans son anneau." },
             { "d", "Contenu : CraftCore, QuestCore, MapCore, LegacyCore, StuffCore, FriendsCore 3.0.1 ; AuraCore, ClassCore et GloryCore 3.0.1 (bêta)." },
         } },
-        { v = "3.0.0", date = "28/11/2026", titre = "GloryCore, itinéraire qui choisit, pied commun", blocs = {
+        { v = "3.0.0", date = "12/12/2026", titre = "GloryCore, itinéraire qui choisit, pied commun", blocs = {
             { "p", "Une nouvelle étape pour la suite : GloryCore arrive, l'itinéraire de QuestCore choisit lui-même le meilleur ordre, et toutes les fenêtres partagent le même pied, avec l'aide, les commandes et l'histoire de chaque version." },
             { "h", "GloryCore (bêta) : finir le jeu, en points" },
             { "p", "GloryCore remplace AchievementCore, qui n'a jamais été publié et n'existe plus. Il prend place dans la colonne de gauche, au-dessus de StuffCore. On l'ouvre aussi avec `/glorycore` ou `/ach`." },
@@ -524,8 +536,8 @@ _G.CoreSuiteNouveautes = {
             { "d", "Contenu : CraftCore, QuestCore, MapCore, LegacyCore, StuffCore, FriendsCore 3.0.0 ; AuraCore, ClassCore et GloryCore 3.0.0 (bêta)." },
         } },
     } },
-    { cle = "s2.5", titre = "2.5 : ClassCore, les caisses et le commerce", periode = "26/11 au 27/11/2026", resume = "ClassCore arrive en bêta (quêtes de classe, sorts, talents, familiers). CraftCore gagne le rang visé refondu, l'hôtel des ventes à la manette, les formateurs, le commerce des caisses et le commerce entre joueurs ; QuestCore, les détours dans l'itinéraire.", versions = {
-        { v = "2.5.6", date = "27/11/2026", titre = "Détours, commerce des caisses et entre joueurs", blocs = {
+    { cle = "s2.5", titre = "2.5 : ClassCore, les caisses et le commerce", periode = "12/12 au 12/12/2026", resume = "ClassCore arrive en bêta (quêtes de classe, sorts, talents, familiers). CraftCore gagne le rang visé refondu, l'hôtel des ventes à la manette, les formateurs, le commerce des caisses et le commerce entre joueurs ; QuestCore, les détours dans l'itinéraire.", versions = {
+        { v = "2.5.6", date = "12/12/2026", titre = "Détours, commerce des caisses et entre joueurs", blocs = {
             { "p", "QuestCore : des détours dans l'itinéraire. CraftCore : le commerce des caisses, le commerce entre joueurs (bêta), Mes recettes allégée." },
             { "h", "QuestCore" },
             { "li", "**Détours.** Pendant un guidage, une quête à rendre qui n'en fait pas partie s'ajoute à l'itinéraire d'un clic sur sa petite carte. La flèche fait le détour au bon moment, puis reprend la route. Recliquer le retire ; il part aussi quand la quête est rendue ou quand le guidage s'arrête." },
@@ -538,7 +550,7 @@ _G.CoreSuiteNouveautes = {
             { "li", "**Courrier.** L'enveloppe de la minicarte dit ce que vos personnages vous ont envoyé et ce qui restait dans la boîte." },
             { "d", "Contenu : CraftCore, QuestCore, MapCore, LegacyCore, StuffCore, FriendsCore 2.5.6 ; AuraCore 2.5.6 (bêta) ; ClassCore 2.5.6 (bêta)." },
         } },
-        { v = "2.5.5", date = "26/11/2026", titre = "Où apprendre une recette", blocs = {
+        { v = "2.5.5", date = "12/12/2026", titre = "Où apprendre une recette", blocs = {
             { "p", "CraftCore : où apprendre une recette, et projets commerciaux réglables." },
             { "h", "CraftCore" },
             { "li", "**Chez quel formateur.** Une recette qui s'apprend chez un formateur dit lequel : celui de son palier (compagnon, expert, artisan), le plus proche, avec sa zone." },
@@ -548,7 +560,7 @@ _G.CoreSuiteNouveautes = {
             { "li", "**Corrections.** Un objet vendu par un marchand rare reste proposé à l'hôtel des ventes ; ce qui se vend partout ne compte que ce que le personnage a lui-même." },
             { "d", "Contenu : CraftCore, QuestCore, MapCore, LegacyCore, StuffCore, FriendsCore 2.5.5 ; AuraCore 2.5.5 (bêta) ; ClassCore 2.5.5 (bêta)." },
         } },
-        { v = "2.5.4", date = "26/11/2026", titre = "Rang visé et hôtel des ventes refondus", blocs = {
+        { v = "2.5.4", date = "12/12/2026", titre = "Rang visé et hôtel des ventes refondus", blocs = {
             { "p", "Refonte du rang visé de CraftCore et du panneau de l'hôtel des ventes." },
             { "h", "CraftCore : rang visé" },
             { "li", "**Plan figé.** Le plan d'un rang visé est calculé une fois, quand l'objectif est posé, puis enregistré avec ses étapes et ses quantités. Il ne change plus tout seul." },
@@ -570,14 +582,14 @@ _G.CoreSuiteNouveautes = {
             { "li", "À la manette, la croix atteint aussi les onglets de Mes fabrications." },
             { "d", "Contenu : CraftCore, QuestCore, MapCore, LegacyCore, StuffCore, FriendsCore 2.5.4 ; AuraCore 2.5.4 (bêta) ; ClassCore 2.5.4 (bêta)." },
         } },
-        { v = "2.5.3", date = "26/11/2026", titre = "Plus de blocage à l'hôtel des ventes", blocs = {
+        { v = "2.5.3", date = "12/12/2026", titre = "Plus de blocage à l'hôtel des ventes", blocs = {
             { "p", "Correction d'un blocage du jeu à l'hôtel des ventes." },
             { "h", "CraftCore" },
             { "li", "**Hôtel des ventes.** Le panneau recalculait les plans de tous vos personnages à chaque prix relevé et à chaque mouvement des sacs : à l'hôtel des ventes, ces calculs s'empilaient jusqu'à figer le jeu. Les plans sont maintenant gardés tant que rien ne change, et le panneau se recalcule au plus une fois toutes les 0,7 seconde." },
             { "li", "**Mouchard de lenteur.** Un calcul anormalement long est signalé dans la discussion et noté pour analyse." },
             { "d", "Contenu : CraftCore, QuestCore, MapCore, LegacyCore, StuffCore, FriendsCore 2.5.3 ; AuraCore 2.5.3 (bêta) ; ClassCore 2.5.3 (bêta)." },
         } },
-        { v = "2.5.2", date = "26/11/2026", titre = "Modèles de talents personnels", blocs = {
+        { v = "2.5.2", date = "12/12/2026", titre = "Modèles de talents personnels", blocs = {
             { "p", "Modèles de talents personnels dans ClassCore, et corrections de CraftCore." },
             { "h", "ClassCore (bêta)" },
             { "li", "**Mes modèles.** Dans la simulation, « Enregistrer » garde vos points sous un nom et une activité, pour tous vos personnages de la classe." },
@@ -591,7 +603,7 @@ _G.CoreSuiteNouveautes = {
             { "li", "**Manette.** Fermer l'hôtel des ventes, la banque ou le courrier rend les touches Y et X au jeu." },
             { "d", "Contenu : CraftCore, QuestCore, MapCore, LegacyCore, StuffCore, FriendsCore 2.5.2 ; AuraCore 2.5.2 (bêta) ; ClassCore 2.5.2 (bêta)." },
         } },
-        { v = "2.5.1", date = "26/11/2026", titre = "ClassCore et CraftCore enrichis", blocs = {
+        { v = "2.5.1", date = "12/12/2026", titre = "ClassCore et CraftCore enrichis", blocs = {
             { "p", "Mise à jour de ClassCore (bêta) et de CraftCore, avec quelques corrections." },
             { "h", "ClassCore (bêta)" },
             { "li", "**Talents comme dans le jeu.** Les trois arbres complets, avec les cadres, les chiffres et les flèches de la fenêtre de talents. Liste Principale / Secondaire (une fois débloquée)." },
@@ -611,7 +623,7 @@ _G.CoreSuiteNouveautes = {
             { "li", "« Ouvrir l'héritage » ouvre la fenêtre du jeu par un clic de souris, sans la bloquer." },
             { "d", "Contenu : CraftCore, QuestCore, MapCore, LegacyCore, StuffCore, FriendsCore 2.5.1 ; AuraCore 2.5.1 (bêta) ; ClassCore 2.5.1 (bêta)." },
         } },
-        { v = "2.5.0", date = "26/11/2026", titre = "ClassCore (bêta) et icônes encadrées", blocs = {
+        { v = "2.5.0", date = "12/12/2026", titre = "ClassCore (bêta) et icônes encadrées", blocs = {
             { "p", "Amélioration significative : un nouvel add-on, ClassCore (bêta), et l'encadrement des icônes du jeu dans toute la suite." },
             { "h", "Points forts" },
             { "li", "**ClassCore (bêta), votre classe en un coup d'œil.** Les quêtes de classe en suites numérotées (faites, à prendre, plus tard, avec le guidage de QuestCore), tous les sorts du maître par arbre avec leur niveau et leur coût, les arbres de talents, les objets de classe sur vous et en banque, et une pastille sous le portrait (fragments d'âme, munitions, runes, formes du druide). Tous vos personnages depuis la barre du haut, sans changer de personnage." },
@@ -624,13 +636,13 @@ _G.CoreSuiteNouveautes = {
             { "d", "Contenu : CraftCore, QuestCore, MapCore, LegacyCore, StuffCore, FriendsCore 2.5.0 ; AuraCore 2.5.0 (bêta) ; ClassCore 2.5.0 (bêta)." },
         } },
     } },
-    { cle = "s2.1", titre = "2.1 : monter un métier, vraiment guidé", periode = "26/11 au 26/11/2026", resume = "Un plan figé pour monter un métier, proposé et jamais imposé, des séries de fabrication complètes, la vente à l'hôtel des ventes depuis CraftCore, et la manette dans toutes les petites fenêtres.", versions = {
-        { v = "2.1.1", date = "26/11/2026", titre = "Manette libre au courrier et à la banque", blocs = {
+    { cle = "s2.1", titre = "2.1 : monter un métier, vraiment guidé", periode = "12/12 au 12/12/2026", resume = "Un plan figé pour monter un métier, proposé et jamais imposé, des séries de fabrication complètes, la vente à l'hôtel des ventes depuis CraftCore, et la manette dans toutes les petites fenêtres.", versions = {
+        { v = "2.1.1", date = "12/12/2026", titre = "Manette libre au courrier et à la banque", blocs = {
             { "p", "Correctif." },
             { "li", "Courrier et banque : plus aucune touche de la manette prise par CraftCore pendant que la fenêtre est ouverte (le jeu bloquait une de ses propres actions). Les boutons du panneau se cliquent avec le curseur de la manette du jeu." },
             { "d", "Contenu : CraftCore, QuestCore, MapCore, LegacyCore, StuffCore, FriendsCore 2.1.1 ; AuraCore 2.1.1 (bêta)." },
         } },
-        { v = "2.1.0", date = "26/11/2026", titre = "CraftCore et guidage nettement améliorés", blocs = {
+        { v = "2.1.0", date = "12/12/2026", titre = "CraftCore et guidage nettement améliorés", blocs = {
             { "p", "Amélioration significative de CraftCore et du guidage, et beaucoup de petites finitions." },
             { "h", "Points forts" },
             { "li", "**Monter un métier, vraiment guidé.** Le plan d'un rang visé est figé dès qu'on le choisit : rien ne change sans votre accord. Une recette apprise entre-temps ? Un autre plan est seulement proposé (plan actuel contre nouveau plan, à garder ou à changer). Le guide passe d'abord par ce que vous avez déjà, indique les recettes à apprendre (et à partir de quel rang), et ne bloque jamais la fabrication d'ici là." },
@@ -646,8 +658,8 @@ _G.CoreSuiteNouveautes = {
             { "d", "Contenu : CraftCore, QuestCore, MapCore, LegacyCore, StuffCore, FriendsCore 2.1.0 ; AuraCore 2.1.0 (bêta)." },
         } },
     } },
-    { cle = "s2.0", titre = "2.0 : une suite refondue", periode = "25/11 au 25/11/2026", resume = "Une seule interface pour tous les add-ons, un personnage égale une seule fiche, et un guidage qu'on comprend et qu'on peut toujours annuler.", versions = {
-        { v = "2.0.1", date = "25/11/2026", titre = "Guidage des suites de quêtes", blocs = {
+    { cle = "s2.0", titre = "2.0 : une suite refondue", periode = "12/12 au 12/12/2026", resume = "Une seule interface pour tous les add-ons, un personnage égale une seule fiche, et un guidage qu'on comprend et qu'on peut toujours annuler.", versions = {
+        { v = "2.0.1", date = "12/12/2026", titre = "Guidage des suites de quêtes", blocs = {
             { "p", "Correctif." },
             { "li", "Suivi des métiers : les quantités des matières restent alignées après un achat ou une récolte." },
             { "li", "Guidage des suites de quêtes : le compte avance à chaque geste (prendre, faire, rendre), ce qui est commencé passe d'abord, et une ligne dit quoi faire à l'étape visée." },
@@ -656,7 +668,7 @@ _G.CoreSuiteNouveautes = {
             { "li", "Avec un add-on d'itinéraire : son trajet n'est plus effacé et recalculé sans fin." },
             { "d", "Contenu : CraftCore, QuestCore, MapCore, LegacyCore, StuffCore, FriendsCore 2.0.1 ; AuraCore 2.0.1 (bêta)." },
         } },
-        { v = "2.0.0", date = "25/11/2026", titre = "Une suite refondue", blocs = {
+        { v = "2.0.0", date = "12/12/2026", titre = "Une suite refondue", blocs = {
             { "p", "Une suite refondue : une seule interface pour tous les add-ons, un guidage qu'on comprend et qu'on peut toujours annuler, et des personnages enfin uniques." },
             { "h", "Toute la suite" },
             { "li", "**Une interface commune.** Les fenêtres de CraftCore, QuestCore, MapCore, LegacyCore et StuffCore partagent les mêmes modèles : même barre des personnages en haut, mêmes menus à gauche (rubriques titrées, lignes en retrait, ligne choisie en or), même survol, même entrée Paramètres avec la même icône, rangée en dernier sous le nom de l'add-on." },
@@ -702,20 +714,20 @@ _G.CoreSuiteNouveautes = {
             { "d", "Contenu : CraftCore 2.0.0, QuestCore 2.0.0, MapCore 2.0.0, LegacyCore 2.0.0, StuffCore 2.0.0, FriendsCore 2.0.0, AuraCore 2.0.0 (bêta)" },
         } },
     } },
-    { cle = "s1.7", titre = "1.7 : un seul guidage pour toute la suite", periode = "22/11 au 24/11/2026", resume = "Un seul bouton Guider partout, le choix de qui vous guide (la flèche de la suite ou un add-on d'itinéraire), et des correctifs autour du nom du royaume.", versions = {
-        { v = "1.7.3", date = "24/11/2026", titre = "Royaume des données déjà enregistrées", blocs = {
+    { cle = "s1.7", titre = "1.7 : un seul guidage pour toute la suite", periode = "12/12 au 12/12/2026", resume = "Un seul bouton Guider partout, le choix de qui vous guide (la flèche de la suite ou un add-on d'itinéraire), et des correctifs autour du nom du royaume.", versions = {
+        { v = "1.7.3", date = "12/12/2026", titre = "Royaume des données déjà enregistrées", blocs = {
             { "p", "Correctif." },
             { "li", "Royaume : quand le jeu ne donne pas le nom du royaume, la suite garde celui sous lequel vos données sont déjà enregistrées. La 1.7.2 pouvait prendre un autre nom du même royaume et faire croire à un nouveau personnage (réglages et données invisibles). Rien n'est perdu : tout réapparaît avec cette version." },
         } },
-        { v = "1.7.2", date = "23/11/2026", titre = "Royaume cherché partout", blocs = {
+        { v = "1.7.2", date = "12/12/2026", titre = "Royaume cherché partout", blocs = {
             { "p", "Correctif." },
             { "li", "Personnages, stuff, quêtes : tout s'enregistre de nouveau sur une installation neuve quand le jeu ne donne pas le nom du royaume. Le royaume est cherché dans toutes les fonctions du jeu, et les données passent toutes seules sous le vrai royaume dès qu'il est connu." },
         } },
-        { v = "1.7.1", date = "23/11/2026", titre = "Guidage sans erreur en champ de bataille", blocs = {
+        { v = "1.7.1", date = "12/12/2026", titre = "Guidage sans erreur en champ de bataille", blocs = {
             { "p", "Correctif." },
             { "li", "Guidage : plus d'erreur en boucle quand le jeu cache la vitesse ou la position du personnage (champ de bataille, combat)." },
         } },
-        { v = "1.7.0", date = "22/11/2026", titre = "Un seul guidage, clair", blocs = {
+        { v = "1.7.0", date = "12/12/2026", titre = "Un seul guidage, clair", blocs = {
             { "p", "Un seul guidage, clair, pour toute la suite." },
             { "h", "Guidage" },
             { "li", "Un seul bouton Guider, le même partout : quêtes, suites de quêtes, donjons, récolte, achats chez un marchand, tournée de récolte." },
@@ -734,8 +746,8 @@ _G.CoreSuiteNouveautes = {
             { "d", "Contenu : CraftCore 0.37.0, QuestCore 0.36.0, MapCore 0.14.0, LegacyCore 0.8.1, StuffCore 0.1.0, FriendsCore 0.2.0, AuraCore 0.10.1 (bêta)" },
         } },
     } },
-    { cle = "s1.6", titre = "1.6 : StuffCore et FriendsCore", periode = "22/11/2026", resume = "Deux nouveaux add-ons : StuffCore (votre équipement et d'où vient ce qui l'améliore) et FriendsCore (les add-ons d'autres auteurs qui complètent la suite).", versions = {
-        { v = "1.6.0", date = "22/11/2026", titre = "StuffCore et FriendsCore, guidage plus simple", blocs = {
+    { cle = "s1.6", titre = "1.6 : StuffCore et FriendsCore", periode = "12/12/2026", resume = "Deux nouveaux add-ons : StuffCore (votre équipement et d'où vient ce qui l'améliore) et FriendsCore (les add-ons d'autres auteurs qui complètent la suite).", versions = {
+        { v = "1.6.0", date = "12/12/2026", titre = "StuffCore et FriendsCore, guidage plus simple", blocs = {
             { "p", "Deux nouveaux add-ons dans la suite, et un guidage plus simple." },
             { "h", "Nouveaux" },
             { "li", "StuffCore : votre équipement devient un add-on à part, dans la colonne de la suite. Seulement ce qui améliore ce que vous portez, et d'où ça vient : déjà possédé, craft (le vôtre ou celui d'un autre personnage), butins du monde, quêtes, donjons et raids. Trois présentations au choix dans ses Paramètres. Demande CraftCore." },
@@ -755,8 +767,8 @@ _G.CoreSuiteNouveautes = {
             { "d", "Contenu : CraftCore 0.36.0, QuestCore 0.35.0, MapCore 0.13.0, LegacyCore 0.8.0, StuffCore 0.1.0, FriendsCore 0.1.0, AuraCore 0.10.0 (bêta)" },
         } },
     } },
-    { cle = "s1.5", titre = "1.5 : fabriquer, et AuraCore", periode = "21/11 au 22/11/2026", resume = "CraftCore fabrique lui-même, étape par étape, et vise plusieurs rangs à la fois. AuraCore arrive en bêta : un anneau d'améliorations autour du personnage.", versions = {
-        { v = "1.5.3", date = "22/11/2026", titre = "Petits ajustements", blocs = {
+    { cle = "s1.5", titre = "1.5 : fabriquer, et AuraCore", periode = "12/12 au 12/12/2026", resume = "CraftCore fabrique lui-même, étape par étape, et vise plusieurs rangs à la fois. AuraCore arrive en bêta : un anneau d'améliorations autour du personnage.", versions = {
+        { v = "1.5.3", date = "12/12/2026", titre = "Petits ajustements", blocs = {
             { "p", "Petits ajustements, pas de nouvelle fonction." },
             { "h", "QuestCore" },
             { "li", "Parcours : une étape rendue dont la suite continue laisse sa place à la quête suivante (en cours, à rendre ou à faire)." },
@@ -769,7 +781,7 @@ _G.CoreSuiteNouveautes = {
             { "li", "Équipement : un chiffre au plus après la virgule (dégâts par seconde)." },
             { "d", "Contenu : CraftCore 0.35.3, QuestCore 0.34.3, MapCore 0.12.3, LegacyCore 0.7.3, AuraCore 0.9.2 (bêta)" },
         } },
-        { v = "1.5.2", date = "22/11/2026", titre = "AuraCore : demander les buffs", blocs = {
+        { v = "1.5.2", date = "12/12/2026", titre = "AuraCore : demander les buffs", blocs = {
             { "h", "AuraCore (bêta)" },
             { "li", "Bouton « Demander les buffs » au-dessus du portrait : gris quand rien ne manque, illuminé dès qu'un buff manque ; déplaçable (Maj + glisser), raccourci clavier ou manette, /auracore buffs." },
             { "li", "Page « Buffs suivis » : tout ce que chaque classe peut donner, à cocher un par un, avec la couleur de chaque classe." },
@@ -788,7 +800,7 @@ _G.CoreSuiteNouveautes = {
             { "li", "LegacyCore : les personnages sans le nom de classe (la couleur la dit)." },
             { "d", "Contenu : CraftCore 0.35.2, QuestCore 0.34.2, MapCore 0.12.2, LegacyCore 0.7.2, AuraCore 0.9.1 (bêta)" },
         } },
-        { v = "1.5.1", date = "21/11/2026", titre = "Nouveau : AuraCore (bêta)", blocs = {
+        { v = "1.5.1", date = "12/12/2026", titre = "Nouveau : AuraCore (bêta)", blocs = {
             { "h", "Nouveau : AuraCore (bêta)" },
             { "li", "Un anneau discret autour du personnage, avec les icônes et l'anneau doré du jeu : vos améliorations, ce que vous vous mettez vous-même (aspect, aura, armure), et tout ce qui se déclenche." },
             { "li", "Nourriture, flacon et potion, puis les buffs que votre groupe peut vous donner, chacun dans un quart du cercle choisi : grisés s'ils manquent, en couleur s'ils sont actifs." },
@@ -817,7 +829,7 @@ _G.CoreSuiteNouveautes = {
             { "li", "Les fabrications rapides se suppriment (en deux temps), et le suivi Mes fabrications suit chaque modification aussitôt." },
             { "d", "Contenu : CraftCore 0.35.1, QuestCore 0.34.1, MapCore 0.12.1, LegacyCore 0.7.1, AuraCore 0.9.0 (bêta)" },
         } },
-        { v = "1.5.0", date = "21/11/2026", titre = "CraftCore fabrique et vise plusieurs rangs", blocs = {
+        { v = "1.5.0", date = "12/12/2026", titre = "CraftCore fabrique et vise plusieurs rangs", blocs = {
             { "h", "CraftCore : fabriquer" },
             { "li", "La fenêtre de métier du jeu s'ouvre en arrière-plan, invisible, quand un bouton Créer de CraftCore la demande. Elle se referme seule à la fin de la série ou dès que le personnage bouge. Ouverte par vous (K), elle reste normale." },
             { "li", "Chaque étape se compte : 0 / 5, 1 / 5… jusqu'à 5 / 5, puis passe en vert. La série s'arrête à la quantité demandée." },
@@ -840,8 +852,8 @@ _G.CoreSuiteNouveautes = {
             { "d", "Contenu : CraftCore 0.35.0, QuestCore 0.34.0, MapCore 0.12.0, LegacyCore 0.7.0" },
         } },
     } },
-    { cle = "s1.1", titre = "1.1 à 1.4 : services, messages, charte et itinéraires", periode = "19/11 au 20/11/2026", resume = "Les services sur la carte de MapCore, la page Monter un métier, les messages de la suite dans la discussion, une charte graphique commune et les itinéraires dans le suivi des quêtes.", versions = {
-        { v = "1.4.0", date = "20/11/2026", titre = "Itinéraires dans le suivi des quêtes", blocs = {
+    { cle = "s1.1", titre = "1.1 à 1.4 : services, messages, charte et itinéraires", periode = "12/12 au 12/12/2026", resume = "Les services sur la carte de MapCore, la page Monter un métier, les messages de la suite dans la discussion, une charte graphique commune et les itinéraires dans le suivi des quêtes.", versions = {
+        { v = "1.4.0", date = "12/12/2026", titre = "Itinéraires dans le suivi des quêtes", blocs = {
             { "h", "Suivi des quêtes et itinéraires" },
             { "li", "Deux onglets sur le côté du suivi : le suivi des quêtes, et l'itinéraire (boussole), qui s'active dès qu'un trajet existe." },
             { "li", "L'itinéraire a trois catégories : itinéraires (niveau, rendu, suites de quêtes), récolte (la tournée de MapCore) et donjons (prérequis)." },
@@ -862,12 +874,12 @@ _G.CoreSuiteNouveautes = {
             { "li", "Plus de trait entre le menu de gauche et le contenu des fenêtres." },
             { "d", "Contenu : CraftCore 0.34.0, QuestCore 0.33.0, MapCore 0.11.0, LegacyCore 0.6.0" },
         } },
-        { v = "1.3.1", date = "20/11/2026", titre = "Personnage retrouvé quand le royaume arrive vide", blocs = {
+        { v = "1.3.1", date = "12/12/2026", titre = "Personnage retrouvé quand le royaume arrive vide", blocs = {
             { "p", "Correctif." },
             { "li", "Depuis la dernière mise à jour du jeu, le nom du royaume peut arriver vide. La suite ne retrouvait plus le personnage : suivis des quêtes et des fabrications vides, métiers absents, onglets manquants. Elle retient désormais le royaume connu et retrouve le personnage même dans ce cas. Aucune donnée n'était perdue." },
             { "d", "Contenu : CraftCore 0.33.1, QuestCore 0.32.1, MapCore 0.10.1, LegacyCore 0.5.1" },
         } },
-        { v = "1.3.0", date = "20/11/2026", titre = "Charte graphique, fonds et réglage de l'interface", blocs = {
+        { v = "1.3.0", date = "12/12/2026", titre = "Charte graphique, fonds et réglage de l'interface", blocs = {
             { "li", "Nouvelle charte graphique pour toute la suite : chaque page commence par son titre, ses boutons d'action sur la même ligne, à droite ; listes déroulantes, valeurs et cases alignées sur le bord droit." },
             { "li", "Listes déroulantes lisibles partout à la place des boutons qui changeaient de valeur à chaque clic ; valeurs réglables entre deux flèches, à la souris comme à la manette." },
             { "li", "Nouveaux fonds : parchemins Alliance et Horde en trois tons (naturel, gris, doré), parchemin clair, roche grise ; panneau du menu bleu ou rouge, dépoli ou vif." },
@@ -878,7 +890,7 @@ _G.CoreSuiteNouveautes = {
             { "li", "CraftCore : Mes stocks, Recettes, Mes fabrications et Mes caisses ont leur titre et leurs actions sur la même ligne." },
             { "d", "Contenu : CraftCore 0.33.0, QuestCore 0.32.0, MapCore 0.10.0, LegacyCore 0.5.0" },
         } },
-        { v = "1.2.1", date = "20/11/2026", titre = "La suite vous parle dans la discussion", blocs = {
+        { v = "1.2.1", date = "12/12/2026", titre = "La suite vous parle dans la discussion", blocs = {
             { "li", "Nouveau : la suite vous parle dans la discussion. Un onglet « SagaCore » s'ouvre dans le chat ; chaque add-on y parle en son nom, avec sa couleur et son icône, et des mots cliquables lancent l'action (créer l'itinéraire, guider, tout sortir de la banque...)." },
             { "li", "Chaque message se règle : actif ou non, où il s'affiche (onglet SagaCore, discussion générale, les deux, nulle part) et son texte, que vous pouvez réécrire. Réglages généraux de la suite, bouton « Messages dans la discussion », ou /sagacore messages." },
             { "li", "À la manette : /sagacore oui ou /sagacore non répond au dernier message (à mettre dans une macro)." },
@@ -889,11 +901,11 @@ _G.CoreSuiteNouveautes = {
             { "li", "CraftCore : la touche A de la manette fonctionne avec ConsolePort au panneau de la banque." },
             { "d", "Contenu : CraftCore 0.32.0, QuestCore 0.31.0, MapCore 0.9.0, LegacyCore 0.4.0" },
         } },
-        { v = "1.2.0", date = "20/11/2026", titre = "Publication automatique sur CurseForge", blocs = {
+        { v = "1.2.0", date = "12/12/2026", titre = "Publication automatique sur CurseForge", blocs = {
             { "li", "La suite part sur CurseForge à chaque nouvelle version, en même temps que sur GitHub." },
             { "li", "CraftCore : la touche A de la manette marche à la banque avec ConsolePort." },
         } },
-        { v = "1.1.2", date = "19/11/2026", titre = "CraftCore : page Monter un métier", blocs = {
+        { v = "1.1.2", date = "12/12/2026", titre = "CraftCore : page Monter un métier", blocs = {
             { "li", "CraftCore : nouvelle page « Monter un métier ». On choisit le rang visé, puis les étapes se suivent dans l'ordre : récupérer, acheter, récolter, fabriquer d'abord, monter le métier. Chaque étape a son bouton et se coche quand elle est faite." },
             { "li", "CraftCore : « Mes progressions » et l'onglet « Progression » ne font plus qu'une seule page. Les anciens projets de progression deviennent des rangs visés." },
             { "li", "CraftCore : le plan de progression fait toujours les recettes oranges d'abord et sépare les points sûrs des points probables." },
@@ -903,12 +915,12 @@ _G.CoreSuiteNouveautes = {
             { "li", "CraftCore : le suivi de récolte aligne correctement les noms et les quantités." },
             { "d", "Contenu : CraftCore 0.31.0, QuestCore 0.30.2, MapCore 0.8.0, LegacyCore 0.3.2" },
         } },
-        { v = "1.1.1", date = "19/11/2026", titre = "QuestCore attend Questie", blocs = {
+        { v = "1.1.1", date = "12/12/2026", titre = "QuestCore attend Questie", blocs = {
             { "li", "QuestCore : « Mon histoire », les Donjons et les quêtes disponibles ne restent plus vides quand Questie se charge après la connexion." },
             { "li", "CraftCore : sur un bouton « Créer » grisé, l'infobulle s'affiche de nouveau et dit quels composants manquent et où ils se trouvent." },
             { "d", "Contenu : CraftCore 0.30.2, QuestCore 0.30.2, MapCore 0.8.0, LegacyCore 0.3.2" },
         } },
-        { v = "1.1.0", date = "19/11/2026", titre = "MapCore : les services sur la carte", blocs = {
+        { v = "1.1.0", date = "12/12/2026", titre = "MapCore : les services sur la carte", blocs = {
             { "li", "MapCore : services sur la carte (maîtres de classe et de métier, réparation, boîtes aux lettres, auberges, banques, maîtres de vol), filtres réunis sous la carte, continents en onglets, personnages en haut, halo puis clignotement de la destination." },
             { "li", "Partout où la suite guide (marchand, récolte, quête), la carte s'ouvre sur la destination." },
             { "li", "Chaque add-on rouvre là où on l'avait laissé ; `/sagacore` rouvre la suite." },
@@ -917,55 +929,55 @@ _G.CoreSuiteNouveautes = {
             { "d", "Contenu : CraftCore 0.30.2, QuestCore 0.30.2, MapCore 0.8.0, LegacyCore 0.3.2" },
         } },
     } },
-    { cle = "s1.0", titre = "1.0 : les débuts", periode = "19/11 au 19/11/2026", resume = "La première suite complète : CraftCore, QuestCore, MapCore et LegacyCore ensemble. Les versions 1.0.1 à 1.0.14 sont des corrections rapides après la sortie, puis le nouveau nom, Forever SagaCore, et sept langues.", versions = {
-        { v = "1.0.14", date = "19/11/2026", titre = "Sept langues au choix", blocs = {
+    { cle = "s1.0", titre = "1.0 : les débuts", periode = "12/12 au 12/12/2026", resume = "La première suite complète : CraftCore, QuestCore, MapCore et LegacyCore ensemble. Les versions 1.0.1 à 1.0.14 sont des corrections rapides après la sortie, puis le nouveau nom, Forever SagaCore, et sept langues.", versions = {
+        { v = "1.0.14", date = "12/12/2026", titre = "Sept langues au choix", blocs = {
             { "p", "Sept langues (anglais, français, allemand, espagnol, italien, russe, chinois), au choix dans les réglages généraux de la suite (roue en bas à droite)." },
             { "d", "Contenu : CraftCore 0.30.0, QuestCore 0.30.0, MapCore 0.7.0, LegacyCore 0.3.0" },
         } },
-        { v = "1.0.13", date = "19/11/2026", titre = "Corrections de QuestCore et LegacyCore", blocs = {
+        { v = "1.0.13", date = "12/12/2026", titre = "Corrections de QuestCore et LegacyCore", blocs = {
             { "d", "Contenu : CraftCore 0.29.9, QuestCore 0.29.14, MapCore 0.6.6, LegacyCore 0.2.13" },
         } },
-        { v = "1.0.12", date = "19/11/2026", titre = "Corrections de QuestCore et LegacyCore", blocs = {
+        { v = "1.0.12", date = "12/12/2026", titre = "Corrections de QuestCore et LegacyCore", blocs = {
             { "d", "Contenu : CraftCore 0.29.9, QuestCore 0.29.13, MapCore 0.6.6, LegacyCore 0.2.12" },
         } },
-        { v = "1.0.11", date = "19/11/2026", titre = "QuestCore : bouton Donner", blocs = {
+        { v = "1.0.11", date = "12/12/2026", titre = "QuestCore : bouton Donner", blocs = {
             { "p", "QuestCore 0.29.12 : bouton Donner." },
             { "d", "Contenu : CraftCore 0.29.9, QuestCore 0.29.12, MapCore 0.6.6, LegacyCore 0.2.11" },
         } },
-        { v = "1.0.10", date = "19/11/2026", titre = "Corrections dans les quatre add-ons", blocs = {
+        { v = "1.0.10", date = "12/12/2026", titre = "Corrections dans les quatre add-ons", blocs = {
             { "d", "Contenu : CraftCore 0.29.9, QuestCore 0.29.11, MapCore 0.6.6, LegacyCore 0.2.11" },
         } },
-        { v = "1.0.9", date = "19/11/2026", titre = "Corrections dans les quatre add-ons", blocs = {
+        { v = "1.0.9", date = "12/12/2026", titre = "Corrections dans les quatre add-ons", blocs = {
             { "d", "Contenu : CraftCore 0.29.8, QuestCore 0.29.10, MapCore 0.6.5, LegacyCore 0.2.10" },
         } },
-        { v = "1.0.8", date = "19/11/2026", titre = "Corrections dans les quatre add-ons", blocs = {
+        { v = "1.0.8", date = "12/12/2026", titre = "Corrections dans les quatre add-ons", blocs = {
             { "d", "Contenu : CraftCore 0.29.7, QuestCore 0.29.9, MapCore 0.6.4, LegacyCore 0.2.9" },
         } },
-        { v = "1.0.7", date = "19/11/2026", titre = "Nouveau nom : Forever SagaCore", blocs = {
+        { v = "1.0.7", date = "12/12/2026", titre = "Nouveau nom : Forever SagaCore", blocs = {
             { "p", "Nouveau nom : Forever SagaCore. CraftCore 0.29.6, QuestCore 0.29.8, MapCore 0.6.3, LegacyCore 0.2.8." },
             { "d", "Contenu : CraftCore 0.29.6, QuestCore 0.29.8, MapCore 0.6.3, LegacyCore 0.2.8" },
         } },
-        { v = "1.0.6", date = "19/11/2026", titre = "Corrections dans les quatre add-ons", blocs = {
+        { v = "1.0.6", date = "12/12/2026", titre = "Corrections dans les quatre add-ons", blocs = {
             { "d", "Contenu : CraftCore 0.29.5, QuestCore 0.29.7, MapCore 0.6.2, LegacyCore 0.2.7" },
         } },
-        { v = "1.0.5", date = "19/11/2026", titre = "Corrections de CraftCore, QuestCore et LegacyCore", blocs = {
+        { v = "1.0.5", date = "12/12/2026", titre = "Corrections de CraftCore, QuestCore et LegacyCore", blocs = {
             { "d", "Contenu : CraftCore 0.29.4, QuestCore 0.29.5, MapCore 0.6.1, LegacyCore 0.2.6" },
         } },
-        { v = "1.0.4", date = "19/11/2026", titre = "Onglets de la suite remplis par leur icône", blocs = {
+        { v = "1.0.4", date = "12/12/2026", titre = "Onglets de la suite remplis par leur icône", blocs = {
             { "p", "Onglets de la suite : l'icône remplit tout l'intérieur de l'onglet, comme les onglets de métier." },
             { "d", "Contenu : CraftCore 0.29.3, QuestCore 0.29.4, MapCore 0.6.1, LegacyCore 0.2.5" },
         } },
-        { v = "1.0.3", date = "19/11/2026", titre = "Corrections de CraftCore, QuestCore et LegacyCore", blocs = {
+        { v = "1.0.3", date = "12/12/2026", titre = "Corrections de CraftCore, QuestCore et LegacyCore", blocs = {
             { "d", "Contenu : CraftCore 0.29.2, QuestCore 0.29.3, MapCore 0.6.0, LegacyCore 0.2.4" },
         } },
-        { v = "1.0.2", date = "19/11/2026", titre = "Corrections de CraftCore, QuestCore et LegacyCore", blocs = {
+        { v = "1.0.2", date = "12/12/2026", titre = "Corrections de CraftCore, QuestCore et LegacyCore", blocs = {
             { "d", "Contenu : CraftCore 0.29.1, QuestCore 0.29.2, MapCore 0.6.0, LegacyCore 0.2.3" },
         } },
-        { v = "1.0.1", date = "19/11/2026", titre = "LegacyCore : arbres comme dans le jeu", blocs = {
+        { v = "1.0.1", date = "12/12/2026", titre = "LegacyCore : arbres comme dans le jeu", blocs = {
             { "p", "LegacyCore 0.2.2 : arbres comme dans le jeu." },
             { "d", "Contenu : CraftCore 0.29.0, QuestCore 0.29.1, MapCore 0.6.0, LegacyCore 0.2.2" },
         } },
-        { v = "1.0.0", date = "19/11/2026", titre = "Première version de la suite complète", blocs = {
+        { v = "1.0.0", date = "12/12/2026", titre = "Première version de la suite complète", blocs = {
             { "p", "Première version de la suite complète :" },
             { "li", "CraftCore 0.29.0" },
             { "li", "QuestCore 0.29.1" },

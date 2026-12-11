@@ -122,6 +122,36 @@ function dispo.Trouvable(p, id)
     return false
 end
 
+-- Une quete de la chance : seul un objet lache au hasard la lance (aucun PNJ
+-- ni objet du monde ne la donne), l'objet n'est pas dans les sacs et la
+-- quete n'est pas dans le journal. Elle n'entre pas dans un itineraire : on
+-- ne la cherche pas, elle vient quand l'objet tombe.
+function dispo.DeLaChance(p, id)
+    if p and p.quetes and p.quetes[id] then return false end
+    local debut = Lire("QuestDB", id, "startedBy")
+    if type(debut) ~= "table" then return false end
+    local objets = type(debut[3]) == "table" and debut[3] or {}
+    if #objets == 0 or Localisable(debut) then return false end
+    return not DansLesSacs(objets)
+end
+-- Une quete qui attend une quete de la chance pas encore faite (la suite de
+-- la carte au tresor, par exemple), elle-meme comprise.
+function dispo.AttendLaChance(p, id, prof)
+    prof = prof or 0
+    if prof > 12 then return false end
+    if p and p.faites and p.faites[id] then return false end
+    if dispo.DeLaChance(p, id) then return true end
+    if p and p.quetes and p.quetes[id] then return false end
+    local groupe, une = NS.ref.Prerequis(id)
+    for _, pre in ipairs(groupe or {}) do
+        if dispo.AttendLaChance(p, pre, prof + 1) then return true end
+    end
+    for _, pre in ipairs(une or {}) do
+        if dispo.AttendLaChance(p, pre, prof + 1) then return true end
+    end
+    return false
+end
+
 -- Liste { id, niveau, zone, gris } des quetes prenables, par zone puis niveau.
 function dispo.Liste(p)
     if not p then return {} end
